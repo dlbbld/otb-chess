@@ -54,12 +54,12 @@ opponent.
 | Q11 | Offenses are recognised in any language and in disguised spelling. The answer is given in the language of the question. | C-10, C-11 |
 | Q12 | After the game has ended the result no longer changes, but the three stages go on: at the last stage **the arbiter ends the conversation** instead of declaring a loss. | R-06, R-08, R-09 |
 | Q13 | A message sent while the player does not have the move never reaches the arbiter, so it cannot be an offense. | L-12 |
-| Q17 | Advice must be requested, as a player raises a hand at the board: the player clicks the advice icon first, and only then can text be entered. Without the move, the request to the arbiter is refused and no text can be entered, so by design nobody asks the arbiter in the opponent's time. | G-02 – G-07, G-10, G-11 |
-| Q18 | A call made by the board is the arbiter's own call, and the player has the right to have it explained. The arbiter explains it in more detail than the board's condensed message: the rule, what the board registered in this game, and why the call follows. This is the one place where the arbiter speaks about this game's events; it does not extend to advice on what to play. | S-12, S-13, E-01 – E-08 |
-| Q19 | The opponent sees when a player requests arbiter advice, as one player at the board sees the other raise a hand and speak with the arbiter. The opponent's board shows the request, not the question and not the answer. | G-12 |
 | Q14 | If the flag falls before the verdict on an offending message arrives, the result on time stands. | R-07 |
 | Q15 | A threat of violence and a discriminatory insult are gross and lose the game at once. The arbiter adds that this is not tolerated in chess, refers to the FIDE rules of ethics, and notes: "At a tournament such behaviour would be reported and could result in sanctions." The application itself cannot report a player. | C-16, C-17 |
 | Q16 | An accusation against the arbiter ("Are you blind?") and a plain insult ("You are useless") are moderate offenses. | C-12, C-13 |
+| Q17 | Advice must be requested, as a player raises a hand at the board: the player clicks the advice icon first, and only then can text be entered. Without the move, the request to the arbiter is refused and no text can be entered, so by design nobody asks the arbiter in the opponent's time. | G-02 – G-07, G-10, G-11 |
+| Q18 | A call made by the board is the arbiter's own call, and the player has the right to have it explained. The arbiter explains it in more detail than the board's condensed message: the rule, what the board registered in this game, and why the call follows. This is the one place where the arbiter speaks about this game's events; it does not extend to advice on what to play. | S-12, S-13, E-01 – E-08 |
+| Q19 | The opponent sees when a player requests arbiter advice, as one player at the board sees the other raise a hand and speak with the arbiter. The opponent's board shows the request, not the question and not the answer. | G-12 |
 
 ## The stages
 
