@@ -62,8 +62,8 @@ class Game {
     if (seat) {
       this.resumeSeat(seat);
     } else if (isCreator) {
-      const initialTimeMs = parseInt(params.get('time') || '1800000');
-      const incrementMs = parseInt(params.get('inc') || '0');
+      const initialTimeMs = parseInt(params.get('time') || '900000');
+      const incrementMs = parseInt(params.get('inc') || '10000');
       // maxIllegal: 1..10 = limit, -1 = unlimited, missing = FIDE default (2)
       const maxIllegalMoves = parseInt(params.get('maxIllegal') || '2');
       const autoResumeAfterRestore = params.get('autoResumeAfterRestore') !== 'false';

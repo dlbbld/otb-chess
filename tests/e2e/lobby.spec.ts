@@ -144,3 +144,19 @@ test('a zero-minute initial time is rejected on the start screen', async ({ page
   await expect(page.locator('#timeError')).toContainText('Minimum time');
   await expect(page.locator('#createGameBtn')).toBeVisible();
 });
+
+test('the start screen offers 15+10 as the default time control', async ({ page }) => {
+  await page.goto('/');
+  // The default is rapid, so that there is time to ask the arbiter during a game.
+  await expect(page.locator('.preset-btn.selected')).toHaveText('15+10');
+  await expect(page.locator('.preset-btn.selected')).toHaveCount(1);
+  await expect(page.locator('#customMinutes')).toHaveValue('15');
+  await expect(page.locator('#customIncrement')).toHaveValue('10');
+
+  // A game created without touching the time control is a 15+10 game.
+  await page.locator('#createGameBtn').click();
+  await expect(page.locator('.game-code-value')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#timeControlLabel')).toHaveText('15+10 • Rapid');
+  await expect(page.locator('#bottomClockTime')).toHaveText('15:00');
+  await expect(page.locator('#topClockTime')).toHaveText('15:00');
+});
