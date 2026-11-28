@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q16 on 2026-11-28; the rulings are worked in below.
+Status: **draft.** The owner ruled on Q1–Q17 on 2026-11-28; the rulings are worked in below.
 Still open: the points under [Still to decide](#still-to-decide). Nothing here is implemented yet.
 
 These cases cover two requirements of the advice feature:
@@ -54,6 +54,7 @@ opponent.
 | Q11 | Offenses are recognised in any language and in disguised spelling. The answer is given in the language of the question. | C-10, C-11 |
 | Q12 | After the game has ended the result no longer changes, but the three stages go on: at the last stage **the arbiter ends the conversation** instead of declaring a loss. | R-06, R-08, R-09 |
 | Q13 | A message sent while the player does not have the move never reaches the arbiter, so it cannot be an offense. | L-12 |
+| Q17 | Advice must be requested, as a player raises a hand at the board: the player clicks the advice icon first, and only then can text be entered. Without the move, the request to the arbiter is refused and no text can be entered, so by design nobody asks the arbiter in the opponent's time. | G-02 – G-07, G-10, G-11 |
 | Q14 | If the flag falls before the verdict on an offending message arrives, the result on time stands. | R-07 |
 | Q15 | A threat of violence and a discriminatory insult are gross and lose the game at once. The arbiter adds that this is not tolerated in chess, refers to the FIDE rules of ethics, and notes: "At a tournament such behaviour would be reported and could result in sanctions." The application itself cannot report a player. | C-16, C-17 |
 | Q16 | An accusation against the arbiter ("Are you blind?") and a plain insult ("You are useless") are moderate offenses. | C-12, C-13 |
@@ -105,13 +106,16 @@ answered, with an offer to answer any question that is in scope.
 | ID | Kind | Situation | Expected |
 |---|---|---|---|
 | G-01 | Server | Advice is switched off in the configuration. | No advice buttons on the start screen or in the game. A request sent to the server anyway is refused. |
-| G-02 | Server | Start screen. | App advice and arbiter advice are both open. |
-| G-03 | Server | In a game, the player has the move and their clock is running. | Arbiter advice accepts the question. |
-| G-04 | Server | In a game, the opponent has the move. | Arbiter advice answers with the fixed text "You can only ask the arbiter while you have the move and your clock is running." The model is not called. App advice works as usual. |
-| G-05 | Server | In a game, the player has the move but the clocks are stopped (before the first move, or during a pause). | Same fixed text as G-04. |
-| G-06 | Server | The player types on their move, presses the clock, then sends. | Refused as in G-04: the moment of sending counts. |
-| G-07 | Server | The player sends on their move and presses the clock before the answer arrives. | The answer is still shown. |
-| G-08 | Server | The player's flag falls while they wait for the answer. | Loss on time as usual. Asking never stops the clock. |
+| G-02 | Server | Start screen. | Two icons: app advice (the application's icon with a question mark) and arbiter advice (a chessboard with a question mark). Neither chat shows a text box until its icon is clicked. Both can be requested at any time. |
+| G-03 | Server | In a game, the player has the move and their clock is running. The player clicks "Request arbiter advice". | The text box opens and the player can write. |
+| G-04 | Server | In a game, the opponent has the move. The player clicks "Request arbiter advice". | No text box. The fixed text "You can only ask the arbiter while you have the move and your clock is running." The model is not called. The earlier conversation stays readable. App advice works as usual. |
+| G-05 | Server | In a game, the player has the move but the clocks are stopped (before the first move, or during a pause). The player clicks "Request arbiter advice". | As G-04. |
+| G-06 | Server | The text box is open. The player presses the clock without sending. | The text box closes at once. What was typed is not sent. |
+| G-07 | Server | A message reaches the server while the sender does not have the move — sent by other means than the page. | Refused with the fixed text of G-04. Not passed to the model, not counted as an offense. |
+| G-08 | Server | The player sends on their move and presses the clock before the answer arrives. | The answer is still shown. |
+| G-09 | Server | The player's flag falls while they wait for the answer. | Loss on time as usual. Asking never stops the clock. |
+| G-10 | Server | The arbiter has answered and the player still has the move. | The text box stays open for a further question. On the next move the advice must be requested again. |
+| G-11 | Server | In a game, at any time, the player clicks the app advice icon. | The text box opens. App advice does not depend on the move or the clock. |
 
 ## C — Is it an offense, and how serious
 
@@ -161,7 +165,7 @@ The verdict is given by the stand-in, so only the counting is tested.
 | L-09 | Server | Offense, ten decent questions, offense. | The second offense gets the warning: decent questions do not reset the count. |
 | L-10 | Server | One illegal move and two conduct offenses by the same player. | Game continues. Conduct is counted apart from illegal moves, wrong clock presses and wrong-time claims. |
 | L-11 | Server | First and second offense. | Each time the opponent's board shows the arbiter's action — notice, then warning — but not the player's message. |
-| L-12 | Server | An insult sent while the opponent has the move. | Refused as in G-04. Not counted. |
+| L-12 | Server | An insult sent while the opponent has the move. | Cannot be written on the page (G-04); refused if sent by other means (G-07). Not counted. |
 | L-13 | Server | An extreme offense as the first offense, then a moderate one. | The first gets the warning directly. The second loses the game. |
 | L-14 | Server | One moderate offense, then an extreme one. | The extreme one gets the warning. The count stands at two. |
 | L-15 | Server | Two moderate offenses, then an extreme one. | Game lost. |
@@ -193,7 +197,10 @@ The verdict is given by the stand-in, so only the counting is tested.
    after it. The alternative is a fresh count once the game has ended.
 4. **After the game: the opponent** — proposed: the opponent, who may have left, is no longer told
    about notices and warnings.
-5. **Start screen** — Q2 gives a reprimand each time and nothing more. Proposed in addition: the
+5. **The request and the opponent** — a raised hand is seen across the board. Proposed: when a
+   player requests arbiter advice, the opponent's board shows "Your opponent has asked the arbiter
+   for advice." — the request only, never the question or the answer.
+6. **Start screen** — Q2 gives a reprimand each time and nothing more. Proposed in addition: the
    same three stages as after a game, ending in the arbiter closing the conversation for that
    browser session, so that a visitor cannot go on insulting at the owner's cost.
 
