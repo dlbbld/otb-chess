@@ -44,7 +44,7 @@ class TestAdviceServer {
   private final List<AdviceSource.Question> asked = new CopyOnWriteArrayList<>();
   private final AdviceSource source = question -> {
     asked.add(question);
-    return "Answer to: " + question.text();
+    return AdviceSource.Reply.of("Answer to: " + question.text());
   };
   /** Answers that are not obtained until the test says so. */
   private final Deque<Runnable> held = new ArrayDeque<>();

@@ -90,9 +90,9 @@ class TestAdviceChats {
     chat.add(Adviser.APP, From.PLAYER, "How do I flip the board?");
     final int generation = chat.generation(Adviser.APP);
     chat.delete(Adviser.APP);
-    assertFalse(chat.addAnswer(Adviser.APP, generation, "With the Flip Board button."));
+    assertFalse(chat.addReply(Adviser.APP, generation, null, "With the Flip Board button."));
     assertEquals(List.of(), chat.messages(Adviser.APP));
-    assertTrue(chat.addAnswer(Adviser.APP, chat.generation(Adviser.APP), "With the Flip Board button."));
+    assertTrue(chat.addReply(Adviser.APP, chat.generation(Adviser.APP), null, "With the Flip Board button."));
   }
 
   @Test

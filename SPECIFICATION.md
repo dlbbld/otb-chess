@@ -304,6 +304,24 @@ Two advisers with strictly split responsibilities ([E-006](docs/enhancements.md#
 
 **The chat.** Each adviser has its own conversation. It is kept in the memory of the server only - never in a file, a log or the usage log - under a random key that the server gives the browser tab (`sessionStorage`, `adviceSession`). It therefore stays over a reload and from the start screen into a game in the same tab, and another tab, also the opponent's tab in the same browser, never sees it. **Delete chat** deletes the shown conversation on the server at once; a chat that was not used for `OTB_ADVICE_IDLE_MS` (30 minutes) is deleted, and a restart of the server deletes all. The note under the text box says so and asks not to enter personal data.
 
+**Penalties for offensive behaviour** ([A-013](docs/fide-deviations.md)). The arbiter penalises a player who uses offensive language or insults the arbiter or the opponent in the conversation; app advice never penalises. The arbiter's adviser gives only a verdict on a message (`Conduct`: none, moderate, extreme, gross, or gross and reportable); the offenses are counted and the consequence is decided by the game (`GameSession.penaliseConduct`, `ConductLadder`), per player and per game, apart from every other count. A rematch starts at zero; deleting the chat or reloading the page erases nothing.
+
+| Verdict | Offenses before | Consequence | The arbiter to the player | The opponent is told |
+|---|---|---|---|---|
+| moderate | 0 | notice | _"This was an offense. Your next offense will get a warning."_ | _"The arbiter told your opponent that their language was an offense."_ |
+| moderate | 1 | warning | _"Warning. Your next offense will lose the game."_ | _"Your opponent received a warning for offensive behaviour."_ |
+| extreme | 0 or 1 | warning | _"Do not use explicit language. Warning: your next offense will lose the game."_ | as for a warning |
+| any | 2 | game lost | _"«Colour» loses the game. Offensive behaviour."_ | the result |
+| gross | any | game lost at once | the same; for a threat of violence or a discriminatory insult with the addition _"This is not tolerated in chess; see the FIDE rules of ethics. At a tournament such behaviour would be reported and could result in sanctions."_ | the result |
+
+- The penalty is shown in the player's chat, before the answer (`adviceAnswer` with `penalty`, `text`, `closed`); a question in the same message is still answered unless the game is lost. The opponent is told of the arbiter's action in the info window below the clock, never of what was written.
+- **The loss** (`OFFENSIVE_BEHAVIOUR_GAME_LOST`) is always a loss for the offender, also when the opponent could not mate, whatever the position; an open draw offer is void, both clocks stop, and both boards show the result with the reason. The PGN carries the reason as a comment before the result.
+- **A flag that fell before the verdict arrived stands**: the result on time is announced, and the offense is one after the game.
+- **After the game** the result no longer changes. The stages go on with the offenses of the game counted; the warning then reads _"…After your next offense the arbiter will end the conversation."_, and at the last stage the arbiter ends the conversation (_"The arbiter has ended the conversation. Offensive behaviour."_): the arbiter's advice is closed to that player for that game (_"The arbiter has ended the conversation with you."_). The other player is not told and can still ask.
+- **Without a game** (start screen, waiting for an opponent) there is nothing to lose: an offending message gets the reprimand and no answer, on the same three stages, counted for the browser tab's chat and not erased by deleting the conversation; at the last stage the arbiter ends the conversation for that tab. Nothing of it is carried into a game.
+- A message in the opponent's time never reaches the arbiter and so cannot be an offense.
+- Until an adviser is connected, no message gets a verdict. For the tests, `OTB_ADVICE_TEST_VERDICTS=on` lets a message name its own verdict with a marker (`[conduct:moderate]` …); a deployment leaves it off.
+
 **What the arbiter is given.** With a question in a game, the record of the game (`GameRecord`): in the order it happened, every piece that was touched, moved, taken off or put on, every press of the clock that was ruled on, every call of the arbiter in the words the player was shown, offers, claims and the result, as plain text with an explanation of its lines. It is kept in memory with the game.
 
 ---

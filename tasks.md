@@ -21,8 +21,12 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   stand-in answers that the adviser is not connected. `TestAdviceServer`, `TestAdviceChats`, `advice.spec.ts`.
 - [x] Policy recorded as A-012 in `docs/fide-deviations.md` (the article numbers are from memory and are to be
   checked against the FIDE texts).
-- [ ] Step 2: conduct penalties with a stand-in verdict - the count per player and game, the stages, the loss
-  of the game with its own result type and reason, the opponent told of every stage.
+- [x] **Conduct penalties with a stand-in verdict** (step 2): the verdict levels (`Conduct`), the count per
+  player and game (`ConductLadder`, `GameSession.penaliseConduct`), notice, warning and the loss of the game
+  (`OFFENSIVE_BEHAVIOUR_GAME_LOST`, always a loss, reason on both boards and in the PGN), the opponent told of
+  every stage, a flag that fell first stands, the stages after the game and on the start screen ending in the
+  arbiter ending the conversation. Policy A-013. `TestConductPenalties`, `TestAdviceConductServer`,
+  `TestNotConnectedAdvice`, `advice-conduct.spec.ts`. No message gets a verdict until an adviser is connected.
 - [ ] Step 3: the advisers - Claude through the API with the owner's key in the environment of the server,
   a digest of the repository for app advice, the FIDE texts (kept outside the repository) and the record of
   the game for the arbiter, limits on the cost, the "Explain" button on a call. Needs from the owner: a key

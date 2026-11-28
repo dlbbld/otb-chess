@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
+import io.github.dlbbld.otbchess.game.ConductLadder;
+
 /**
  * The advice chats of the visitors. A chat belongs to one browser tab, which holds its key; whoever has the key can
  * read the chat, so the key is as long and as random as a seat token.
@@ -36,7 +38,9 @@ public final class AdviceChats {
   /** Who wrote a message. */
   public enum From {
     PLAYER("player"),
-    ADVISER("adviser");
+    ADVISER("adviser"),
+    /** The arbiter's penalty for an offense: a notice, a warning, the loss of the game, the end of the talk. */
+    PENALTY("penalty");
 
     private final String wireName;
 
@@ -61,6 +65,10 @@ public final class AdviceChats {
     private final Set<Adviser> waiting = EnumSet.noneOf(Adviser.class);
     // Counts the deletions of a conversation, so that an answer on its way does not come back into a deleted one.
     private final Map<Adviser, Integer> generations = new EnumMap<>(Adviser.class);
+    // Offenses towards the arbiter where there is no game they belong to (the start screen, waiting for an
+    // opponent). Kept apart from the messages: deleting the chat does not erase them.
+    private final ConductLadder conduct = new ConductLadder();
+    private boolean arbiterEndedConversation;
     private long lastUsedMs;
 
     private Chat(String key, long nowMs) {
@@ -84,13 +92,35 @@ public final class AdviceChats {
       }
     }
 
-    /** Adds an answer unless the conversation was deleted since {@code generation} was read. */
-    public synchronized boolean addAnswer(Adviser adviser, int generation, String text) {
+    /**
+     * Adds what came back for a question - the arbiter's penalty, the answer, or both, either may be {@code null} -
+     * unless the conversation was deleted since {@code generation} was read.
+     */
+    public synchronized boolean addReply(Adviser adviser, int generation, String penalty, String answer) {
       if (generation(adviser) != generation) {
         return false;
       }
-      add(adviser, From.ADVISER, text);
+      if (penalty != null) {
+        add(adviser, From.PENALTY, penalty);
+      }
+      if (answer != null) {
+        add(adviser, From.ADVISER, answer);
+      }
       return true;
+    }
+
+    /** @return the stages of this visitor's offenses towards the arbiter outside a game */
+    public ConductLadder conduct() {
+      return conduct;
+    }
+
+    /** The arbiter ends the conversation with this visitor, for as long as the chat lives. */
+    public synchronized void endArbiterConversation() {
+      arbiterEndedConversation = true;
+    }
+
+    public synchronized boolean hasArbiterEndedConversation() {
+      return arbiterEndedConversation;
     }
 
     /** Deletes one conversation. */

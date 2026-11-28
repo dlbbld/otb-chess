@@ -162,7 +162,7 @@ Separate options for the opponent's sounds, a control during the game, a volume 
 
 ## E-006 — Advice: app advice and arbiter advice
 
-**Status**: In work on `advice` (from `main` 0.5.1) since 2026-11-28, not released. Step 1 of 4 is built: everything that needs no adviser. Current behaviour is specified in [`SPECIFICATION.md`](../SPECIFICATION.md#advice); the cases for scope and conduct are in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md). (E-005 is the entry of the branch `jadoube`.)
+**Status**: In work on `advice` (from `main` 0.5.1) since 2026-11-28, not released. Steps 1 and 2 of 4 are built: everything that needs no adviser, and the penalties for conduct with a stand-in verdict. Current behaviour is specified in [`SPECIFICATION.md`](../SPECIFICATION.md#advice); the cases for scope and conduct are in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md). (E-005 is the entry of the branch `jadoube`.)
 
 ### Requirement
 
@@ -180,18 +180,20 @@ Given by the project owner on 2026-11-28:
 ### Plan
 
 1. **Without an adviser** (built): the default 15+10; the switch `OTB_ADVICE`; the icons, the request, the text box, the chat and its deletion; the refusal in the opponent's time; the request shown to the opponent; the record of the game.
-2. **Conduct penalties** with a stand-in verdict: counting the offenses per player and game, the stages, the loss of the game with its own result.
+2. **Conduct penalties** with a stand-in verdict (built): counting the offenses per player and game, the stages, the loss of the game with its own result ([A-013](fide-deviations.md)).
 3. **The advisers**: Claude through the Anthropic API with the owner's key (`ANTHROPIC_API_KEY` in the environment of the server only), a digest of the repository for app advice, the FIDE texts and the record of the game for the arbiter, limits on the cost.
 4. **The model's test set** from the test cases, the owner's review, the manual test.
 
 ### Decisions
 
 - **The server decides who may ask and when**, without calling an adviser: a question in the opponent's time costs nothing and cannot be talked past.
-- **An adviser only answers**; in step 2 it will give a verdict on conduct, and the server will count and end the game.
+- **An adviser only answers and gives a verdict** on the conduct of a message (`AdviceSource.Reply`); the game counts the offenses and ends itself. The stand-in gives no verdict, except by a marker in the message when `OTB_ADVICE_TEST_VERDICTS` is on, for the tests.
 - **The chat is kept in memory only**, for a browser tab, with deletion by the visitor and after 30 minutes without use. Nothing of it is written to a file or a log, and a failure of an adviser is logged by its kind only.
 - **Answers are obtained off the threads of the games**, so that a slow answer never holds up a clock.
 
 ### Tests
 
 - **Java**: `TestGameRecord` (what a game writes into the record, and its text), `TestAdviceChats` (keys, idle deletion, limits), `TestAdviceServer` (cases G-01 to G-12: the switch, the request, the refusals, the opponent's notice, the chat and its deletion, the answer after the clock press).
+- **Java, penalties**: `TestConductPenalties` (the stages, the result, the record, the PGN: cases L and R at the game), `TestAdviceConductServer` (what both players are sent, the deleted chat, the rematch, the start screen, after the game, the flag that falls before the verdict), `TestNotConnectedAdvice`.
+- **Playwright, penalties**: `tests/e2e/advice-conduct.spec.ts` on a server with the test verdicts - notice, warning and loss on both boards, the gross offense and the PGN, the deleted chat with a reload, after the game, the start screen.
 - **Playwright**: `tests/e2e/advice.spec.ts` - with advice off on the server of the suite, and with advice on on a server of its own: the start screen, the chat over a reload and into a game, deletion, the player on move, the opponent's time, stopped clocks, after the game. `lobby.spec.ts` pins the default 15+10.

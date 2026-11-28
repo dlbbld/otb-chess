@@ -20,5 +20,7 @@ public enum GameResultType {
   CLAIM_AFTER_TOUCH_GAME_LOST,
   WRONG_CLOCK_PRESS_GAME_LOST,
   MOVED_OPPONENT_PIECE_GAME_LOST,
-  WRONG_TIME_OFFER_GAME_LOST
+  WRONG_TIME_OFFER_GAME_LOST,
+  /** Lost for offensive behaviour towards the arbiter or the opponent (E-006). Never a draw. */
+  OFFENSIVE_BEHAVIOUR_GAME_LOST
 }

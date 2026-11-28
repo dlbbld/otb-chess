@@ -3,9 +3,16 @@
 Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28; the rulings are worked in below.
 Still open: the points under [Still to decide](#still-to-decide).
 
-Built so far (step 1, without an adviser): the **G** cases, and E-08 through G-04 - pinned by
-`TestAdviceServer` and `tests/e2e/advice.spec.ts`. The **S**, **E**, **C**, **L** and **R** cases
-are not built yet.
+Built so far, without an adviser:
+
+- Step 1: the **G** cases, and E-08 through G-04 - pinned by `TestAdviceServer` and
+  `tests/e2e/advice.spec.ts`.
+- Step 2: the **L** and **R** cases, and of the **C** cases what the server decides (C-19: app
+  advice never penalises; C-20: the start screen) - pinned by `TestConductPenalties`,
+  `TestAdviceConductServer` and `tests/e2e/advice-conduct.spec.ts`. The verdict is named by the
+  test; the wording of the stages is as proposed in [The stages](#the-stages).
+
+The **S**, **E** and **C** cases that are a judgement of the model are not built yet.
 
 These cases cover two requirements of the advice feature:
 

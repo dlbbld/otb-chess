@@ -1008,6 +1008,15 @@ body:has(.game-layout) {
   color: #302e2c;
 }
 
+/* The arbiter's penalty for an offense: a notice, a warning, the loss of the game. */
+.advice-message.from-penalty {
+  align-self: flex-start;
+  background: #fbe3e0;
+  border: 1px solid #e0a39c;
+  color: #7a1f16;
+  font-weight: 600;
+}
+
 .advice-message.waiting {
   color: #8a8178;
   font-style: italic;

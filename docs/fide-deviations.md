@@ -271,3 +271,19 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 Before the game, while waiting for an opponent, and after the game the arbiter can be asked at any time. A call against a player who does not have the move is explained on that player's next move.
 
 **Where in code**: `AdviceHandler.situationOf`. Pinned by `TestAdviceServer` and `tests/e2e/advice.spec.ts`. Requirement and plan: [E-006](enhancements.md#e-006).
+
+### A-013 — Offensive behaviour towards the arbiter or the opponent
+
+**FIDE**: the players shall take no action that brings the game into disrepute (Article 11.1) and must not distract or annoy the opponent (Article 11.5); the arbiter may apply penalties from a warning up to the loss of the game (Article 12.9), and the FIDE rules on ethics forbid insults, threats and discrimination. The article numbers are quoted from memory and are to be checked against the FIDE texts when the arbiter's documents are added. The Laws name the penalties, not how many offenses lead to which.
+
+**Our policy** (decided by the project owner on 2026-11-28; rulings Q1-Q16 in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md)): what a player writes to the arbiter is heard by the opponent, as at a board, so offensive talk about the opponent is an insult of the opponent.
+
+1. **First offense**: a notice. **Second**: a warning. **Third**: loss of the game. Counted per player and per game, apart from the other ladders.
+2. **Extreme explicit wording** aimed at nobody: the warning at once. **A gross offense** - an insult of the arbiter or the opponent with an explicit word, a threat of violence, a discriminatory insult: loss of the game at once. For a threat or a discriminatory insult the player is also told that it is not tolerated in chess and would be reported at a tournament; the application itself cannot report a player.
+3. **The loss is always a loss**, also when the opponent could not mate: unlike a resignation or a flag fall there is no draw exception, because the game is lost as a penalty.
+4. **The opponent is told of every stage** - what the arbiter did, never what was written.
+5. **After the game** the result stands; the stages go on, and at the last the arbiter ends the conversation. **Without a game** the same stages end in the arbiter ending the conversation for that browser tab, and nothing is carried into a game.
+
+**Who judges**: the arbiter's adviser gives a verdict on a message; the count and the consequence are decided by the game. A player therefore cannot talk the arbiter into miscounting. Until an adviser is connected no message gets a verdict.
+
+**Where in code**: `ConductLadder`, `GameSession.penaliseConduct`, `AdviceHandler.penalise`. Pinned by `TestConductPenalties`, `TestAdviceConductServer` and `tests/e2e/advice-conduct.spec.ts`.

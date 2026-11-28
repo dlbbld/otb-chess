@@ -97,7 +97,9 @@ public class GameWebSocketServer extends WebSocketServer {
   private final AdviceHandler advice;
 
   public GameWebSocketServer(String host, int port) {
-    this(host, port, adviceSettingsFromEnvironment(), new NotConnectedAdvice(),
+    // OTB_ADVICE_TEST_VERDICTS is for the tests of the penalties only: it lets a message name its own verdict.
+    this(host, port, adviceSettingsFromEnvironment(),
+        new NotConnectedAdvice(AdviceSettings.isOn(OtbChessServer.envStr("OTB_ADVICE_TEST_VERDICTS", "off"))),
         Executors.newFixedThreadPool(2, daemon("otb-advice")));
   }
 
@@ -2320,6 +2322,7 @@ public class GameWebSocketServer extends WebSocketServer {
     if (result.type() == GameResultType.ABANDONMENT || result.type() == GameResultType.WRONG_CLOCK_PRESS_GAME_LOST
         || result.type() == GameResultType.MOVED_OPPONENT_PIECE_GAME_LOST
         || result.type() == GameResultType.WRONG_TIME_OFFER_GAME_LOST
+        || result.type() == GameResultType.OFFENSIVE_BEHAVIOUR_GAME_LOST
         || result.winner() == Side.NONE && (result.type() == GameResultType.RESIGNATION
             || result.type() == GameResultType.FLAG_FALL || result.type() == GameResultType.DRAW_AGREEMENT)) {
       msg.addProperty("actor", room.getSession().getTerminationActor().name().toLowerCase());

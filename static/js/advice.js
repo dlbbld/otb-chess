@@ -273,8 +273,12 @@ class OtbAdvice {
       return;
     }
     this.chats[adviser].push({ from: 'player', text: this.pending[adviser] });
-    this.chats[adviser].push({ from: 'adviser', text: data.text });
+    // The arbiter's penalty for an offense stands before the answer; either may be missing.
+    if (data.penalty) this.chats[adviser].push({ from: 'penalty', text: data.penalty });
+    if (data.text) this.chats[adviser].push({ from: 'adviser', text: data.text });
     this.pending[adviser] = null;
+    // The game is lost for the offense, or the arbiter has ended the conversation.
+    if (data.closed) this.canWrite[adviser] = false;
     this.render();
     if (this.shown === adviser && this.canWrite[adviser]) this.el('adviceText').focus();
   }

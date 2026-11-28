@@ -265,7 +265,8 @@ every file under the grantee's own ownership and does not need `delete_child` ag
 - App env: `OTB_BIND_HOST`, `OTB_HTTP_PORT`, `OTB_WS_PORT`, `OTB_CADDY_LISTEN`, `OTB_MAX_GAMES`,
   `OTB_ROOM_TTL_MS`, `OTB_ENDED_ROOM_TTL_MS`, `OTB_MAX_MSG_CHARS`, `OTB_MAX_VIOLATIONS`, `OTB_WS_ALLOWED_ORIGINS`,
   `OTB_USAGE_LOG`, `OTB_USAGE_RETENTION_DAYS`, `OTB_DISCONNECT_GRACE_MS`, `OTB_ADVICE`,
-  `OTB_ADVICE_MAX_QUESTION_CHARS`, `OTB_ADVICE_IDLE_MS`
+  `OTB_ADVICE_MAX_QUESTION_CHARS`, `OTB_ADVICE_IDLE_MS`. (`OTB_ADVICE_TEST_VERDICTS` is for the
+  automated tests of the penalties only and is never set on the site.)
 - Advice (E-006) is **off** unless `OTB_ADVICE` is `on`: add the key with the string `on` to the
   `EnvironmentVariables` of the installed app plist and restart the app; remove it, or set `off`,
   to switch advice off again. The plist in the repository leaves it out. The advisers are not

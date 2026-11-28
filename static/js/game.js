@@ -961,6 +961,11 @@ class Game {
           + ' As you have offered again, you lose the game.'
         : 'Your opponent has, despite the warnings, repeatedly offered a draw at the wrong time,'
           + ' and so has lost the game.');
+    } else if (data.resultType === 'OFFENSIVE_BEHAVIOUR_GAME_LOST') {
+      // Offensive behaviour towards the arbiter or the opponent (see A-013). Always a loss.
+      this.showArbiterMessage(data.actor === this.side
+        ? 'You lose the game for offensive behaviour.'
+        : 'Your opponent has lost the game for offensive behaviour.');
     } else if (data.resultType === 'MOVED_OPPONENT_PIECE_GAME_LOST') {
       // Third moved opponent piece despite the warning (see A-007).
       this.showArbiterMessage(data.actor === this.side

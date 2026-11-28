@@ -18,7 +18,9 @@ import io.github.dlbbld.otbchess.advice.AdviceChats.Chat;
 import io.github.dlbbld.otbchess.advice.AdviceSettings;
 import io.github.dlbbld.otbchess.advice.AdviceSource;
 import io.github.dlbbld.otbchess.advice.Adviser;
+import io.github.dlbbld.otbchess.game.ConductLadder;
 import io.github.dlbbld.otbchess.game.GameSession;
+import io.github.dlbbld.otbchess.game.model.Conduct;
 import io.github.dlbbld.otbchess.game.model.GameState;
 import io.github.dlbbld.otbchess.server.model.GameRoom;
 
@@ -36,6 +38,9 @@ import io.github.dlbbld.otbchess.server.model.GameRoom;
  * opponent's time would disturb the opponent, and a stopped clock would give thinking time (a subjective
  * interpretation of the Laws, which do not say when a player may ask).</li>
  * <li>The opponent sees the request, as at a board, but nothing of the question or the answer.</li>
+ * <li>The arbiter penalises offensive behaviour (A-013). Its adviser only gives the verdict on a message; the offenses
+ * are counted and the consequence is decided by the game ({@link GameSession#penaliseConduct}), or - where there is
+ * no game - by the chat. App advice never penalises.</li>
  * </ul>
  *
  * <p>
@@ -51,6 +56,7 @@ final class AdviceHandler {
   static final String WAIT_FOR_ANSWER = "Please wait for the answer to your last question.";
   static final String EMPTY_QUESTION = "Please write your question.";
   static final String NO_ANSWER = "No answer could be obtained. Please ask again.";
+  static final String CONVERSATION_ENDED = "The arbiter has ended the conversation with you.";
 
   /** What the handler needs to know of the games. */
   interface Games {
@@ -133,24 +139,28 @@ final class AdviceHandler {
   // ===== Requesting =====
 
   private void request(WebSocket conn, Chat chat, Adviser adviser) {
-    final Situation situation = situationOf(conn, adviser);
+    final Situation situation = situationOf(conn, chat, adviser);
     final JsonObject msg = message("adviceRequestResult");
     msg.addProperty("adviser", adviser.wireName());
     msg.addProperty("granted", situation.mayAsk());
     if (!situation.mayAsk()) {
       chat.withdraw(adviser);
-      msg.addProperty("message", ONLY_ON_YOUR_MOVE);
+      msg.addProperty("message", situation.refusal());
       send(conn, msg);
       return;
     }
     chat.grant(adviser, situation.grantedFor());
     send(conn, msg);
-    if (situation.opponent() != null) {
+    if (situation.running()) {
       // Face to face the opponent sees the raised hand - and nothing of what is said.
-      final JsonObject info = message("opponentInfo");
-      info.addProperty("message", OPPONENT_ASKED);
-      situation.room().sendToSide(situation.opponent(), GSON.toJson(info));
+      tellOpponent(situation, OPPONENT_ASKED);
     }
+  }
+
+  private static void tellOpponent(Situation situation, String text) {
+    final JsonObject info = message("opponentInfo");
+    info.addProperty("message", text);
+    situation.room().sendToSide(situation.side().getOppositeSide(), GSON.toJson(info));
   }
 
   // ===== Asking =====
@@ -166,11 +176,12 @@ final class AdviceHandler {
           false);
       return;
     }
-    final Situation situation = situationOf(conn, adviser);
+    final Situation situation = situationOf(conn, chat, adviser);
     if (!situation.mayAsk()) {
-      // Decided here, without the adviser: a question in the opponent's time never reaches the arbiter.
+      // Decided here, without the adviser: a question in the opponent's time never reaches the arbiter - and
+      // so cannot be an offense either.
       chat.withdraw(adviser);
-      refuse(conn, adviser, ONLY_ON_YOUR_MOVE, true);
+      refuse(conn, adviser, situation.refusal(), true);
       return;
     }
     if (!chat.isGranted(adviser, situation.grantedFor())) {
@@ -187,7 +198,7 @@ final class AdviceHandler {
     final AdviceSource.Question question = new AdviceSource.Question(adviser, text, earlier,
         Optional.ofNullable(situation.gameRecord()));
     try {
-      executor.execute(() -> answer(conn, chat, generation, question));
+      executor.execute(() -> answer(conn, chat, generation, question, situation));
     } catch (final RuntimeException e) {
       chat.stopWaiting(adviser);
       throw e;
@@ -195,29 +206,96 @@ final class AdviceHandler {
   }
 
   /** Runs on the advice executor: obtaining an answer can take seconds and must not hold up a game. */
-  private void answer(WebSocket conn, Chat chat, int generation, AdviceSource.Question question) {
+  private void answer(WebSocket conn, Chat chat, int generation, AdviceSource.Question question,
+      Situation situation) {
     final Adviser adviser = question.adviser();
-    String answer;
+    AdviceSource.Reply reply;
     try {
-      answer = source.answer(question);
+      reply = source.answer(question);
     } catch (final RuntimeException e) {
       // The kind of failure only: a message of the source could quote the question.
       System.err.println("[advice] no answer: " + e.getClass().getName());
-      answer = null;
+      reply = null;
     } finally {
       chat.stopWaiting(adviser);
     }
-    if (answer == null || answer.isBlank()) {
-      answer = NO_ANSWER;
+    String text = reply == null || reply.text() == null || reply.text().isBlank() ? null : reply.text();
+    // Only the arbiter penalises; app advice declines.
+    final Penalty penalty = reply != null && adviser == Adviser.ARBITER && reply.conduct().isOffense()
+        ? penalise(chat, situation, reply.conduct())
+        : null;
+    if (penalty == null) {
+      text = text == null ? NO_ANSWER : text;
+    } else if (penalty.closes() || situation.game() == null) {
+      // The game is lost or the conversation ended: nothing more is answered. And on the start screen an
+      // offending message gets the reprimand only.
+      text = null;
     }
-    if (!chat.addAnswer(adviser, generation, answer)) {
-      return; // the conversation was deleted meanwhile
+    final String penaltyText = penalty == null ? null : penalty.playerMessage();
+    if (penalty != null && penalty.closes()) {
+      chat.withdraw(adviser);
     }
-    // The answer is shown even when the player has pressed the clock since: the question was asked in time.
-    final JsonObject msg = message("adviceAnswer");
-    msg.addProperty("adviser", adviser.wireName());
-    msg.addProperty("text", answer);
-    send(conn, msg);
+    if (chat.addReply(adviser, generation, penaltyText, text)) {
+      // Shown even when the player has pressed the clock since: the question was asked in time. The penalty
+      // stands before the answer.
+      final JsonObject msg = message("adviceAnswer");
+      msg.addProperty("adviser", adviser.wireName());
+      if (penaltyText != null) {
+        msg.addProperty("penalty", penaltyText);
+      }
+      if (text != null) {
+        msg.addProperty("text", text);
+      }
+      // Whether the text box closes: the game is lost, or the arbiter has ended the conversation.
+      msg.addProperty("closed", penalty != null && penalty.closes());
+      send(conn, msg);
+    }
+    // The penalty counts whether or not the chat still shows it. Both players are told of the arbiter's
+    // action - the opponent never of what was written.
+    if (penalty != null && situation.game() != null) {
+      // The game lost for the offense - or lost on time before the verdict arrived, which then stands.
+      games.announceIfEnded(situation.room());
+      if (penalty.opponentInfo() != null) {
+        tellOpponent(situation, penalty.opponentInfo());
+      }
+    }
+  }
+
+  // ===== Penalties =====
+
+  /**
+   * @param playerMessage what the arbiter says to the player, shown in the chat before any answer
+   * @param opponentInfo  what the opponent is told of the arbiter's action, or {@code null}
+   * @param gameLost      the game was lost for the offense
+   * @param closes        the text box closes: the game is lost, or the arbiter ended the conversation
+   */
+  private record Penalty(String playerMessage, String opponentInfo, boolean gameLost, boolean closes) {
+  }
+
+  /**
+   * The arbiter's penalty for an offense. In the game the question was asked in, the game counts and decides; where
+   * there is no game - the start screen, waiting for an opponent - there is nothing to lose and nothing is carried
+   * into a later game: the stages are those of the chat, and at the last one the arbiter ends the conversation.
+   */
+  private Penalty penalise(Chat chat, Situation situation, Conduct conduct) {
+    if (situation.game() != null) {
+      synchronized (situation.room()) {
+        final GameSession.ConductPenalty penalty = situation.room().getSession() == situation.game()
+            ? situation.game().penaliseConduct(situation.side(), conduct)
+            : null; // a rematch has begun since the question: the game it belonged to is gone
+        if (penalty != null) {
+          return new Penalty(penalty.playerMessage(), penalty.opponentInfo(), penalty.gameLost(),
+              penalty.gameLost() || penalty.conversationEnded());
+        }
+      }
+    }
+    final ConductLadder.Stage stage = chat.conduct().commit(conduct);
+    if (stage == ConductLadder.Stage.LAST) {
+      chat.endArbiterConversation();
+    }
+    return new Penalty(ConductLadder.wording(stage, conduct, false)
+        + (conduct == Conduct.GROSS_REPORTABLE ? " " + ConductLadder.REPORTABLE : ""), null, false,
+        stage == ConductLadder.Stage.LAST);
   }
 
   private void refuse(WebSocket conn, Adviser adviser, String reason, boolean closed) {
@@ -260,20 +338,27 @@ final class AdviceHandler {
   // ===== Who may ask, and when =====
 
   /**
-   * @param mayAsk     whether the adviser may be asked now
+   * @param refusal    why the adviser may not be asked now, or {@code null} when it may
    * @param grantedFor what a request made now is granted for; a question is taken while this stays equal
-   * @param room       the running game in which the arbiter is asked, or {@code null}
-   * @param opponent   who sees the request, or {@code null}
+   * @param room       the room of the game in which the arbiter is asked, or {@code null} without a game
+   * @param side       the player's side in that game, or {@code null}
+   * @param game       the game the question belongs to - running or ended - or {@code null}
+   * @param running    whether that game is running: then the opponent is told of the request and of a penalty
    * @param gameRecord what the board registered, for the arbiter in a game; {@code null} otherwise
    */
-  private record Situation(boolean mayAsk, Object grantedFor, GameRoom room, Side opponent, String gameRecord) {
+  private record Situation(String refusal, Object grantedFor, GameRoom room, Side side, GameSession game,
+      boolean running, String gameRecord) {
 
-    static Situation anyTime(String gameRecord) {
-      return new Situation(true, ANY_TIME, null, null, gameRecord);
+    boolean mayAsk() {
+      return refusal == null;
     }
 
-    static Situation refused() {
-      return new Situation(false, null, null, null, null);
+    static Situation anyTime() {
+      return new Situation(null, ANY_TIME, null, null, null, false, null);
+    }
+
+    static Situation refused(String refusal) {
+      return new Situation(refusal, null, null, null, null, false, null);
     }
   }
 
@@ -291,18 +376,26 @@ final class AdviceHandler {
     }
   }
 
-  private Situation situationOf(WebSocket conn, Adviser adviser) {
+  private Situation situationOf(WebSocket conn, Chat chat, Adviser adviser) {
     if (adviser == Adviser.APP) {
-      return Situation.anyTime(null);
+      return Situation.anyTime();
     }
     final GameRoom room = games.roomOf(conn);
-    if (room == null) {
-      return Situation.anyTime(null); // the start screen: general questions
+    final Situation inGame = room == null ? null : situationInGame(conn, room);
+    if (inGame != null) {
+      return inGame;
     }
+    // No game: the start screen, or waiting for an opponent. General questions, at any time - unless the
+    // arbiter has ended the conversation with this visitor.
+    return chat.hasArbiterEndedConversation() ? Situation.refused(CONVERSATION_ENDED) : Situation.anyTime();
+  }
+
+  /** @return the situation of a player in their game, or {@code null} when the connection has no game yet */
+  private Situation situationInGame(WebSocket conn, GameRoom room) {
     synchronized (room) {
       final Side side = room.getSide(conn);
       if (side == Side.NONE) {
-        return Situation.anyTime(null);
+        return null;
       }
       final GameSession game = room.getSession();
       // A clock that has run out is adjudicated first: asking never keeps a flag up.
@@ -311,16 +404,18 @@ final class AdviceHandler {
       }
       final GameState state = game.getState();
       if (state == GameState.WAITING_FOR_PLAYERS) {
-        return Situation.anyTime(null);
+        return null;
       }
       if (state == GameState.ENDED) {
-        return Situation.anyTime(game.getRecord().toText());
+        // After the game: at any time, with the record - unless the arbiter has ended the conversation.
+        return game.hasArbiterEndedConversation(side) ? Situation.refused(CONVERSATION_ENDED)
+            : new Situation(null, ANY_TIME, room, side, game, false, game.getRecord().toText());
       }
       if (game.getHavingMove() != side || game.getClock().getRunningFor() != side) {
-        return Situation.refused();
+        return Situation.refused(ONLY_ON_YOUR_MOVE);
       }
-      return new Situation(true, new Turn(game, game.getBoard().getPerformedMovesAsSan().size()), room,
-          side.getOppositeSide(), game.getRecord().toText());
+      return new Situation(null, new Turn(game, game.getBoard().getPerformedMovesAsSan().size()), room, side, game,
+          true, game.getRecord().toText());
     }
   }
 

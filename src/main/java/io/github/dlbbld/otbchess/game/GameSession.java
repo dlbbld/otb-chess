@@ -28,6 +28,7 @@ import io.github.dlbbld.otbchess.arbiter.MidPlayValidator;
 import io.github.dlbbld.otbchess.arbiter.RestoreTargetInvariant;
 import io.github.dlbbld.otbchess.event.ActionSequence;
 import io.github.dlbbld.otbchess.event.BoardEvent;
+import io.github.dlbbld.otbchess.game.model.Conduct;
 import io.github.dlbbld.otbchess.game.model.DrawClaimResult;
 import io.github.dlbbld.otbchess.game.model.DrawClaimType;
 import io.github.dlbbld.otbchess.game.model.GameResult;
@@ -1249,6 +1250,86 @@ public class GameSession {
     return original;
   }
 
+  // ===== Offensive behaviour towards the arbiter or the opponent (E-006, A-013) =====
+
+  // Counted per player and per game, apart from every other ladder; a rematch is a new session and starts at zero.
+  private final Map<Side, ConductLadder> conductLadders = new EnumMap<>(Side.class);
+  // After the game there is no game to lose: at the last stage the arbiter ends the conversation with the player.
+  private final Set<Side> arbiterConversationEnded = EnumSet.noneOf(Side.class);
+
+  /**
+   * The arbiter's penalty for an offense.
+   *
+   * @param stage             the stage the offense led to
+   * @param gameLost          the offense lost the game: it has been ended inside the call, see {@code result}
+   * @param conversationEnded there was no running game to lose, and the arbiter ended the conversation with the player
+   * @param playerMessage     what the arbiter says to the player
+   * @param opponentInfo      what the opponent is told of the arbiter's action - never of what the player wrote;
+   *                          {@code null} when the result speaks for itself, and after the game, when the opponent may
+   *                          have left
+   * @param result            the result of the game when {@code gameLost}, else {@code null}
+   */
+  public record ConductPenalty(ConductLadder.Stage stage, boolean gameLost, boolean conversationEnded,
+      String playerMessage, String opponentInfo, GameResult result) {
+  }
+
+  /**
+   * Penalises an offense of a player in the conversation with the arbiter. The arbiter's adviser gives the verdict;
+   * the counting and the consequence are decided here, so that a player cannot talk the arbiter into miscounting.
+   *
+   * <p>
+   * In a running game the last stage loses the game - always a loss, also when the opponent could not mate. A clock
+   * that has run out before the verdict arrived comes first: the result on time stands. After the game the result no
+   * longer changes; the stages go on with the offenses of the game counted, and at the last stage the arbiter ends the
+   * conversation.
+   *
+   * @param conduct the verdict; not {@link Conduct#NONE}
+   * @return the penalty, or {@code null} before the game has started (there is no game the offense belongs to)
+   */
+  public synchronized ConductPenalty penaliseConduct(Side side, Conduct conduct) {
+    checkFlagFall();
+    if (state == GameState.WAITING_FOR_PLAYERS) {
+      return null;
+    }
+    final boolean running = state == GameState.IN_PROGRESS;
+    final ConductLadder ladder = conductLadders.computeIfAbsent(side, s -> new ConductLadder());
+    final ConductLadder.Stage stage = ladder.commit(conduct);
+    final String reportable = conduct == Conduct.GROSS_REPORTABLE ? " " + ConductLadder.REPORTABLE : "";
+    if (!running) {
+      if (stage == ConductLadder.Stage.LAST) {
+        arbiterConversationEnded.add(side);
+      }
+      return new ConductPenalty(stage, false, stage == ConductLadder.Stage.LAST,
+          ConductLadder.wording(stage, conduct, false) + reportable, null, null);
+    }
+    final String offense = "Offensive behaviour of " + sideName(side) + " in the conversation with the arbiter ("
+        + (conduct.isGross() ? "a gross offense" : conduct == Conduct.EXTREME ? "extreme wording" : "an offense")
+        + "; " + sideName(side) + " now stands at " + ladder.offenses() + " of " + ConductLadder.LIMIT + "). ";
+    if (stage != ConductLadder.Stage.LAST) {
+      final String message = ConductLadder.wording(stage, conduct, true);
+      note(GameRecord.Kind.ARBITER, offense + "The arbiter told " + sideName(side) + ": \"" + message + "\"");
+      return new ConductPenalty(stage, false, false, message,
+          stage == ConductLadder.Stage.NOTICE ? ConductLadder.OPPONENT_NOTICE : ConductLadder.OPPONENT_WARNING, null);
+    }
+    terminationActor = side;
+    final GameResult lost = new GameResult(GameResultType.OFFENSIVE_BEHAVIOUR_GAME_LOST, side.getOppositeSide(),
+        sideName(side) + " loses the game. Offensive behaviour.");
+    note(GameRecord.Kind.ARBITER, offense + "The arbiter declared the game lost for " + sideName(side) + ".");
+    endGame(lost);
+    return new ConductPenalty(stage, true, false, lost.description() + reportable, null, lost);
+  }
+
+  /** @return how many offenses the player stands at in this game */
+  public synchronized int getConductOffenses(Side side) {
+    final ConductLadder ladder = conductLadders.get(side);
+    return ladder == null ? 0 : ladder.offenses();
+  }
+
+  /** @return whether the arbiter has ended the conversation with the player after this game */
+  public synchronized boolean hasArbiterEndedConversation(Side side) {
+    return arbiterConversationEnded.contains(side);
+  }
+
   // ===== Wrong clock press (pressing the opponent's clock) =====
 
   // Real-world modeling: on a physical clock the wrong lever CAN be pressed. Escalation like the
@@ -1856,7 +1937,11 @@ public class GameSession {
       case BLACK -> "0-1";
       default -> "1/2-1/2";
     };
-    return pgn.substring(0, marker) + token + pgn.substring(marker + 1);
+    // A game lost for offensive behaviour was not decided by anything in the moves: the reason is written out.
+    final String reason = result.type() == GameResultType.OFFENSIVE_BEHAVIOUR_GAME_LOST
+        ? "{" + result.description() + "} "
+        : "";
+    return pgn.substring(0, marker) + reason + token + pgn.substring(marker + 1);
   }
 
   // ===== Getters =====
