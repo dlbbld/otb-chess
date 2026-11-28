@@ -130,6 +130,9 @@ public class GameSession {
   // and the action-sequence rule window are deliberately not the authority for move finality.
   private ArbiterEngine.FinalMoveCommitment finalMoveCommitment;
 
+  // What the board registered in this game, in the order it happened, for the arbiter's advice (E-006).
+  private final GameRecord record = new GameRecord();
+
   public GameSession(TimeControl timeControl) {
     this(timeControl, io.github.dlbbld.otbchess.arbiter.IllegalMoveTracker.DEFAULT_MAX_ILLEGAL_MOVES);
   }
@@ -186,6 +189,23 @@ public class GameSession {
     // The clock starts on whichever side is to move in the starting position,
     // not blindly on White, so a FEN with Black to move correctly clocks Black.
     this.clock.startClock(board.getSideToMove());
+    note(GameRecord.Kind.GAME, startOfGameLine());
+  }
+
+  private String startOfGameLine() {
+    final var illegalMoves = arbiter.getIllegalMoveTracker();
+    final StringBuilder line = new StringBuilder("The game started. Time control " + timeControl.displayLabel() + ". ");
+    line.append(illegalMoves.isUnlimited() ? "Illegal moves are penalised but never lose the game (setting of this game)."
+        : "A player loses the game with their illegal move number " + illegalMoves.getMaxIllegalMoves()
+            + " (setting of this game).");
+    line.append(autoResumeAfterRestore ? " After a restored position the arbiter restarts the clock by itself."
+        : " After a restored position the clock restarts when both players have confirmed that they are ready.");
+    if (!board.getFen().equals(new Board().getFen())) {
+      line.append(" The game started from this position (FEN): ").append(board.getFen()).append('.');
+    }
+    line.append(' ').append(sideName(board.getSideToMove()))
+        .append(" has the first move, and their clock runs from the start of the game.");
+    return line.toString();
   }
 
   // ===== Mid-play event recording =====
@@ -226,12 +246,15 @@ public class GameSession {
         restorationFromReleasedPiece = false;
       }
       clock.stopClock();
+      note(GameRecord.Kind.BOARD, GameRecord.describe(side, event));
       // Moving an OPPONENT's piece escalates like the other misconducts (A-007): notice,
       // notice + warning, loss of the game on the third time — counted across the whole game.
-      if (midPlayResponse.get().playerMessageKey() == MessageKey.ARBITER_POSITION_CHANGE_OPPONENT_PIECE) {
-        return Optional.of(escalateMovedOpponentPiece(side, midPlayResponse.get()));
-      }
-      return midPlayResponse;
+      final ArbiterResponse call = midPlayResponse.get()
+          .playerMessageKey() == MessageKey.ARBITER_POSITION_CHANGE_OPPONENT_PIECE
+              ? escalateMovedOpponentPiece(side, midPlayResponse.get())
+              : midPlayResponse.get();
+      noteCall(side, callName(call), call);
+      return Optional.of(call);
     }
 
     // Track removed opponent pieces. Two paths:
@@ -253,6 +276,7 @@ public class GameSession {
     }
 
     currentSequence.addEvent(event);
+    note(GameRecord.Kind.BOARD, GameRecord.describe(side, event));
     if (finalMoveCommitment == null) {
       arbiter.findFinalMoveCommitment(board, currentSequence)
           .filter(commitment -> mustExecuteMove == null
@@ -285,7 +309,62 @@ public class GameSession {
    */
   public synchronized ArbiterResponse pressClockButton(Side side, BitboardPosition afterPosition) {
     clockPressRegistered = false;
-    return markRuling(ruleOnClockPress(side, afterPosition));
+    final int moveNumber = board.getFullMoveNumber();
+    final Side toMove = board.getSideToMove();
+    final ArbiterResponse response = markRuling(ruleOnClockPress(side, afterPosition));
+    if (clockPressRegistered) {
+      // A press the arbiter ruled on. A press of a lever that was down (not the player's turn, a pause) is not
+      // in the record: nothing happened on the clock.
+      record.add(moveNumber, toMove, GameRecord.Kind.CLOCK, sideName(side) + " pressed the clock.");
+      noteRuling(moveNumber, toMove, side, response);
+    }
+    return response;
+  }
+
+  /** The arbiter's ruling on a move that was shown with a clock press or with a draw offer. */
+  private void noteRuling(int moveNumber, Side toMove, Side side, ArbiterResponse response) {
+    if (response.type() == ArbiterResponseType.MOVE_ACCEPTED) {
+      final List<String> moves = board.getPerformedMovesAsSan();
+      final boolean performed = board.getSideToMove() != toMove || state == GameState.ENDED;
+      if (performed && !moves.isEmpty()) {
+        record.add(moveNumber, toMove, GameRecord.Kind.MOVE, sideName(side) + "'s move " + moveNumber
+            + (toMove == Side.WHITE ? ". " : "... ") + moves.get(moves.size() - 1) + " was accepted.");
+      }
+      return;
+    }
+    record.add(moveNumber, toMove, GameRecord.Kind.ARBITER, callLine(side, callName(response), response));
+  }
+
+  private void noteCall(Side side, String name, ArbiterResponse response) {
+    note(GameRecord.Kind.ARBITER, callLine(side, name, response));
+  }
+
+  private static String callName(ArbiterResponse response) {
+    return switch (response.type()) {
+      case TOUCH_MOVE_VIOLATION -> "Touch-move";
+      case RELEASED_PIECE_VIOLATION -> "Released piece";
+      case ILLEGAL_MOVE -> response.illegalMoveDetail().map(IllegalMoveDetail::noMoveMade).orElse(false)
+          ? "Clock pressed without a move, counted as an illegal move"
+          : "Illegal move";
+      case ILLEGAL_MOVE_GAME_LOST -> "Game lost";
+      case POSITION_CHANGE -> "Position changed";
+      default -> "Not accepted";
+    };
+  }
+
+  private String callLine(Side side, String name, ArbiterResponse response) {
+    final StringBuilder line = new StringBuilder(name + " - call against " + sideName(side) + ". The board told "
+        + sideName(side) + ": \"" + response.renderedPlayerMessage() + "\"");
+    response.illegalMoveDetail().ifPresent(detail -> {
+      line.append(" This was illegal move number ").append(detail.count()).append(" of ").append(sideName(side));
+      line.append(detail.unlimited() ? "; no number of illegal moves loses this game."
+          : "; number " + detail.maxIllegalMoves() + " loses the game.");
+      if (response.type() == ArbiterResponseType.ILLEGAL_MOVE) {
+        line.append(' ').append(sideName(side.getOppositeSide())).append(" received ")
+            .append(arbiter.getIllegalMoveTracker().getPenaltyTimeMs() / 60000).append(" minutes of extra time.");
+      }
+    });
+    return line.toString();
   }
 
   /**
@@ -417,6 +496,7 @@ public class GameSession {
     // Speculatively perform the matched move and check whether the resulting position ends the
     // game (checkmate, stalemate, dead position, fivefold, 75-move).
     final MoveSpecification spec = matchedMove.moveSpecification();
+    final int moveNumberOfAutoEnd = board.getFullMoveNumber();
     applyCommittedMove(spec);
     final Optional<GameResult> ending = checkAutomaticEndings();
     if (ending.isEmpty()) {
@@ -427,6 +507,10 @@ public class GameSession {
 
     // Game-ending move: keep the move performed and finalize state.
     drawOfferManager.clearOffer();
+    final List<String> moves = board.getPerformedMovesAsSan();
+    record.add(moveNumberOfAutoEnd, side, GameRecord.Kind.MOVE, sideName(side) + "'s move " + moveNumberOfAutoEnd
+        + (side == Side.WHITE ? ". " : "... ") + moves.get(moves.size() - 1)
+        + " ended the game on the board and was accepted without a press of the clock.");
     endGame(ending.get());
     startNewTurn();
     return Optional.of(ArbiterResponse.moveAccepted(matchedMove));
@@ -556,6 +640,29 @@ public class GameSession {
    * appropriate intervention type if the move is invalid (in which case the offer is dropped without penalty).
    */
   public synchronized ArbiterResponse offerDrawCorrectTime(Side side, BitboardPosition afterPosition) {
+    final boolean running = state == GameState.IN_PROGRESS;
+    final int moveNumber = board.getFullMoveNumber();
+    final Side toMove = board.getSideToMove();
+    final ArbiterResponse response = rulingOnOfferWithMove(side, afterPosition);
+    if (running) {
+      final String offer = sideName(side) + " offered a draw after making a move on the board and before pressing"
+          + " the clock.";
+      if (response.type() == ArbiterResponseType.MOVE_ACCEPTED) {
+        record.add(moveNumber, toMove, GameRecord.Kind.DRAW, offer + " The offer was passed on to "
+            + sideName(side.getOppositeSide()) + "; the move still has to be completed with the clock.");
+      } else if (response.type() == ArbiterResponseType.INCOMPLETE_MOVE) {
+        record.add(moveNumber, toMove, GameRecord.Kind.DRAW,
+            offer + " The board told " + sideName(side) + ": \"" + response.renderedPlayerMessage() + "\"");
+      } else {
+        record.add(moveNumber, toMove, GameRecord.Kind.DRAW,
+            offer + " The move was not accepted, so the offer was not passed on.");
+        noteRuling(moveNumber, toMove, side, response);
+      }
+    }
+    return response;
+  }
+
+  private ArbiterResponse rulingOnOfferWithMove(Side side, BitboardPosition afterPosition) {
     checkFlagFall();
     if (state != GameState.IN_PROGRESS) {
       return ArbiterResponse.incompleteMove("The game is not in progress.");
@@ -623,6 +730,31 @@ public class GameSession {
    * @return the arbiter message (may be null if no penalty), and whether game is lost
    */
   public synchronized DrawOfferManager.DrawOfferResult offerDrawWrongTime(Side side) {
+    final boolean running = state == GameState.IN_PROGRESS;
+    final int moveNumber = board.getFullMoveNumber();
+    final Side toMove = board.getSideToMove();
+    final DrawOfferManager.DrawOfferResult result = rulingOnOfferWithoutMove(side);
+    if (running) {
+      final StringBuilder line = new StringBuilder(sideName(side) + " offered a draw at another moment than after"
+          + " making a move and before pressing the clock.");
+      if (result.accepted()) {
+        line.append(" The offer was passed on to ").append(sideName(side.getOppositeSide())).append('.');
+      } else if (state == GameState.ENDED && !result.gameLost()) {
+        line.append(" An offer of ").append(sideName(side.getOppositeSide()))
+            .append(" was still open, so this agreed the draw.");
+      } else if (state != GameState.ENDED) {
+        line.append(" The offer was not passed on.");
+      }
+      if (result.arbiterMessage() != null) {
+        line.append(" The board told ").append(sideName(side)).append(": \"").append(result.arbiterMessage())
+            .append('"');
+      }
+      record.add(moveNumber, toMove, GameRecord.Kind.DRAW, line.toString());
+    }
+    return result;
+  }
+
+  private DrawOfferManager.DrawOfferResult rulingOnOfferWithoutMove(Side side) {
     checkFlagFall();
     if (state != GameState.IN_PROGRESS) {
       return DrawOfferManager.DrawOfferResult.repeated("The game is not in progress.");
@@ -805,7 +937,9 @@ public class GameSession {
     }
 
     this.lastAcceptDrawRejection = null;
-    return Optional.of(agreeDraw(side));
+    final GameResult agreed = agreeDraw(side);
+    note(GameRecord.Kind.DRAW, sideName(side) + " accepted the draw offer.");
+    return Optional.of(agreed);
   }
 
   private static final String DRAW_AGREEMENT_DESCRIPTION = "The game is drawn by agreement.";
@@ -834,6 +968,7 @@ public class GameSession {
       return offererMessage;
     }
     lastRejectDrawRejection = null;
+    note(GameRecord.Kind.DRAW, sideName(side) + " declined the draw offer.");
     return offererMessage;
   }
 
@@ -843,6 +978,23 @@ public class GameSession {
    * Player claims a draw (threefold repetition or 50-move rule).
    */
   public synchronized DrawClaimResult claimDraw(Side side, DrawClaimType type, String san) {
+    final boolean running = state == GameState.IN_PROGRESS;
+    final int moveNumber = board.getFullMoveNumber();
+    final Side toMove = board.getSideToMove();
+    final DrawClaimResult claim = rulingOnClaim(side, type, san);
+    if (running) {
+      final boolean threefold = type == DrawClaimType.THREEFOLD_ON_BOARD || type == DrawClaimType.THREEFOLD_WITH_MOVE;
+      final boolean withMove = type == DrawClaimType.THREEFOLD_WITH_MOVE || type == DrawClaimType.FIFTY_MOVE_WITH_MOVE;
+      record.add(moveNumber, toMove, GameRecord.Kind.DRAW,
+          sideName(side) + " claimed a draw " + (threefold ? "by threefold repetition" : "under the 50-move rule")
+              + (withMove ? " with the move " + san + " they intend to make" : " on the position on the board")
+              + ". The claim was " + (claim.accepted() ? "accepted" : "not accepted") + ". The board told "
+              + sideName(side) + ": \"" + claim.message() + "\"");
+    }
+    return claim;
+  }
+
+  private DrawClaimResult rulingOnClaim(Side side, DrawClaimType type, String san) {
     final DrawClaimResult proceduralRejection = rejectClaimBeforeRuleMachinery(side);
     if (proceduralRejection != null) {
       return proceduralRejection;
@@ -917,6 +1069,8 @@ public class GameSession {
     }
 
     claimMadeThisTurn = true;
+    note(GameRecord.Kind.DRAW, sideName(side) + " began a draw claim with a move and took it back before naming a"
+        + " legal move. The claim was not considered, but it counts as the claim on this move.");
     return DrawClaimResult.retracted(
         "You retracted your draw claim. The claim was not considered, but it counts as your claim on this move.",
         "Your opponent retracted a draw claim. The claim was not considered.");
@@ -1036,6 +1190,7 @@ public class GameSession {
       return null; // no opponent has joined yet: there is no game to resign
     }
     final Side opponent = side.getOppositeSide();
+    note(GameRecord.Kind.GAME, sideName(side) + " resigned.");
 
     if (Adjudicator.adjudicateResignationQuick(board, side) == AdjudicationResult.DRAW) {
       terminationActor = side;
@@ -1151,6 +1306,12 @@ public class GameSession {
       return WrongClockPressOutcome.withoutPause(false, false);
     }
     final int count = wrongClockPressCounts.merge(side, 1, Integer::sum);
+    note(GameRecord.Kind.CLOCK, sideName(side) + " pressed " + sideName(opponent) + "'s clock while it was running."
+        + " This was time number " + count + " for " + sideName(side) + "; time number " + WRONG_CLOCK_PRESS_LIMIT
+        + " loses the game." + (count >= WRONG_CLOCK_PRESS_LIMIT ? ""
+            : " The arbiter stopped the clock, admonished " + sideName(side)
+                + (count == WRONG_CLOCK_PRESS_LIMIT - 1 ? " with a warning" : "")
+                + " and restarts the clock after a short pause."));
     if (count >= WRONG_CLOCK_PRESS_LIMIT) {
       terminationActor = side;
       endGame(new GameResult(GameResultType.WRONG_CLOCK_PRESS_GAME_LOST, opponent,
@@ -1199,6 +1360,7 @@ public class GameSession {
     final Side side = wrongClockPressPausedFor;
     wrongClockPressPausedFor = null;
     clock.startClock(side);
+    noteClockRestarted();
     return side;
   }
 
@@ -1231,6 +1393,7 @@ public class GameSession {
       return false;
     }
     clock.startClock(board.getSideToMove());
+    noteClockRestarted();
     return true;
   }
 
@@ -1256,6 +1419,7 @@ public class GameSession {
     }
     final Side opponent = side.getOppositeSide();
     terminationActor = side;
+    note(GameRecord.Kind.GAME, sideName(side) + " left the game and did not come back in time.");
 
     if (Adjudicator.adjudicateResignationQuick(board, side) == AdjudicationResult.DRAW) {
       drawExceptionByInsufficientMaterial = board.isInsufficientMaterial(opponent);
@@ -1410,6 +1574,27 @@ public class GameSession {
     this.boardMarks = List.of();
     drawOfferManager.clearOffer();
     this.clock.stopClock();
+    final String score = switch (gameResult.winner()) {
+      case WHITE -> "1-0, White wins";
+      case BLACK -> "0-1, Black wins";
+      default -> "1/2-1/2, a draw";
+    };
+    note(GameRecord.Kind.RESULT, gameResult.description() + " (" + score + ".)");
+  }
+
+  /** Adds a line to the game record, under the move that is being played. */
+  private void note(GameRecord.Kind kind, String text) {
+    record.add(board.getFullMoveNumber(), board.getSideToMove(), kind, text);
+  }
+
+  private void noteClockRestarted() {
+    note(GameRecord.Kind.CLOCK,
+        "The arbiter restarted the clock. " + sideName(board.getSideToMove()) + "'s clock is running.");
+  }
+
+  /** @return what the board registered in this game, in the order it happened */
+  public GameRecord getRecord() {
+    return record;
   }
 
   private static String sideName(Side side) {
@@ -1488,6 +1673,7 @@ public class GameSession {
     }
     this.waitingForRestoration = false;
     currentSequence.markPositionRestored();
+    note(GameRecord.Kind.BOARD, sideName(board.getSideToMove()) + " restored the position as the arbiter required.");
     // The illegal move is off the board again, so its squares are no longer pointed at. What is owed stays
     // marked until the move is accepted: a touched piece, and the move that was already made.
     this.boardMarks = marksOf(BoardMark.Color.GREEN);
@@ -1520,6 +1706,7 @@ public class GameSession {
     if (state == GameState.IN_PROGRESS && restorationResumePending && !waitingForReady && !waitingForRestoration) {
       restorationResumePending = false;
       clock.startClock(board.getSideToMove());
+      noteClockRestarted();
       return true;
     }
     return false;
@@ -1568,6 +1755,7 @@ public class GameSession {
     if (state == GameState.IN_PROGRESS && !waitingForReady && !waitingForRestoration) {
       restorationResumePending = false;
       clock.startClock(board.getSideToMove());
+      noteClockRestarted();
     }
   }
 
@@ -1591,6 +1779,7 @@ public class GameSession {
       waitingForReady = false;
       if (state == GameState.IN_PROGRESS) {
         clock.startClock(board.getSideToMove());
+        noteClockRestarted();
       }
       return true;
     }
