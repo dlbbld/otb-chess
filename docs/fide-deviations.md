@@ -257,3 +257,17 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 **Limits**: an illegal move of the touched piece itself is an illegal move. A touch that binds to nothing - the touched piece has no legal move - leaves the legality of the move to decide. Whether a fresh illegal attempt in the same turn counts separately is not affected: it does (two presses without a move, or an illegal move of the touched piece repeated after the restoration).
 
 **Where in code**: `ArbiterEngine.evaluateClockPress` (`leavesObligationUntouched`). Pinned by `TestArbiterEngine`, `TestTouchMoveAfterRestoration`, `TestBoardMarks` and `touch-move-after-revert.spec.ts`.
+
+### A-012 — When a player may ask the arbiter
+
+**FIDE**: a player has the right to ask the arbiter to explain particular points of the Laws (Article 11.9), must not distract or annoy the opponent (Article 11.5), and may stop the chessclock only to seek the arbiter's assistance (Article 6.11.2). The article numbers are quoted from memory and are to be checked against the FIDE texts when the arbiter's documents are added. The Laws do not say at which moment a question may be put.
+
+**Our policy** (decided by the project owner on 2026-11-28, as a subjective interpretation): in a running game a player may ask the arbiter **only while having the move, with the own clock running, and the clock is not stopped**.
+
+- *Not in the opponent's time*: at the board the arbiter would be talking to one player while the other is thinking, which disturbs.
+- *The clock keeps running*: otherwise a question would be a way to gain thinking time. This is stricter than Article 6.11.2, which lets a player stop the clock to seek the arbiter's assistance; here the arbiter is always at the board and stops the clocks itself whenever it makes a call.
+- *Requested first*: advice is requested like raising a hand, and the opponent sees the request - not the question or the answer.
+
+Before the game, while waiting for an opponent, and after the game the arbiter can be asked at any time. A call against a player who does not have the move is explained on that player's next move.
+
+**Where in code**: `AdviceHandler.situationOf`. Pinned by `TestAdviceServer` and `tests/e2e/advice.spec.ts`. Requirement and plan: [E-006](enhancements.md#e-006).

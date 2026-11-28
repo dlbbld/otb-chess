@@ -93,6 +93,33 @@
             <span class="btn-icon icon-flip" aria-hidden="true"></span>
           </button>
         </div>
+
+        <!-- Advice (E-006). Shown only when the owner has switched advice on (see advice.js).
+             Advice is requested first, like raising a hand at the board; the text box opens
+             when the request is granted. -->
+        <div class="control-row advice-actions" id="adviceActions" aria-label="Advice" style="display:none;">
+          <button id="arbiterAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="arbiter"
+              aria-label="Request arbiter advice" data-tooltip="Request arbiter advice">
+            <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+              <rect x="1" y="3" width="18" height="18" rx="1.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+              <path fill="#302e2c" d="M5.5 3h4.5v4.5H5.5zM14.5 3H19v4.5h-4.5zM1 7.5h4.5V12H1zM10 7.5h4.5V12H10zM5.5 12h4.5v4.5H5.5zM14.5 12H19v4.5h-4.5zM1 16.5h4.5V21H1zM10 16.5h4.5V21H10z"/>
+              <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+              <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+            </svg>
+          </button>
+          <button id="appAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="app"
+              aria-label="Request app advice" data-tooltip="Request app advice">
+            <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+              <rect x="1" y="3" width="18" height="18" rx="2.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+              <path d="M1 8h18" stroke="#302e2c" stroke-width="1.4"/>
+              <circle cx="4.2" cy="5.6" r="0.9" fill="#302e2c"/>
+              <circle cx="7.2" cy="5.6" r="0.9" fill="#302e2c"/>
+              <path d="M4.5 12h11M4.5 15.5h7" stroke="#8a8178" stroke-width="1.3" stroke-linecap="round" fill="none"/>
+              <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+              <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+            </svg>
+          </button>
+        </div>
       </div>
       <div class="app-version board-version" data-app-version></div>
     </div>
@@ -207,6 +234,7 @@
   <script src="js/seats.js"></script>
   <script src="js/websocket.js"></script>
   <script src="js/app-version.js"></script>
+  <script src="js/advice.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -881,3 +881,178 @@ body:has(.game-layout) {
 .dev-console.collapsed .dev-console-body {
   display: none;
 }
+
+/* === Advice (E-006) ===
+   Two request buttons - the arbiter (a chessboard with a question mark) and app advice (an
+   application window with a question mark) - and one chat panel. Nothing of it is shown unless
+   the owner has switched advice on. */
+.advice-actions {
+  padding-top: 1px;
+}
+
+.advice-icon {
+  width: 28px;
+  height: 24px;
+  flex: 0 0 28px;
+  display: block;
+}
+
+/* Start screen: the request buttons carry their label. */
+.advice-requests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.advice-request-btn {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #c8beb3;
+  border-radius: 6px;
+  color: #302e2c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.advice-request-btn:hover { background: #f0e6d8; }
+
+/* The chat panel. On the game page it stands beside the game layout, so that it never covers
+   the board, the arbiter's messages or the clock; on the start screen it is part of its section. */
+.advice-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 320px;
+  width: 320px;
+  max-height: calc(100vh - 64px);
+  margin: 16px 0 0 12px;
+  padding: 10px;
+  background: #fffdfa;
+  border: 1px solid #c8beb3;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(55,45,36,0.10);
+  position: sticky;
+  top: 16px;
+}
+
+.advice-section .advice-panel {
+  flex: none;
+  width: 100%;
+  max-height: none;
+  margin: 12px 0 0;
+  position: static;
+}
+
+.advice-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.advice-title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+  color: #5d4037;
+}
+
+.advice-header-btn {
+  padding: 3px 8px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  color: #333;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.advice-header-btn:hover:not(:disabled) { background: #f0e6d8; }
+.advice-header-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.advice-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 60px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.advice-message {
+  max-width: 88%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.advice-message.from-player {
+  align-self: flex-end;
+  background: #b58863;
+  color: #fff;
+}
+
+.advice-message.from-adviser {
+  align-self: flex-start;
+  background: #ece7e1;
+  color: #302e2c;
+}
+
+.advice-message.waiting {
+  color: #8a8178;
+  font-style: italic;
+}
+
+.advice-empty {
+  color: #8a8178;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* What the server answered to a request or a question that was not taken, e.g. "You can only
+   ask the arbiter while you have the move and your clock is running." */
+.advice-notice {
+  padding: 6px 8px;
+  background: #fff6d6;
+  border: 1px solid #ecd98a;
+  border-radius: 6px;
+  color: #5c4a00;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.advice-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.advice-form textarea {
+  flex: 1;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  resize: vertical;
+}
+
+.advice-hint {
+  color: #8a8178;
+  font-size: 11px;
+  line-height: 1.35;
+}

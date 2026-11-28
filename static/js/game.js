@@ -56,6 +56,16 @@ class Game {
 
     await this.ws.connect();
     this.setupMessageHandlers();
+    // Advice (E-006) uses the connection of the game: the server then knows whose move it is.
+    // Nothing appears unless the owner has switched advice on.
+    OtbAdvice.start({
+      buttons: document.getElementById('adviceActions'),
+      panelHost: document.body,
+      connect: async () => this.ws,
+    }).then((advice) => {
+      this.advice = advice;
+      if (advice) advice.restore();
+    });
 
     // With a seat the page takes it again (the server answers with the state of the game, or with
     // how it ended) instead of creating or joining.
@@ -305,6 +315,8 @@ class Game {
     // (the lever is already down) — silence, exactly like a real clock.
     if (!this.isMyTurn) return;
 
+    // The arbiter is asked on the own move only: the press closes the text box at once.
+    if (this.advice) this.advice.onOwnClockPress();
     this.ws.sendClockPress(this.board.getBoardState());
   }
 
@@ -429,6 +441,8 @@ class Game {
         this.updateClocks(data.clock);
       }
       this.showArbiterMessage(started ? 'Reconnected.' : 'Reconnected. Waiting for opponent…');
+      // An answer of an adviser may have gone to the connection that was lost.
+      if (this.advice) this.advice.refresh();
     });
 
     // Reconnect token no longer valid (game ended/expired/server restart): drop the saved session

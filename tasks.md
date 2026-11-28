@@ -3,6 +3,35 @@
 Live-planning source of truth. Mark items done in place (check, don't delete); keep an unshipped
 release's tasks until it ships.
 
+## Advice (after 0.5.1)
+
+Branch `advice` (2026-11-28), created from the released `main` (0.5.1); separate from `jadoube`. Requirement,
+plan and decisions: `docs/enhancements.md` E-006. Test cases for scope and conduct, with the owner's rulings
+Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `OTB_ADVICE=on`.
+
+- [x] **Default time control 15+10** (was 30+0): start screen, the game page's fallback and its clock faces.
+  `lobby.spec.ts`.
+- [x] **Record of the game** (`GameRecord`): what the board registered, in order, as text for the arbiter -
+  piece movements, clock presses that were ruled on, calls in the words shown, offers, claims, result. In
+  memory with the game. `TestGameRecord`; nothing shows it yet, so no browser test.
+- [x] **Advice without an adviser** (step 1): the owner's switch and `/api/advice`; the two request icons on
+  the start screen and under the board; request before asking; the arbiter in a running game only on the own
+  move with the clock running, decided by the server with a fixed refusal; the opponent sees the request;
+  the chat per browser tab in the server's memory, **Delete chat**, deletion after 30 minutes without use; a
+  stand-in answers that the adviser is not connected. `TestAdviceServer`, `TestAdviceChats`, `advice.spec.ts`.
+- [x] Policy recorded as A-012 in `docs/fide-deviations.md` (the article numbers are from memory and are to be
+  checked against the FIDE texts).
+- [ ] Step 2: conduct penalties with a stand-in verdict - the count per player and game, the stages, the loss
+  of the game with its own result type and reason, the opponent told of every stage.
+- [ ] Step 3: the advisers - Claude through the API with the owner's key in the environment of the server,
+  a digest of the repository for app advice, the FIDE texts (kept outside the repository) and the record of
+  the game for the arbiter, limits on the cost, the "Explain" button on a call. Needs from the owner: a key
+  for otb-chess, the FIDE documents, a daily spending limit.
+- [ ] Step 4: the model's test set from the test cases, the owner's review, the manual test on the ThinkPad.
+- [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
+- [ ] Privacy notice: say what is sent to Anthropic and how long it is kept there, once the advisers are
+  connected.
+
 ## 0.5.1 — Quick Restart
 
 Branch `quick-restart` (2026-11-25), created from the released `main` (`06c4f8f`). The default branch of

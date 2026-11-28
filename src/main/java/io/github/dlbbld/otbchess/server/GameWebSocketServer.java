@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -32,6 +33,9 @@ import io.github.dlbbld.ashlarchess.board.Board;
 import io.github.dlbbld.ashlarchess.board.enums.Side;
 import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.ashlarchess.board.MoveSpecification;
+import io.github.dlbbld.otbchess.advice.AdviceSettings;
+import io.github.dlbbld.otbchess.advice.AdviceSource;
+import io.github.dlbbld.otbchess.advice.NotConnectedAdvice;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponse;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponseType;
 import io.github.dlbbld.otbchess.arbiter.BoardMark;
@@ -89,8 +93,34 @@ public class GameWebSocketServer extends WebSocketServer {
   // Daemon so it never keeps the JVM alive (e.g. on a failed startup that stops the server).
   private final ScheduledExecutorService maintenance = Executors.newSingleThreadScheduledExecutor(daemon("otb-maint"));
 
+  // Advice (E-006): requesting and asking the app adviser and the arbiter, and the chats.
+  private final AdviceHandler advice;
+
   public GameWebSocketServer(String host, int port) {
+    this(host, port, adviceSettingsFromEnvironment(), new NotConnectedAdvice(),
+        Executors.newFixedThreadPool(2, daemon("otb-advice")));
+  }
+
+  /**
+   * @param adviceSettings the owner's settings of the advice feature
+   * @param adviceSource   where the answers come from
+   * @param adviceExecutor runs the obtaining of an answer, which can take seconds, off the threads of the games
+   */
+  GameWebSocketServer(String host, int port, AdviceSettings adviceSettings, AdviceSource adviceSource,
+      Executor adviceExecutor) {
     super(new InetSocketAddress(host, port));
+    this.advice = new AdviceHandler(adviceSettings, adviceSource, adviceExecutor, new AdviceHandler.Games() {
+      @Override
+      public GameRoom roomOf(WebSocket conn) {
+        final String gameId = playerGameMap.get(conn);
+        return gameId == null ? null : gameRooms.get(gameId);
+      }
+
+      @Override
+      public void announceIfEnded(GameRoom room) {
+        checkGameEnded(room);
+      }
+    });
     setTcpNoDelay(true); // Disable Nagle's algorithm for low-latency messaging
     // Take the port over at once after a restart. Without it the bind fails with "Address already in use" for as
     // long as connections of the process before are still expiring (TIME_WAIT) - at the deployment of 0.5.0 the
@@ -98,6 +128,21 @@ public class GameWebSocketServer extends WebSocketServer {
     // Not on Windows: there a port with expiring connections can be bound anyway, and the option would instead
     // let a second server bind a port that a running one holds.
     setReuseAddr(!isWindows());
+  }
+
+  /**
+   * Advice costs money, so it is the owner's to switch on: {@code OTB_ADVICE=on} in the environment of the server
+   * process. Unset, or anything but "on", leaves it off. A visitor cannot change it.
+   */
+  static AdviceSettings adviceSettingsFromEnvironment() {
+    return new AdviceSettings(AdviceSettings.isOn(OtbChessServer.envStr("OTB_ADVICE", "off")),
+        OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTION_CHARS", AdviceSettings.DEFAULT_MAX_QUESTION_CHARS),
+        OtbChessServer.envLong("OTB_ADVICE_IDLE_MS", AdviceSettings.DEFAULT_IDLE_MS));
+  }
+
+  /** @return the owner's settings of the advice feature, for the pages ({@code /api/advice}) */
+  public AdviceSettings adviceSettings() {
+    return advice.settings();
   }
 
   @Override
@@ -256,6 +301,13 @@ public class GameWebSocketServer extends WebSocketServer {
         sendError(conn, "You are not a player in this game.");
         return;
       }
+      if (AdviceHandler.isAdviceMessage(type)) {
+        if (!advice.handle(conn, type, json)) {
+          sendError(conn, "Malformed advice message.");
+          recordViolation(conn);
+        }
+        return;
+      }
       switch (type) {
         case "createGame" -> handleCreateGame(conn, json);
         case "joinGame" -> handleJoinGame(conn, json);
@@ -339,6 +391,8 @@ public class GameWebSocketServer extends WebSocketServer {
     // Maintenance: reap rooms created but never joined, and purge usage-log entries past retention.
     maintenance.scheduleAtFixedRate(this::reapAbandonedRooms, 5, 5, TimeUnit.MINUTES);
     maintenance.scheduleAtFixedRate(usageLog::purgeExpired, 0, 6, TimeUnit.HOURS);
+    // Data protection: an advice chat nobody used for the idle time is deleted.
+    maintenance.scheduleAtFixedRate(advice::purgeIdleChats, 1, 1, TimeUnit.MINUTES);
   }
 
   /**

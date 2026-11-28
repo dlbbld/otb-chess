@@ -1,0 +1,651 @@
+// Copyright (C) 2026 Daniel Baechli
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.dlbbld.otbchess.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+
+import org.java_websocket.WebSocket;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import io.github.dlbbld.otbchess.advice.AdviceSettings;
+import io.github.dlbbld.otbchess.advice.AdviceSource;
+import io.github.dlbbld.otbchess.advice.Adviser;
+import io.github.dlbbld.otbchess.advice.NotConnectedAdvice;
+import io.github.dlbbld.otbchess.server.message.MessageConverter;
+import io.github.dlbbld.otbchess.server.model.GameRoom;
+
+/**
+ * Advice as the server grants and refuses it (E-006, cases G-01 to G-12 of docs/e-006-advice-test-cases.md): who may
+ * ask and when is decided by the server, without an adviser being called.
+ */
+class TestAdviceServer {
+  private static final Gson GSON = new Gson();
+
+  /** The questions that reached the source of the answers. */
+  private final List<AdviceSource.Question> asked = new CopyOnWriteArrayList<>();
+  private final AdviceSource source = question -> {
+    asked.add(question);
+    return "Answer to: " + question.text();
+  };
+  /** Answers that are not obtained until the test says so. */
+  private final Deque<Runnable> held = new ArrayDeque<>();
+
+  private final List<GameWebSocketServer> servers = new ArrayList<>();
+  private GameWebSocketServer server = server(AdviceSettings.on(), source, Runnable::run);
+  /** The board as the player on move has it in front of them. */
+  private Map<String, String> board;
+
+  private GameWebSocketServer server(AdviceSettings settings, AdviceSource answers, Executor executor) {
+    final var created = new GameWebSocketServer("127.0.0.1", 0, settings, answers, executor);
+    servers.add(created);
+    return created;
+  }
+
+  @AfterEach
+  void shutdown() throws Exception {
+    for (final GameWebSocketServer created : servers) {
+      for (final String name : new String[] { "clockExecutor", "maintenance" }) {
+        final var field = GameWebSocketServer.class.getDeclaredField(name);
+        field.setAccessible(true);
+        ((ExecutorService) field.get(created)).shutdownNow();
+      }
+    }
+  }
+
+  private static class Client {
+    final List<JsonObject> messages = new CopyOnWriteArrayList<>();
+    /** The key of the advice chat, as the page keeps it for the browser tab. */
+    String session;
+    final WebSocket socket = (WebSocket) Proxy.newProxyInstance(WebSocket.class.getClassLoader(),
+        new Class<?>[] { WebSocket.class }, (proxy, method, args) -> switch (method.getName()) {
+          case "send" -> {
+            final JsonObject message = JsonParser.parseString((String) args[0]).getAsJsonObject();
+            messages.add(message);
+            if (message.get("type").getAsString().equals("adviceSession")) {
+              session = message.get("session").getAsString();
+            }
+            yield null;
+          }
+          case "isOpen" -> true;
+          case "hashCode" -> System.identityHashCode(proxy);
+          case "equals" -> proxy == args[0];
+          default -> null;
+        });
+
+    long count(String type) {
+      return messages.stream().filter(m -> m.get("type").getAsString().equals(type)).count();
+    }
+
+    JsonObject last(String type) {
+      return messages.stream().filter(m -> m.get("type").getAsString().equals(type)).reduce((a, b) -> b)
+          .orElseThrow(() -> new AssertionError("no " + type + " in " + types()));
+    }
+
+    JsonObject last() {
+      return messages.get(messages.size() - 1);
+    }
+
+    List<String> types() {
+      return messages.stream().map(m -> m.get("type").getAsString()).toList();
+    }
+
+    /** The conversation the server last sent for the chat, as "from: text". */
+    List<String> chat(String adviser) {
+      final List<String> lines = new ArrayList<>();
+      for (final var entry : last("adviceSession").getAsJsonObject("chats").getAsJsonArray(adviser)) {
+        lines.add(entry.getAsJsonObject().get("from").getAsString() + ": "
+            + entry.getAsJsonObject().get("text").getAsString());
+      }
+      return lines;
+    }
+  }
+
+  // ===== What the page sends =====
+
+  private void advice(Client client, String type, String adviser, String text) {
+    final JsonObject message = new JsonObject();
+    message.addProperty("type", type);
+    if (client.session != null) {
+      message.addProperty("session", client.session);
+    }
+    if (adviser != null) {
+      message.addProperty("adviser", adviser);
+    }
+    if (text != null) {
+      message.addProperty("text", text);
+    }
+    server.onMessage(client.socket, message.toString());
+  }
+
+  private void open(Client client) {
+    advice(client, "adviceOpen", null, null);
+  }
+
+  /** @return whether the request was granted */
+  private boolean request(Client client, String adviser) {
+    advice(client, "adviceRequest", adviser, null);
+    return client.last("adviceRequestResult").get("granted").getAsBoolean();
+  }
+
+  private void ask(Client client, String adviser, String text) {
+    advice(client, "adviceAsk", adviser, text);
+  }
+
+  private static void assertRefused(Client client, String reason, boolean closed) {
+    final JsonObject last = client.last();
+    assertEquals("adviceRefused", last.get("type").getAsString(), client.types().toString());
+    assertEquals(reason, last.get("message").getAsString());
+    assertEquals(closed, last.get("closed").getAsBoolean());
+  }
+
+  // ===== A game =====
+
+  @SuppressWarnings("unchecked")
+  private GameRoom room(String id) throws Exception {
+    final var field = GameWebSocketServer.class.getDeclaredField("gameRooms");
+    field.setAccessible(true);
+    return ((Map<String, GameRoom>) field.get(server)).get(id);
+  }
+
+  private String create(Client white) {
+    final JsonObject create = new JsonObject();
+    create.addProperty("type", "createGame");
+    create.addProperty("side", "white");
+    create.addProperty("initialTimeMs", 900000);
+    create.addProperty("incrementMs", 10000);
+    server.onMessage(white.socket, create.toString());
+    return white.last("gameCreated").get("gameId").getAsString();
+  }
+
+  private String start(Client white, Client black) throws Exception {
+    final String id = create(white);
+    server.onMessage(black.socket, "{\"type\":\"joinGame\",\"gameId\":\"" + id + "\"}");
+    room(id).stopClockTicker();
+    board = MessageConverter.fromStaticPosition(room(id).getSession().getPositionBeforeTurn());
+    return id;
+  }
+
+  private void drag(Client client, String piece, String from, String to) {
+    board.put(from, "NONE");
+    board.put(to, piece);
+    final JsonObject event = new JsonObject();
+    event.addProperty("eventType", "DRAG_MOVE");
+    event.addProperty("square", from);
+    event.addProperty("targetSquare", to);
+    event.addProperty("piece", piece);
+    event.addProperty("displacedPiece", "NONE");
+    final JsonObject message = new JsonObject();
+    message.addProperty("type", "boardEvent");
+    message.add("event", event);
+    message.add("boardState", GSON.toJsonTree(board));
+    server.onMessage(client.socket, message.toString());
+  }
+
+  private void clock(Client client) {
+    final JsonObject message = new JsonObject();
+    message.addProperty("type", "clockPress");
+    message.add("boardState", GSON.toJsonTree(board));
+    server.onMessage(client.socket, message.toString());
+  }
+
+  private void move(Client client, String piece, String from, String to) {
+    drag(client, piece, from, to);
+    clock(client);
+  }
+
+  // ===== G-01: the owner's switch =====
+
+  @Test
+  void adviceIsOffUnlessTheOwnerSwitchesItOn() {
+    assertFalse(AdviceSettings.off().enabled());
+    for (final String value : new String[] { "on", "ON", " true ", "yes", "1" }) {
+      assertTrue(AdviceSettings.isOn(value), value);
+    }
+    for (final String value : new String[] { null, "", "off", "false", "0", "no", "enabled", "onn" }) {
+      assertFalse(AdviceSettings.isOn(value), String.valueOf(value));
+    }
+    assertEquals("{\"enabled\":false,\"maxQuestionChars\":1000,\"idleMinutes\":30}",
+        new String(OtbChessServer.adviceJson(AdviceSettings.off()), StandardCharsets.UTF_8));
+    assertEquals("{\"enabled\":true,\"maxQuestionChars\":1000,\"idleMinutes\":30}",
+        new String(OtbChessServer.adviceJson(AdviceSettings.on()), StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void aRequestSentWhileAdviceIsOffIsRefused() {
+    server = server(AdviceSettings.off(), source, Runnable::run);
+    final var visitor = new Client();
+    for (final String type : new String[] { "adviceOpen", "adviceRequest", "adviceAsk", "adviceDelete" }) {
+      advice(visitor, type, "arbiter", "May I castle after my king was in check?");
+      assertEquals("adviceUnavailable", visitor.last().get("type").getAsString());
+      assertEquals("Advice is switched off.", visitor.last().get("message").getAsString());
+    }
+    assertEquals(4, visitor.messages.size());
+    assertTrue(asked.isEmpty());
+  }
+
+  // ===== G-02: the start screen =====
+
+  @Test
+  void onTheStartScreenBothAdvisersCanBeRequestedAndAsked() {
+    final var visitor = new Client();
+    open(visitor);
+    assertEquals(24, visitor.session.length());
+    assertEquals(1000, visitor.last("adviceSession").get("maxQuestionChars").getAsInt());
+    assertEquals(List.of(), visitor.chat("app"));
+    assertEquals(List.of(), visitor.chat("arbiter"));
+
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "app", "How do I flip the board?");
+    assertEquals("Answer to: How do I flip the board?", visitor.last("adviceAnswer").get("text").getAsString());
+    assertEquals("app", visitor.last("adviceAnswer").get("adviser").getAsString());
+
+    assertTrue(request(visitor, "arbiter"));
+    ask(visitor, "arbiter", "  What is the touch-move rule?  ");
+    assertEquals("Answer to: What is the touch-move rule?", visitor.last("adviceAnswer").get("text").getAsString());
+
+    assertEquals(List.of(Adviser.APP, Adviser.ARBITER), asked.stream().map(AdviceSource.Question::adviser).toList());
+    // No game: the arbiter gets no record of one, and answers in general.
+    assertTrue(asked.get(1).gameRecord().isEmpty());
+    assertEquals(List.of(), asked.get(1).earlier());
+
+    // The chat is kept for the browser tab and comes back with its key.
+    open(visitor);
+    assertEquals(List.of("player: How do I flip the board?", "adviser: Answer to: How do I flip the board?"),
+        visitor.chat("app"));
+    assertEquals(List.of("player: What is the touch-move rule?", "adviser: Answer to: What is the touch-move rule?"),
+        visitor.chat("arbiter"));
+  }
+
+  @Test
+  void theEarlierConversationGoesToTheAdviserWithTheNextQuestion() {
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "arbiter");
+    ask(visitor, "arbiter", "What is castling?");
+    ask(visitor, "arbiter", "And when is it not allowed?");
+    assertEquals(List.of("What is castling?", "Answer to: What is castling?"),
+        asked.get(1).earlier().stream().map(m -> m.text()).toList());
+  }
+
+  @Test
+  void adviceMustBeRequestedBeforeItIsAsked() {
+    final var visitor = new Client();
+    open(visitor);
+    ask(visitor, "app", "How do I flip the board?");
+    assertRefused(visitor, "Please request advice before you ask.", true);
+    ask(visitor, "arbiter", "What is the touch-move rule?");
+    assertRefused(visitor, "Please request advice before you ask.", true);
+    assertTrue(asked.isEmpty());
+
+    // A request for one adviser is not a request for the other.
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "arbiter", "What is the touch-move rule?");
+    assertRefused(visitor, "Please request advice before you ask.", true);
+    assertTrue(asked.isEmpty());
+  }
+
+  @Test
+  void aPageWithoutAChatGetsOneWithItsFirstMessage() {
+    final var visitor = new Client();
+    visitor.session = "NOT-A-KEY-THE-SERVER-GAVE";
+    advice(visitor, "adviceRequest", "app", null);
+    // The new, empty chat first - the page then drops what it showed - and then the answer to the request.
+    assertEquals(List.of("adviceSession", "adviceRequestResult"), visitor.types());
+    assertNotEquals("NOT-A-KEY-THE-SERVER-GAVE", visitor.session);
+    ask(visitor, "app", "How do I flip the board?");
+    assertEquals(List.of("adviceSession", "adviceRequestResult", "adviceAnswer"), visitor.types());
+  }
+
+  @Test
+  void twoVisitorsNeverSeeEachOthersChat() {
+    final var first = new Client();
+    final var second = new Client();
+    open(first);
+    open(second);
+    assertNotEquals(first.session, second.session);
+    request(first, "app");
+    ask(first, "app", "How do I flip the board?");
+    open(second);
+    assertEquals(List.of(), second.chat("app"));
+  }
+
+  // ===== G-03, G-12: the player on move =====
+
+  @Test
+  void thePlayerOnMoveMayAskTheArbiterAndTheOpponentSeesTheRequest() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    final int before = black.messages.size();
+
+    assertTrue(request(white, "arbiter"));
+    // The opponent sees the raised hand, in the window for what the other player does.
+    assertEquals(before + 1, black.messages.size());
+    assertEquals("opponentInfo", black.last().get("type").getAsString());
+    assertEquals("Your opponent has asked the arbiter for advice.", black.last().get("message").getAsString());
+
+    ask(white, "arbiter", "May I castle after my king was in check?");
+    assertEquals("Answer to: May I castle after my king was in check?",
+        white.last("adviceAnswer").get("text").getAsString());
+    // Nothing of the question or the answer reaches the opponent.
+    assertEquals(before + 1, black.messages.size());
+    // The arbiter is fully informed about the game.
+    final String record = asked.get(0).gameRecord().orElseThrow();
+    assertTrue(record.startsWith("RECORD OF THE GAME"), record);
+    assertTrue(record.contains("Game: The game started. Time control 15+10 • Rapid."), record);
+  }
+
+  /** G-10: the text box stays open for a further question on the same move. */
+  @Test
+  void aFurtherQuestionOnTheSameMoveNeedsNoNewRequest() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    request(white, "arbiter");
+    ask(white, "arbiter", "First question");
+    ask(white, "arbiter", "Second question");
+    assertEquals(2, white.count("adviceAnswer"));
+    assertEquals(2, asked.size());
+    // One request, one notice to the opponent.
+    assertEquals(1, black.count("opponentInfo"));
+  }
+
+  // ===== G-04, G-07: the opponent's time =====
+
+  @Test
+  void thePlayerWhoIsNotOnMoveIsRefusedWithoutTheArbiterBeingAsked() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(black);
+    final int before = white.messages.size();
+
+    assertFalse(request(black, "arbiter"));
+    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
+        black.last("adviceRequestResult").get("message").getAsString());
+    // A refused request shows nothing to the opponent.
+    assertEquals(before, white.messages.size());
+
+    // G-07: a question sent anyway, by other means than the page.
+    ask(black, "arbiter", "What should I play?");
+    assertRefused(black, "You can only ask the arbiter while you have the move and your clock is running.", true);
+    assertTrue(asked.isEmpty());
+    assertEquals(before, white.messages.size());
+    // It never reached the arbiter, and it is not in the chat either.
+    open(black);
+    assertEquals(List.of(), black.chat("arbiter"));
+  }
+
+  /** G-11. */
+  @Test
+  void appAdviceDoesNotDependOnTheMoveOrTheClock() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(black);
+    final int before = white.messages.size();
+    assertTrue(request(black, "app"));
+    ask(black, "app", "How do I claim a draw?");
+    assertEquals("Answer to: How do I claim a draw?", black.last("adviceAnswer").get("text").getAsString());
+    // The app adviser is told nothing of the game, and the opponent nothing of the request.
+    assertTrue(asked.get(0).gameRecord().isEmpty());
+    assertEquals(before, white.messages.size());
+  }
+
+  @Test
+  void adviceMustBeRequestedAgainOnTheNextMove() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    assertTrue(request(white, "arbiter"));
+    move(white, "WHITE_PAWN", "e2", "e4");
+
+    // In the opponent's time the request of the last move opens nothing.
+    ask(white, "arbiter", "Was that a good move?");
+    assertRefused(white, "You can only ask the arbiter while you have the move and your clock is running.", true);
+
+    move(black, "BLACK_PAWN", "e7", "e5");
+    // On move again: the request of the move before does not hold for this one.
+    ask(white, "arbiter", "May I ask now?");
+    assertRefused(white, "Please request advice before you ask.", true);
+    assertTrue(asked.isEmpty());
+
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "May I ask now?");
+    assertEquals(1, asked.size());
+    assertEquals(2, black.count("opponentInfo"));
+  }
+
+  // ===== G-05: the clocks are stopped =====
+
+  @Test
+  void whileTheClocksAreStoppedTheArbiterCannotBeAsked() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    open(white);
+    // An illegal move: the arbiter stops the clocks until the position is restored.
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertEquals("NONE", room(id).getSession().getClock().getRunningFor().name());
+    final int before = black.messages.size();
+
+    assertFalse(request(white, "arbiter"));
+    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
+        white.last("adviceRequestResult").get("message").getAsString());
+    assertEquals(before, black.messages.size());
+  }
+
+  // ===== G-08: the answer after the clock press =====
+
+  @Test
+  void anAnswerThatArrivesAfterTheClockPressIsStillSent() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    request(white, "arbiter");
+    ask(white, "arbiter", "May I castle after my king was in check?");
+    assertEquals(0, white.count("adviceAnswer"));
+
+    // One question at a time.
+    ask(white, "arbiter", "And another one?");
+    assertRefused(white, "Please wait for the answer to your last question.", false);
+
+    move(white, "WHITE_PAWN", "e2", "e4");
+    held.remove().run();
+    assertEquals("Answer to: May I castle after my king was in check?",
+        white.last("adviceAnswer").get("text").getAsString());
+    assertTrue(held.isEmpty());
+  }
+
+  /** G-09: asking never keeps a flag up. */
+  @Test
+  void aClockThatHasRunOutIsAdjudicatedBeforeARequestIsAnswered() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final JsonObject create = new JsonObject();
+    create.addProperty("type", "createGame");
+    create.addProperty("side", "white");
+    create.addProperty("initialTimeMs", 1);
+    create.addProperty("incrementMs", 0);
+    server.onMessage(white.socket, create.toString());
+    final String id = white.last("gameCreated").get("gameId").getAsString();
+    server.onMessage(black.socket, "{\"type\":\"joinGame\",\"gameId\":\"" + id + "\"}");
+    room(id).stopClockTicker(); // nothing but the request looks at the clock
+    Thread.sleep(20);
+    open(white);
+
+    advice(white, "adviceRequest", "arbiter", null);
+
+    // White's time was up: the game is lost on time, and both players are told.
+    assertEquals("FLAG_FALL", white.last("gameEnded").get("resultType").getAsString());
+    assertEquals("black", black.last("gameEnded").get("winner").getAsString());
+    // The request is then one after the game: granted, and not shown to the other player.
+    assertTrue(white.last("adviceRequestResult").get("granted").getAsBoolean());
+    assertEquals(0, black.count("opponentInfo"));
+  }
+
+  // ===== Before and after the game =====
+
+  @Test
+  void whileWaitingForAnOpponentTheArbiterAnswersInGeneral() {
+    final var white = new Client();
+    create(white);
+    open(white);
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "What is the touch-move rule?");
+    assertTrue(asked.get(0).gameRecord().isEmpty());
+  }
+
+  @Test
+  void afterTheGameBothPlayersMayAskAndTheArbiterHasTheRecord() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    move(white, "WHITE_PAWN", "e2", "e4");
+    server.onMessage(black.socket, "{\"type\":\"resign\"}");
+    open(white);
+    open(black);
+    final int whiteBefore = white.messages.size();
+    final int blackBefore = black.messages.size();
+
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Why did I lose?");
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Was my first move in order?");
+
+    assertEquals(2, asked.size());
+    for (final AdviceSource.Question question : asked) {
+      final String record = question.gameRecord().orElseThrow();
+      assertTrue(record.contains("Move: White's move 1. e4 was accepted."), record);
+      assertTrue(record.contains("Result: Black resigns. White wins the game. (1-0, White wins.)"), record);
+    }
+    // After the game the other player, who may have left, is not told of a request.
+    assertEquals(List.of("adviceRequestResult", "adviceAnswer"),
+        white.types().subList(whiteBefore, white.messages.size()));
+    assertEquals(List.of("adviceRequestResult", "adviceAnswer"),
+        black.types().subList(blackBefore, black.messages.size()));
+  }
+
+  // ===== The chat =====
+
+  @Test
+  void deletingAChatRemovesItFromTheServerAndLeavesTheOtherOne() {
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    ask(visitor, "app", "How do I flip the board?");
+    request(visitor, "arbiter");
+    ask(visitor, "arbiter", "What is the touch-move rule?");
+
+    advice(visitor, "adviceDelete", "arbiter", null);
+    assertEquals("adviceDeleted", visitor.last().get("type").getAsString());
+    assertEquals("arbiter", visitor.last().get("adviser").getAsString());
+
+    open(visitor);
+    assertEquals(List.of(), visitor.chat("arbiter"));
+    assertEquals(2, visitor.chat("app").size());
+    // The arbiter is not handed a deleted conversation with the next question.
+    ask(visitor, "arbiter", "What is castling?");
+    assertEquals(List.of(), asked.get(2).earlier());
+  }
+
+  @Test
+  void anAnswerOnItsWayDoesNotComeBackIntoADeletedChat() {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    ask(visitor, "app", "How do I flip the board?");
+    advice(visitor, "adviceDelete", "app", null);
+    held.remove().run();
+    assertEquals(0, visitor.count("adviceAnswer"));
+    open(visitor);
+    assertEquals(List.of(), visitor.chat("app"));
+    // The adviser is free again for the next question.
+    ask(visitor, "app", "And how do I resign?");
+    held.remove().run();
+    assertEquals("Answer to: And how do I resign?", visitor.last("adviceAnswer").get("text").getAsString());
+  }
+
+  @Test
+  void anEmptyOrTooLongQuestionIsNotTaken() {
+    server = server(new AdviceSettings(true, 20, AdviceSettings.DEFAULT_IDLE_MS), source, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    assertEquals(20, visitor.last("adviceSession").get("maxQuestionChars").getAsInt());
+    request(visitor, "app");
+    ask(visitor, "app", "   ");
+    assertRefused(visitor, "Please write your question.", false);
+    ask(visitor, "app", "x".repeat(21));
+    assertRefused(visitor, "Your question is too long: at most 20 characters.", false);
+    assertTrue(asked.isEmpty());
+    ask(visitor, "app", "x".repeat(20));
+    assertEquals(1, asked.size());
+  }
+
+  @Test
+  void aFailureOfTheAdviserIsAnsweredWithoutItsDetails() {
+    server = server(AdviceSettings.on(), question -> {
+      throw new IllegalStateException("could not answer: " + question.text());
+    }, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    ask(visitor, "app", "How do I flip the board?");
+    assertEquals("No answer could be obtained. Please ask again.",
+        visitor.last("adviceAnswer").get("text").getAsString());
+    // The adviser is free for the next question.
+    ask(visitor, "app", "How do I flip the board?");
+    assertEquals(2, visitor.count("adviceAnswer"));
+  }
+
+  @Test
+  void aMessageForAnUnknownAdviserIsMalformed() {
+    final var visitor = new Client();
+    open(visitor);
+    advice(visitor, "adviceRequest", "coach", null);
+    assertEquals("error", visitor.last().get("type").getAsString());
+    advice(visitor, "adviceAsk", null, "What should I play?");
+    assertEquals("error", visitor.last().get("type").getAsString());
+    advice(visitor, "adviceSomethingElse", "app", null);
+    assertEquals("error", visitor.last().get("type").getAsString());
+    assertTrue(asked.isEmpty());
+  }
+
+  @Test
+  void untilAdvisersAreConnectedTheStandInSaysSo() {
+    server = server(AdviceSettings.on(), new NotConnectedAdvice(), Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    ask(visitor, "app", "How do I flip the board?");
+    assertEquals(NotConnectedAdvice.APP_ANSWER, visitor.last("adviceAnswer").get("text").getAsString());
+    request(visitor, "arbiter");
+    ask(visitor, "arbiter", "What is the touch-move rule?");
+    assertEquals(NotConnectedAdvice.ARBITER_ANSWER, visitor.last("adviceAnswer").get("text").getAsString());
+  }
+}

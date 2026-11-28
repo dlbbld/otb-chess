@@ -157,3 +157,41 @@ A touched piece stays silent although a piece lifted and put back makes a sound 
 ### Not part of this
 
 Separate options for the opponent's sounds, a control during the game, a volume setting, sounds for other events, and playing the board by touch (its drag handlers are mouse-based).
+
+---
+
+## E-006 — Advice: app advice and arbiter advice
+
+**Status**: In work on `advice` (from `main` 0.5.1) since 2026-11-28, not released. Step 1 of 4 is built: everything that needs no adviser. Current behaviour is specified in [`SPECIFICATION.md`](../SPECIFICATION.md#advice); the cases for scope and conduct are in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md). (E-005 is the entry of the branch `jadoube`.)
+
+### Requirement
+
+Given by the project owner on 2026-11-28:
+
+1. **Two advisers, strictly split.** App advice answers how to use the application; its knowledge is the published repository. The arbiter answers on the rules of chess and on the ongoing game; its knowledge is the FIDE Laws of Chess, the Arbiters' Manual and the FIDE rules on ethics and conduct. Each declines the other's questions and everything outside its scope, politely.
+2. **Where and when.** On the start screen both can be asked at any time, the arbiter in general. In a game app advice can always be asked; the arbiter only by the player who has the move and whose clock is running, and the clock is not stopped ([A-012](fide-deviations.md)).
+3. **Requested first.** Advice is requested with a click on an icon, like raising a hand; only then can a question be written. The opponent sees the request.
+4. **Text only**, with the chat visible while the browser session lives, and a way to delete it.
+5. **The arbiter is fully informed** about the game - moves, position and everything the board registered - as text with an explanation, and explains its calls in more detail than the board prints. It gives general advice and never advice on moves.
+6. **Conduct.** The arbiter penalises offensive language and insults in three stages up to the loss of the game.
+7. **A switch of the owner**, in the configuration of the server, because answering costs money.
+8. **Default time control 15+10**, so that there is time to ask.
+
+### Plan
+
+1. **Without an adviser** (built): the default 15+10; the switch `OTB_ADVICE`; the icons, the request, the text box, the chat and its deletion; the refusal in the opponent's time; the request shown to the opponent; the record of the game.
+2. **Conduct penalties** with a stand-in verdict: counting the offenses per player and game, the stages, the loss of the game with its own result.
+3. **The advisers**: Claude through the Anthropic API with the owner's key (`ANTHROPIC_API_KEY` in the environment of the server only), a digest of the repository for app advice, the FIDE texts and the record of the game for the arbiter, limits on the cost.
+4. **The model's test set** from the test cases, the owner's review, the manual test.
+
+### Decisions
+
+- **The server decides who may ask and when**, without calling an adviser: a question in the opponent's time costs nothing and cannot be talked past.
+- **An adviser only answers**; in step 2 it will give a verdict on conduct, and the server will count and end the game.
+- **The chat is kept in memory only**, for a browser tab, with deletion by the visitor and after 30 minutes without use. Nothing of it is written to a file or a log, and a failure of an adviser is logged by its kind only.
+- **Answers are obtained off the threads of the games**, so that a slow answer never holds up a clock.
+
+### Tests
+
+- **Java**: `TestGameRecord` (what a game writes into the record, and its text), `TestAdviceChats` (keys, idle deletion, limits), `TestAdviceServer` (cases G-01 to G-12: the switch, the request, the refusals, the opponent's notice, the chat and its deletion, the answer after the clock press).
+- **Playwright**: `tests/e2e/advice.spec.ts` - with advice off on the server of the suite, and with advice on on a server of its own: the start screen, the chat over a reload and into a game, deletion, the player on move, the opponent's time, stopped clocks, after the game. `lobby.spec.ts` pins the default 15+10.

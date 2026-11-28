@@ -1,7 +1,11 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
 Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28; the rulings are worked in below.
-Still open: the points under [Still to decide](#still-to-decide). Nothing here is implemented yet.
+Still open: the points under [Still to decide](#still-to-decide).
+
+Built so far (step 1, without an adviser): the **G** cases, and E-08 through G-04 - pinned by
+`TestAdviceServer` and `tests/e2e/advice.spec.ts`. The **S**, **E**, **C**, **L** and **R** cases
+are not built yet.
 
 These cases cover two requirements of the advice feature:
 

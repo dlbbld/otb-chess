@@ -37,7 +37,7 @@ The player configures the game on a single screen before clicking **Create**:
 
 1. **Side selection** -- White or Black.
 2. **Time control:**
-   - **Presets:** 3+0, 3+2, 5+0, 5+3, 15+0, 15+10, 30+0 (default: **30+0**).
+   - **Presets:** 3+0, 3+2, 5+0, 5+3, 15+0, 15+10, 30+0 (default: **15+10**, rapid, so that there is time to ask the arbiter during a game; until 0.5.1 it was 30+0).
    - **Custom:** manual time and increment. The initial time must be **at least 1 minute** — 0 is rejected on the start screen (the side to move would otherwise flag the instant the opponent joins, before ever moving). The increment may be 0.
 3. **Maximum illegal moves before game loss** -- dropdown with values **1, 2, 3, ..., 10, Unlimited**. Default **2** (FIDE rule).
    - "Unlimited" disables the game-loss escalation; illegal moves still incur the per-move penalty time.
@@ -164,7 +164,7 @@ The two LCDs and the rocker keep the same relative placement so that "the LCD ne
 ### Time control
 
 - Standard time + per-move increment, Fischer-style.
-- Default: **30+0**.
+- Default: **15+10**.
 - Presets and custom values, see "Game Setup".
 - Tick at 1 Hz (`scheduledAtFixedRate(1000ms)` in `GameWebSocketServer`).
 
@@ -282,6 +282,29 @@ touched the game page. No failure of the audio output or of a sample affects the
 - The player can move their own pieces freely during their turn -- including moving a piece back to its origin square.
 - No board freezing, no restrictions on own piece movement.
 - Dragging an opponent piece from one square to another is the only mid-play intervention on opponent pieces. Removing an opponent piece off the board is allowed (used for capture-by-removal, see "Capture mechanics" above).
+
+---
+
+## Advice
+
+Two advisers with strictly split responsibilities ([E-006](docs/enhancements.md#e-006)): the **arbiter** for the rules of chess and the calls of the game, and **app advice** for how to use the application. This section describes what is built; the advisers themselves are not connected yet, and a question is answered by a stand-in that says so (`NotConnectedAdvice`).
+
+**The owner's switch.** Advice is offered only when the server process has `OTB_ADVICE=on` in its environment; unset, or anything else, leaves it off, because answering will cost money. A visitor cannot change it. The pages ask `/api/advice` (`{"enabled", "maxQuestionChars", "idleMinutes"}`) and show nothing of advice when it is off; an advice message sent anyway is answered with `adviceUnavailable` (*"Advice is switched off."*).
+
+**Requesting comes first.** As at a board, where the player raises a hand, advice is requested before it is asked: a click on the adviser's icon - a chessboard with a question mark for the arbiter, an application window with a question mark for app advice - sends `adviceRequest`. Only a granted request (`adviceRequestResult`, `granted: true`) opens the text box. On the start screen the two icons carry their label and stand in a section **Advice**; on the game page they are a fourth row of controls under the board. The chat panel stands beside the game layout and covers neither the board nor the arbiter's messages nor the clock.
+
+**Who may ask, and when** - decided by the server (`AdviceHandler`), never by the page or an adviser:
+
+- **App advice**: at any time.
+- **The arbiter, outside a running game** (start screen, waiting for an opponent, after the game): at any time. After the game the arbiter is given the record of the game.
+- **The arbiter, in a running game**: only the player who has the move and whose clock is running. The clock is not stopped. Otherwise the request is refused with the fixed text *"You can only ask the arbiter while you have the move and your clock is running."* - also during a pause of the arbiter, when no clock runs - and no text box opens. See [A-012](docs/fide-deviations.md).
+- A granted request holds for that move: the text box stays open for further questions, the player's own clock press closes it at once (what was typed is not sent), and on the next move advice is requested again. An answer that arrives after the clock press is still shown.
+- A question that reaches the server without a granted request, or in the opponent's time, is refused (`adviceRefused`) and never passed to an adviser. One question at a time per adviser; a question is at most `OTB_ADVICE_MAX_QUESTION_CHARS` (1000) characters.
+- **The opponent sees the request**, as at a board: *"Your opponent has asked the arbiter for advice."* in the info window below their clock - and nothing of the question or the answer. A refused request shows nothing, and after the game the other player is not told.
+
+**The chat.** Each adviser has its own conversation. It is kept in the memory of the server only - never in a file, a log or the usage log - under a random key that the server gives the browser tab (`sessionStorage`, `adviceSession`). It therefore stays over a reload and from the start screen into a game in the same tab, and another tab, also the opponent's tab in the same browser, never sees it. **Delete chat** deletes the shown conversation on the server at once; a chat that was not used for `OTB_ADVICE_IDLE_MS` (30 minutes) is deleted, and a restart of the server deletes all. The note under the text box says so and asks not to enter personal data.
+
+**What the arbiter is given.** With a question in a game, the record of the game (`GameRecord`): in the order it happened, every piece that was touched, moved, taken off or put on, every press of the clock that was ruled on, every call of the arbiter in the words the player was shown, offers, claims and the result, as plain text with an explanation of its lines. It is kept in memory with the game.
 
 ---
 
@@ -908,7 +931,7 @@ Tracked in **Spec-driven implementation follow-ups** below.
 
 ### Inbound (client -> server)
 
-`createGame`, `joinGame`, `boardEvent` (incl. cosmetic `DRAG_START` / `DRAG_HOVER`), `clockPress`, `opponentClockPressed` (the player pressed the OPPONENT's lever — see *Wrong clock press*), `offerDraw`, `acceptDraw`, `rejectDraw`, `claimDraw`, `cancelDrawClaim`, `resign`, `claimVictory` (see *Abandonment*), `rematchOffer`, `requestPgn`, `restorePosition`, `readyToContinue`.
+`createGame`, `joinGame`, `boardEvent` (incl. cosmetic `DRAG_START` / `DRAG_HOVER`), `clockPress`, `opponentClockPressed` (the player pressed the OPPONENT's lever — see *Wrong clock press*), `offerDraw`, `acceptDraw`, `rejectDraw`, `claimDraw`, `cancelDrawClaim`, `resign`, `claimVictory` (see *Abandonment*), `rematchOffer`, `requestPgn`, `restorePosition`, `readyToContinue`; for advice, also from the start screen: `adviceOpen`, `adviceRequest`, `adviceAsk`, `adviceDelete` (see *Advice*).
 
 ### Outbound (server -> client)
 

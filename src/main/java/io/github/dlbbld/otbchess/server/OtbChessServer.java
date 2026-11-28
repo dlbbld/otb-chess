@@ -77,6 +77,17 @@ public class OtbChessServer {
           os.write(body);
         }
       });
+      // Tells the pages whether the owner has switched advice on (E-006), so that they show its
+      // buttons only then, and how long a question may be.
+      httpServer.createContext("/api/advice", exchange -> {
+        final byte[] body = adviceJson(wsServer.adviceSettings());
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(200, body.length);
+        try (var os = exchange.getResponseBody()) {
+          os.write(body);
+        }
+      });
       // Validates a starting FEN before the lobby navigates to the board, so an invalid FEN keeps
       // the player on the start screen with the reason instead of stranding them on a dead board.
       // Returns {"valid":true} or {"valid":false,"message":"Invalid FEN: ..."} from Ashlar Chess.
@@ -170,6 +181,16 @@ public class OtbChessServer {
         obj.addProperty("message", "Invalid FEN: " + e.getMessage());
       }
     }
+    return GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
+  }
+
+  // Package-private for TestOtbChessServer.
+  static byte[] adviceJson(io.github.dlbbld.otbchess.advice.AdviceSettings settings) {
+    final JsonObject obj = new JsonObject();
+    obj.addProperty("enabled", settings.enabled());
+    obj.addProperty("maxQuestionChars", settings.maxQuestionChars());
+    // For the note under the text box: how long an unused chat is kept.
+    obj.addProperty("idleMinutes", Math.max(1, settings.idleMs() / 60000));
     return GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
   }
 

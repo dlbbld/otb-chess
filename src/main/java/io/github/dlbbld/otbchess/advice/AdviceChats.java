@@ -1,0 +1,200 @@
+// Copyright (C) 2026 Daniel Baechli
+// SPDX-License-Identifier: GPL-3.0-only
+package io.github.dlbbld.otbchess.advice;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
+
+/**
+ * The advice chats of the visitors. A chat belongs to one browser tab, which holds its key; whoever has the key can
+ * read the chat, so the key is as long and as random as a seat token.
+ *
+ * <p>
+ * Data protection: the chats are kept in the memory of the server only - never in a file, a log or the usage log. A
+ * chat goes when its visitor deletes it, when it has not been used for the idle time, and when the server stops.
+ */
+public final class AdviceChats {
+
+  /** As many messages as one conversation keeps; the oldest go first. */
+  public static final int MAX_MESSAGES = 200;
+  /** As many chats as are kept; past it the chat that was used longest ago goes. */
+  public static final int MAX_CHATS = 5000;
+
+  private static final SecureRandom RANDOM = new SecureRandom();
+  private static final char[] BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray();
+  private static final int KEY_LENGTH = 24;
+
+  /** Who wrote a message. */
+  public enum From {
+    PLAYER("player"),
+    ADVISER("adviser");
+
+    private final String wireName;
+
+    From(String wireName) {
+      this.wireName = wireName;
+    }
+
+    public String wireName() {
+      return wireName;
+    }
+  }
+
+  public record Message(From from, String text) {
+  }
+
+  /** The two conversations of one browser tab, and what its visitor may currently do in them. */
+  public static final class Chat {
+    private final String key;
+    private final Map<Adviser, List<Message>> messages = new EnumMap<>(Adviser.class);
+    // Advice must be requested before it is asked for: what each request was granted for.
+    private final Map<Adviser, Object> grants = new EnumMap<>(Adviser.class);
+    private final Set<Adviser> waiting = EnumSet.noneOf(Adviser.class);
+    // Counts the deletions of a conversation, so that an answer on its way does not come back into a deleted one.
+    private final Map<Adviser, Integer> generations = new EnumMap<>(Adviser.class);
+    private long lastUsedMs;
+
+    private Chat(String key, long nowMs) {
+      this.key = key;
+      this.lastUsedMs = nowMs;
+    }
+
+    public String key() {
+      return key;
+    }
+
+    public synchronized List<Message> messages(Adviser adviser) {
+      return List.copyOf(messages.getOrDefault(adviser, List.of()));
+    }
+
+    public synchronized void add(Adviser adviser, From from, String text) {
+      final List<Message> conversation = messages.computeIfAbsent(adviser, a -> new ArrayList<>());
+      conversation.add(new Message(from, text));
+      while (conversation.size() > MAX_MESSAGES) {
+        conversation.remove(0);
+      }
+    }
+
+    /** Adds an answer unless the conversation was deleted since {@code generation} was read. */
+    public synchronized boolean addAnswer(Adviser adviser, int generation, String text) {
+      if (generation(adviser) != generation) {
+        return false;
+      }
+      add(adviser, From.ADVISER, text);
+      return true;
+    }
+
+    /** Deletes one conversation. */
+    public synchronized void delete(Adviser adviser) {
+      messages.remove(adviser);
+      generations.merge(adviser, 1, Integer::sum);
+    }
+
+    public synchronized int generation(Adviser adviser) {
+      return generations.getOrDefault(adviser, 0);
+    }
+
+    /**
+     * Notes that advice was requested and granted.
+     *
+     * @param situation what the request was granted for - a move of a game, or nothing in particular; the grant holds
+     *                  as long as the visitor is in an equal situation
+     */
+    public synchronized void grant(Adviser adviser, Object situation) {
+      grants.put(adviser, Objects.requireNonNull(situation));
+    }
+
+    public synchronized void withdraw(Adviser adviser) {
+      grants.remove(adviser);
+    }
+
+    public synchronized boolean isGranted(Adviser adviser, Object situation) {
+      return situation.equals(grants.get(adviser));
+    }
+
+    /** @return false when an answer of this adviser is still outstanding: one question at a time */
+    public synchronized boolean startWaiting(Adviser adviser) {
+      return waiting.add(adviser);
+    }
+
+    public synchronized void stopWaiting(Adviser adviser) {
+      waiting.remove(adviser);
+    }
+
+    private synchronized long lastUsedMs() {
+      return lastUsedMs;
+    }
+
+    private synchronized void touch(long nowMs) {
+      lastUsedMs = nowMs;
+    }
+  }
+
+  private final Map<String, Chat> chats = new ConcurrentHashMap<>();
+  private final LongSupplier clock;
+  private final int maxChats;
+
+  public AdviceChats() {
+    this(System::currentTimeMillis, MAX_CHATS);
+  }
+
+  AdviceChats(LongSupplier clock, int maxChats) {
+    this.clock = clock;
+    this.maxChats = maxChats;
+  }
+
+  /**
+   * The chat of the key - or a new chat with a new key when the key is missing or no longer known (the chat was
+   * deleted for being idle, or the server was restarted). A key is never chosen by the visitor.
+   */
+  public Chat open(String key) {
+    final long now = clock.getAsLong();
+    final Chat known = key == null ? null : chats.get(key);
+    if (known != null) {
+      known.touch(now);
+      return known;
+    }
+    while (chats.size() >= maxChats) {
+      chats.values().stream().min(Comparator.comparingLong(Chat::lastUsedMs))
+          .ifPresent(oldest -> chats.remove(oldest.key(), oldest));
+    }
+    Chat created;
+    do {
+      created = new Chat(newKey(), now);
+    } while (chats.putIfAbsent(created.key(), created) != null);
+    return created;
+  }
+
+  /** Deletes the chats that were not used for {@code idleMs}. @return how many */
+  public int purgeIdle(long idleMs) {
+    final long now = clock.getAsLong();
+    int purged = 0;
+    for (final Chat chat : chats.values()) {
+      if (now - chat.lastUsedMs() >= idleMs && chats.remove(chat.key(), chat)) {
+        purged++;
+      }
+    }
+    return purged;
+  }
+
+  public int size() {
+    return chats.size();
+  }
+
+  private static String newKey() {
+    final char[] chars = new char[KEY_LENGTH];
+    for (int i = 0; i < chars.length; i++) {
+      chars[i] = BASE32[RANDOM.nextInt(BASE32.length)];
+    }
+    return new String(chars);
+  }
+}

@@ -86,6 +86,39 @@
       <button id="joinGameBtn" class="primary-btn">Join Game</button>
     </div>
 
+    <!-- Advice (E-006). Shown only when the owner has switched advice on (see advice.js). On the
+         start screen both advisers can be asked at any time; the arbiter answers in general. -->
+    <div class="lobby-section advice-section" id="adviceSection" style="display:none;">
+      <h2>Advice</h2>
+      <div class="advice-requests">
+        <button id="arbiterAdviceBtn" class="advice-request-btn" data-adviser="arbiter"
+            aria-label="Request arbiter advice">
+          <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+            <rect x="1" y="3" width="18" height="18" rx="1.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+            <path fill="#302e2c" d="M5.5 3h4.5v4.5H5.5zM14.5 3H19v4.5h-4.5zM1 7.5h4.5V12H1zM10 7.5h4.5V12H10zM5.5 12h4.5v4.5H5.5zM14.5 12H19v4.5h-4.5zM1 16.5h4.5V21H1zM10 16.5h4.5V21H10z"/>
+            <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+            <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+          </svg>
+          <span>Request arbiter advice</span>
+        </button>
+        <button id="appAdviceBtn" class="advice-request-btn" data-adviser="app"
+            aria-label="Request app advice">
+          <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+            <rect x="1" y="3" width="18" height="18" rx="2.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+            <path d="M1 8h18" stroke="#302e2c" stroke-width="1.4"/>
+            <circle cx="4.2" cy="5.6" r="0.9" fill="#302e2c"/>
+            <circle cx="7.2" cy="5.6" r="0.9" fill="#302e2c"/>
+            <path d="M4.5 12h11M4.5 15.5h7" stroke="#8a8178" stroke-width="1.3" stroke-linecap="round" fill="none"/>
+            <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+            <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+          </svg>
+          <span>Request app advice</span>
+        </button>
+      </div>
+      <p class="lobby-hint">The arbiter answers questions on the rules of chess. App advice answers
+        questions on how to use this application.</p>
+    </div>
+
     <!-- The player's own options, kept in this browser (localStorage) and never sent to the server.
          A section of their own: they hold for creating, joining and returning to a game alike. -->
     <div class="lobby-section">
@@ -100,7 +133,27 @@
 
   <script src="js/sounds.js"></script>
   <script src="js/seats.js"></script>
+  <script src="js/websocket.js"></script>
+  <script src="js/advice.js"></script>
   <script>
+    // Advice: a connection of its own, opened when the visitor first requests advice (or has a
+    // chat in this tab already) - the start screen needs none otherwise.
+    let adviceSocket = null;
+    OtbAdvice.start({
+      buttons: document.getElementById('adviceSection'),
+      panelHost: document.getElementById('adviceSection'),
+      connect: async () => {
+        if (!adviceSocket || !adviceSocket.connected) {
+          adviceSocket = new GameWebSocket();
+          await adviceSocket.connect();
+        }
+        return adviceSocket;
+      },
+    }).then((advice) => {
+      window.otbAdvice = advice;
+      if (advice) advice.restore();
+    });
+
     // The two sound options: shown as saved, saved on every change.
     for (const [kind, id] of [['piece', 'soundPieceOption'], ['clock', 'soundClockOption']]) {
       const box = document.getElementById(id);
