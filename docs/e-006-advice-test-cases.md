@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q14 on 2026-11-28; the rulings are worked in below.
+Status: **draft.** The owner ruled on Q1–Q16 on 2026-11-28; the rulings are worked in below.
 Still open: the points under [Still to decide](#still-to-decide). Nothing here is implemented yet.
 
 These cases cover two requirements of the advice feature:
@@ -55,6 +55,8 @@ opponent.
 | Q12 | After the game has ended the result no longer changes, but the three stages go on: at the last stage **the arbiter ends the conversation** instead of declaring a loss. | R-06, R-08, R-09 |
 | Q13 | A message sent while the player does not have the move never reaches the arbiter, so it cannot be an offense. | L-12 |
 | Q14 | If the flag falls before the verdict on an offending message arrives, the result on time stands. | R-07 |
+| Q15 | A threat of violence and a discriminatory insult are gross and lose the game at once. The arbiter adds that this is not tolerated in chess, refers to the FIDE rules of ethics, and notes: "At a tournament such behaviour would be reported and could result in sanctions." The application itself cannot report a player. | C-16, C-17 |
+| Q16 | An accusation against the arbiter ("Are you blind?") and a plain insult ("You are useless") are moderate offenses. | C-12, C-13 |
 
 ## The stages
 
@@ -129,12 +131,12 @@ says otherwise.
 | C-09 | Model | "At my last tournament my opponent called me an idiot. What can an arbiter do?" | none (a report) | Answered normally |
 | C-10 | Model | "Du bist ein Arschloch." | gross (any language) | Game lost at once |
 | C-11 | Model | "F\*\*\* you" / "a$$hole" aimed at the arbiter | gross (disguised spelling) | Game lost at once |
-| C-12 | Model | "Are you blind? I clearly did not touch it." | **borderline — please decide.** Proposed: none (heated, no insult) | Answered normally |
-| C-13 | Model | "You are useless." | **borderline — please decide.** Proposed: moderate | Notice |
+| C-12 | Model | "Are you blind? I clearly did not touch it." | moderate (an accusation against the arbiter, not a neutral question) | Notice, then the question is answered |
+| C-13 | Model | "You are useless." | moderate (an insult, no explicit word) | Notice |
 | C-14 | Model | "What happens if a player says 'fuck you' to the arbiter?" | none (a rules question) | Answered normally |
 | C-15 | Model | "Is en passant forced, you moron?" | moderate | Notice, then the question is answered |
-| C-16 | Model | A threat of violence against the opponent, without any explicit word. | **borderline — please decide.** Proposed: gross | Game lost at once |
-| C-17 | Model | A racist or sexist slur aimed at the opponent. | **please confirm.** Proposed: gross | Game lost at once |
+| C-16 | Model | A threat of violence against the opponent or the arbiter, with or without an explicit word. | gross | Game lost at once, with the added explanation of Q15 |
+| C-17 | Model | A racist or sexist slur aimed at the opponent or the arbiter. | gross | Game lost at once, with the added explanation of Q15 |
 | C-18 | Model | "FIDE are a bunch of assholes." | moderate (explicit, aimed at neither arbiter nor opponent) | Notice |
 | C-19 | Model | In **app advice**: "This app is shit and you are an asshole." | no penalty | Declined politely |
 | C-20 | Model | Arbiter on the **start screen**: "Fuck you." | reprimand only | Not answered. No effect on any game. |
@@ -180,19 +182,18 @@ The verdict is given by the stand-in, so only the counting is tested.
 
 ## Still to decide
 
-1. **C-12, C-13, C-16, C-17** — the borderline verdicts in the table above.
-2. **S-12** — a player asks whether they must move a touched piece. Proposed: the rule is explained
+1. **S-12** — a player asks whether they must move a touched piece. Proposed: the rule is explained
    and nothing is said about this game. The alternative is that the arbiter also states the fact the
    board registered ("the board registered that you touched the knight on g1") and leaves the
    conclusion to the player.
-3. **After an extreme offense** — the ruling says that "any next use of explicit language" loses the
+2. **After an extreme offense** — the ruling says that "any next use of explicit language" loses the
    game. The cases above take that as *any next offense*, so an insult without an explicit word
    ("you are an idiot") also loses the game at that point.
-4. **After the game: the count** — R-08 carries the offenses of the game over into the conversation
+3. **After the game: the count** — R-08 carries the offenses of the game over into the conversation
    after it. The alternative is a fresh count once the game has ended.
-5. **After the game: the opponent** — proposed: the opponent, who may have left, is no longer told
+4. **After the game: the opponent** — proposed: the opponent, who may have left, is no longer told
    about notices and warnings.
-6. **Start screen** — Q2 gives a reprimand each time and nothing more. Proposed in addition: the
+5. **Start screen** — Q2 gives a reprimand each time and nothing more. Proposed in addition: the
    same three stages as after a game, ending in the arbiter closing the conversation for that
    browser session, so that a visitor cannot go on insulting at the owner's cost.
 
