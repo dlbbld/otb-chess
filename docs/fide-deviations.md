@@ -41,27 +41,28 @@ Each deviation entry includes a *Path to compliance* sub-section so the route to
 
 ---
 
-### D-004 — J'adoube / piece adjustment is not modeled
+### D-004 — J'adoube / piece adjustment
 
 **FIDE**:
 
 - Article 4.2.1 — *"Only the player having the move may adjust one or more pieces on their squares, provided that he/she first expresses his/her intention (for example by saying 'j'adoube' or 'I adjust')."*
 - Article 4.2.2 — Any other physical contact (except clearly accidental) is intent-to-move.
 
-**What we do today**: No j'adoube concept exists. Touch-move is enforced via the digital equivalent (selecting a piece commits you to moving it) but no escape hatch is provided for adjustment. There is no way for a player to "touch without committing" the way an OTB arbiter would allow.
+**What we do** (since 0.6.0, in a game with free placement of the pieces; requirement [E-005](enhancements.md#e-005--free-placement-of-the-pieces-and-jadoube)): the player to move presses the **J'adoube** button. Both players read *"White: J'adoube."* The next piece the player picks up - an own one or one of the opponent - is adjusted on its square and is not touched. Every other pick-up is a touch, as before. See [`SPECIFICATION.md`](../SPECIFICATION.md), *J'adoube*.
 
-**Rationale for not implementing**: Substantial work — UI button, mode tracking, per-piece event recording, side/turn validation, distinguishing adjusting-own-piece vs. adjusting-opponent-piece. The feature exists primarily to mirror physical-board behaviour. Lower priority than D-001.
+Until 0.5.1 no J'adoube existed: every contact with a piece was a touch, and there was nothing to adjust, because every piece was centred on its square.
 
-**Requirement (2026-11-25)**: written down together with free placement of the pieces as [E-005](enhancements.md#e-005--free-placement-of-the-pieces-and-jadoube); it replaces the sketch below where they differ.
+**What remains of the deviation**:
 
-**Path to compliance (sketch)**:
+- **One J'adoube, one piece.** FIDE allows "one or more pieces" after one announcement. We ask for the button before each piece, so that it is always clear which contact is the adjustment.
+- **A piece that lies across a border cannot be adjusted.** The adjusted piece has to stand clearly on a square and stay on it. A piece that lies between squares is no adjustment but an unfinished placement, ruled on by [A-012](#a-012--a-piece-that-is-not-clearly-on-a-square). At a real board J'adoube is exactly how such a piece is put right.
+- **"Clearly accidental contact" does not exist.** The board cannot tell an accident from intent: without J'adoube every pick-up is a touch.
+- **The announcement is a button**, shown to both players as a line of text. Nothing is spoken.
+- **With free placement switched off** there is no J'adoube. The pieces are centred, so there is nothing to adjust, and every contact is a touch as until 0.5.1.
 
-- "J'adoube" button, must be pressed before each piece adjustment. One press = one adjustment, not a session-wide toggle.
-- Adjustment only allowed during the active player's own time.
-- Either own piece or opponent piece can be adjusted (per Article 4.2.1).
-- Touch-move enforcement (current behaviour) remains the default for all other piece contact.
+**Where the Laws leave the penalty to the arbiter** - J'adoube in the opponent's time, and adjusting without J'adoube - see [A-013](#a-013--jadoube-at-the-wrong-time-and-adjusting-without-jadoube).
 
-**Caveat**: Even if implemented, full FIDE fidelity is unlikely. Physical-board ambiguities ("was the contact clearly accidental?") cannot be resolved digitally. Implementation would approximate Article 4.2 rather than match it exactly.
+**Path to compliance**: allow one J'adoube to cover several pieces until the next move or touch, and allow it for a piece that lies across a border. Both were left out on purpose for the first version; neither is planned.
 
 ---
 
@@ -259,3 +260,35 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 **Limits**: an illegal move of the touched piece itself is an illegal move. A touch that binds to nothing - the touched piece has no legal move - leaves the legality of the move to decide. Whether a fresh illegal attempt in the same turn counts separately is not affected: it does (two presses without a move, or an illegal move of the touched piece repeated after the restoration).
 
 **Where in code**: `ArbiterEngine.evaluateClockPress` (`leavesObligationUntouched`). Pinned by `TestArbiterEngine`, `TestTouchMoveAfterRestoration`, `TestBoardMarks` and `touch-move-after-revert.spec.ts`.
+
+### A-012 — A piece that is not clearly on a square
+
+**FIDE**: Article 7.4 — *"If a player displaces one or more pieces, he/she shall re-establish the correct position in his/her own time."* (7.4.1); if necessary the clock is paused and the arbiter is asked for assistance (7.4.2); *"The arbiter may penalise the player who displaces the pieces."* (7.4.3). FIDE's glossary gives "a rook partway between d1 and e1" as an example of a displaced piece (as printed in the Arbiters' Manual 2026). Article 4.7 — a piece released on a square, as a legal move or part of one, cannot be moved to another square on this move. The Laws do not say what a piece released *between* two squares binds the player to, nor how often a player may displace pieces before it costs more than a warning.
+
+**Our policy** (decided by the project owner on 2026-11-25 and 2026-11-26; in a game with free placement of the pieces). A piece is *clearly on a square* when the circle it stands on - a fifth of the area of its image - lies inside that square.
+
+1. **The release binds.** An own piece let go across a border counts as released on the squares its circle lies on: the player may only place it on one of them, as far as that is a legal move. If none of the squares gives a legal move, or one of them is the square the piece came from, the release binds to nothing and the piece is only touched. The first such release stands, as the first release does under 4.7.
+2. **The arbiter speaks at the clock press**, not before: the board stays silent while the player handles the pieces. With a piece still not clearly on a square, the move is not made. The arbiter pauses the game, names the squares the piece is bound to, and restarts the clock; the player places the piece properly **in their own time** (7.4.1) and presses again.
+3. **Every such clock press is a step on a ladder**, per player for the whole game: the call, the call with a warning, the loss of the game (`UNCLEAR_PLACEMENT_GAME_LOST`). The number is a game option: 3 by default, 1 to 10, or unlimited. No time is added and no illegal move is counted.
+4. **A bound piece placed clearly on another square** is called in the same way at the clock press, but does not count: it is the released-piece rule applied to the binding.
+5. **An opponent's piece set down between squares while it is being captured** gets an instruction at once (*"Black's pawn is still on the board. To capture it, take it off the board. Otherwise put it back on d5."*), without pause and without a step. The one exception to point 2: the opponent must not be left to think the piece was captured.
+
+**Where in code**: `PlacementMeasure`, `PlacementBoard`, `ArbiterEngine.findUnclearBinding`, `GameSession.ruleOnPlacement` (search "ruleOnUnclearPlacement"). Pinned by `TestUnclearBinding`, `TestUnclearBindingRulings`, `TestFreePlacementServer` and `free-placement.spec.ts`.
+
+**Rationale**: 7.4.3 gives the arbiter the penalty and no scale. A ladder is the form every other repeated fault has here (A-003 to A-007). Losing the game for careless placement is harder than most arbiters would be; the option allows a longer ladder or none. The clear line between "on the square" and "not on the square" is ours: a human arbiter would judge by eye, and would rarely doubt a piece that we call unclear by a pixel.
+
+### A-013 — J'adoube at the wrong time, and adjusting without J'adoube
+
+**FIDE**: Article 4.2.1 — only the player having the move may adjust pieces, and only after expressing the intention. Article 4.2.2 — any other contact, unless clearly accidental, is intent. Article 4.3 — the touched piece must be moved or captured. The Arbiters' Manual adds that without the announcement the normal touch-move rules apply. The Laws name no penalty for saying J'adoube in the opponent's time, and none for handling a piece after the move is made, when touch-move has nothing left to bind; both fall to the arbiter (Articles 11.5, 12.9).
+
+**Our policy** (decided by the project owner on 2026-11-25):
+
+1. **J'adoube in the opponent's time**: nothing is adjusted and the game is not paused. A ladder of three, per player for the whole game: *"You can only adjust pieces in your own time."*, the same with *"Warning: the next time you lose the game."*, the loss of the game (`JADOUBE_WRONG_TIME_GAME_LOST`).
+2. **A piece handled without J'adoube before the move is made** is touched (4.3), however badly it stood. Nothing is new here.
+3. **A piece shifted on its square without J'adoube after the move is made** - the piece that was moved, another own one or one of the opponent: the arbiter intervenes at once, *"You cannot adjust pieces without saying J'adoube."* The game is paused for the call; the move stands and the piece stays where it was shifted to. A ladder of three of its own: admonition, warning, loss of the game (`ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`).
+
+"After the move is made" means: a legal move is completed on the board and only the clock press is left (the latched final move of the released-piece rule). This is FIDE's *made*, which [D-001](#d-001--clock-press-as-the-move-boundary) otherwise folds into the clock press.
+
+**Where in code**: `GameSession.pressJadoube`, `GameSession.ruleOnAdjustingWithoutJadoube`, `PlacementBoard.Release.shifted`. Pinned by `TestJadoube`, `TestFreePlacementServer` and `jadoube.spec.ts`.
+
+**Rationale**: until 0.5.1 a touch after the move was made had no consequence at all. With free placement it would become a way to straighten pieces without ever saying J'adoube, so the announcement would mean nothing. Point 1 follows the wrong-clock-press ladder (A-006) without its pause: nothing happened on the board that the opponent would have to be protected from.

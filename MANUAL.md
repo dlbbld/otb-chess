@@ -32,6 +32,14 @@ When an illegal or incomplete action requires the position to be restored, this 
 
 Leave empty for the normal starting position. Enter a FEN to start from a custom position. The FEN is validated before the game starts.
 
+**Free placement of the pieces**
+
+Switched on at first. A piece then stays exactly where you let go of it, as on a board on the table, and the game has a **J'adoube** button. See *Free placement of the pieces* below. Switched off, every piece is centred on its square and there is no J'adoube.
+
+**Number of unclear placements causing game loss**
+
+Only with free placement. Choose which clock press with a piece that is not clearly on a square loses the game. `3` is the default: the third such press loses. `Unlimited` removes this loss.
+
 ## Sounds
 
 Below **Join a Game** there are two options, both switched on at first:
@@ -82,4 +90,34 @@ The arbiter intervenes when a supported rule requires it. If the position must b
 
 **Touch-move comes first.** You have to move the piece you touched first, if it can move - also after an illegal move was taken back. If you move another piece instead, the arbiter rules a touch-move violation, whether or not that move would have been legal, and asks for the touched piece. This is not counted as an illegal move. An illegal move with the touched piece itself is an illegal move.
 
-**Circles on the board** show what the arbiter's ruling is about, on both boards: green for what you have to play - the piece you have to move or capture, or the start and end square of a move you had already made when you changed the position again - and red for the start and end square of an illegal move.
+**Circles on the board** show what the arbiter's ruling is about, on both boards: green for what you have to play - the piece you have to move or capture, or the start and end square of a move you had already made when you changed the position again - red for the start and end square of an illegal move, and blue for the squares on which you have to place a piece that you let go across a border.
+
+## Free placement of the pieces
+
+With this option a piece is not centred for you. It stays where you let go of it, and your opponent sees it exactly there.
+
+**Clearly on a square, or not.** Each piece stands on a circle around its middle, a little less than half a square wide. If that circle lies inside one square, the piece is clearly on that square, also when it does not stand in the middle. If the circle reaches over a border between squares, the piece is on no square, and your move is not made.
+
+**The border of the board.** The board has a border, and a piece can stand partly on it: up to half of its circle. Further out the piece is off the board and goes to the side, like a piece you take off.
+
+**Letting go across a border binds you.** If you let go of your piece across the border of two squares, you may then only place it on one of them - as far as that is a legal move. Example: you let go of the rook from a1 across d1 and e1; you can play Rd1 or Re1, but no longer Rb1. If neither square is a legal move, or one of them is the square the piece came from, you are bound to nothing; the piece is touched, as always.
+
+**At the clock press** the arbiter looks at the placement first:
+
+- **A piece is not clearly on a square**: the arbiter stops the clock and says so, for example *"It is not clear on which square your rook is. Place it on d1 or on e1, and place your pieces more carefully."* The squares are circled in blue. The clock restarts after a few seconds; you place the piece properly on your own time and press again. Every such clock press counts: the second-to-last brings a warning, the last one loses the game (see *Number of unclear placements causing game loss*).
+- **A bound piece stands on another square**: the arbiter names the squares it has to go to. This does not count.
+- **Everything stands clearly**: your move is ruled on as always.
+
+**Capturing.** Place your piece clearly on the square of the piece you capture; that piece then goes to the side. If you prefer to take the opponent's piece off first, take it all the way off the board. Set down between squares it is still on the board, and the arbiter tells you so at once.
+
+**After a Revert** only the pieces that are put back stand in the middle of their square. The others stay where they were.
+
+## J'adoube
+
+Only with free placement. Without J'adoube, a piece you pick up is touched and has to be moved or captured.
+
+- **To adjust a piece**, select **J'adoube** in your own time. Both players read *"White: J'adoube."* Then pick up the piece - your own or one of your opponent's - and set it down again on its square. It is not touched.
+- **One J'adoube, one piece.** For the next piece select J'adoube again.
+- **The piece stays on its square.** If you let go of it anywhere else, it is put back where it was, without penalty. You cannot make a move this way, and you cannot adjust a piece that lies across a border.
+- **Only in your own time.** In your opponent's time the arbiter says *"You can only adjust pieces in your own time."* The second time comes with a warning, the third time loses the game.
+- **Not after your move without saying it.** Once you have made your move and only the clock press is left, shifting a piece on its square without J'adoube is not allowed: *"You cannot adjust pieces without saying J'adoube."* The game is paused for a moment. The second time comes with a warning, the third time loses the game.

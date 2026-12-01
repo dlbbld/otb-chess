@@ -51,5 +51,6 @@ The same logic applies to other "next step" moments: after a successful claim, a
 **Known applications**:
 
 - Correct-time draw-offer acknowledgment: bare *"Draw offer sent."* (no clock-press reminder). See [`SPECIFICATION.md`](../SPECIFICATION.md) §Draw offer.
+- The calls for a piece that is not clearly on a square (free placement) name squares and ask for a placement: *"Place it on d1 or on e1 ..."*. They react to a violation at the clock press, which this principle allows, and they name only the squares the player is already bound to. See [`SPECIFICATION.md`](../SPECIFICATION.md) §At the clock press.
 
 **Known tension to revisit**: The released-piece restoration messages currently end with *"... and press the clock."* (see `messages.properties` `arbiter.released_piece.*`). Whether the trailing instruction belongs there or violates P-003 is an open question — the arbiter is reacting to a violation (so the *what to restore* part is in-scope per "Does not apply to"), but the *and press the clock* tail is the same kind of procedural coaching this principle pushes back on. Flagged for review when the released-piece UX is next touched.

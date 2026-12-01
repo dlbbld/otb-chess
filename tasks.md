@@ -59,8 +59,14 @@ merged `fixes-and-improvements`.
   exactly when the centre leaves the squares, so the rule and the measure did not change - only the page. The
   file letters and rank numbers stand on the border (bottom and left, as the player sees the board), no longer
   in the squares. The game with centred pieces has the same border; there a piece let go on it is off the board.
-- [ ] A free-placement mode of `RuleFuzzer`; `SPECIFICATION.md`, `MANUAL.md`, `fide-deviations.md`,
-  `CHANGELOG.md`.
+- [x] The documents (2026-12-01): `SPECIFICATION.md` has the section *Free Placement of the Pieces and
+  J'adoube* and the amendments to the sections it touches (start screen, layout, events, sounds, released
+  piece, clock press, automatic end, circles, endings, restoration, protocol). `MANUAL.md` has the two options
+  and the chapters *Free placement of the pieces* and *J'adoube*. `fide-deviations.md`: D-004 is the path
+  taken with what remains of the deviation; new A-012 (a piece that is not clearly on a square, FIDE 7.4) and
+  A-013 (J'adoube at the wrong time, adjusting without J'adoube). `CHANGELOG.md` has the entry of the version
+  in development, without name and date. Documents only: no test was run for them.
+- [ ] A free-placement mode of `RuleFuzzer`.
 
 ## 0.5.1 — Quick Restart
 

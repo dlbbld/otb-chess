@@ -338,4 +338,6 @@ As in E-005: playing by touch on a phone, and any change to the rulings that exi
 - A page that is reloaded inside the short pause for a call has a usable board until the clock restarts; the server refuses what it does and sends the placements back.
 - Three browser tests that send the frames of the centred game by script (`cloud-review`, `final-pass`, `midplay-expiry`) run with the option off.
 
-**Not built**: the free-placement mode of `RuleFuzzer`, and the documents of section 5.
+**The documents of section 5** were written on 2026-12-01: the section *Free Placement of the Pieces and J'adoube* in `SPECIFICATION.md` with the amendments to the sections it touches, two chapters in `MANUAL.md`, the entry of the version in development in `CHANGELOG.md`, and in `fide-deviations.md` D-004 as the path taken with what remains, A-012 (a piece that is not clearly on a square) and A-013 (J'adoube at the wrong time, adjusting without J'adoube). `design-principles.md` has the line on P-003.
+
+**Not built**: the free-placement mode of `RuleFuzzer`.

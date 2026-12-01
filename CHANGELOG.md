@@ -2,6 +2,58 @@
 
 All notable changes to OTB Chess are documented here.
 
+## 0.6.0 beta — in development
+
+Not released. The heading gets its name and date with the release; until then the board shows
+`v0.6.0 beta`. The pieces now stay where they are let go, as on a board on the table, and the
+arbiter rules on a piece that is not clearly on a square. A J'adoube button lets a player adjust
+a piece without touching it. The changes have Java tests and browser tests of their journeys.
+
+### Added
+
+- **Free placement of the pieces.** A piece is no longer centred: it stays exactly where the
+  player lets go of it, and the opponent sees it there. A piece is clearly on a square when the
+  circle it stands on, a little less than half a square wide, lies inside that square. The
+  option is on the start screen and switched on at first; switched off, the game has centred
+  pieces as before.
+- **A piece let go across a border binds the player.** It may then only be placed on one of the
+  squares it was let go across, as far as that is a legal move. The rook from a1 let go across
+  d1 and e1 can go to d1 or e1, no longer to b1.
+- **The arbiter's call at the clock press.** With a piece that is not clearly on a square the
+  move is not made. The arbiter stops the clock, names the squares the piece has to go to, and
+  restarts the clock; the player places the piece on their own time. Each such clock press
+  counts: a call, a call with a warning, the loss of the game. The number is an option on the
+  start screen (3 at first, 1 to 10, or unlimited).
+- **Blue circles** on both boards for the squares such a piece has to be placed on.
+- **J'adoube.** A button in the row of game actions. In the own time both players read
+  "White: J'adoube.", and the next piece picked up, an own one or one of the opponent, is
+  adjusted on its square without being touched. Let go anywhere else it is put back without
+  penalty. In the opponent's time the arbiter admonishes, warns, and on the third time the game
+  is lost.
+- **No adjusting without J'adoube once the move is made.** A player who has made their move and
+  then shifts a piece on its square is called at once; the third time loses the game. Before
+  the move is made such a piece is touched, as always.
+- **A border around the board**, as wide as half the circle a piece stands on. A piece can stand
+  partly on it; further out it is off the board.
+
+### Changed
+
+- **The file letters and rank numbers stand on the border** of the board, no longer in the
+  squares. This also holds for the game with centred pieces.
+- **After a Revert only the pieces that are put back are centred.** With free placement every
+  other piece stays where it lies.
+- **The capture that begins with the opponent's piece**: with free placement the piece has to be
+  taken all the way off the board. Set down between squares it is still on the board, and the
+  arbiter says so at once to both players.
+- **The version below the board** shows `beta` between releases.
+
+### Known limits
+
+- Free placement is made for the mouse. Playing by touch on a phone is not part of it.
+- A promoted piece let go across a border is bound to no square; the arbiter's call names none.
+- A page reloaded inside the few seconds of a call has a usable board until the clock restarts;
+  the server refuses what is done on it.
+
 ## 0.5.1 — Quick Restart — 2026-11-25
 
 A maintenance release for the host: the server is back within seconds after a restart. Nothing
