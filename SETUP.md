@@ -323,13 +323,13 @@ the documents - never the key:
 
 **What a question costs.** Nearly all of it is the documents that go along with every question:
 about 60,000 tokens for app advice and about 175,000 for the arbiter with the FIDE texts of the
-iMac. Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 24 questions:
+iMac. Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 48 questions:
 
 | | App advice | Arbiter |
 |---|---|---|
 | First question, or the first after the documents were dropped | $0.30 | $0.89 |
 | A further question while the documents are kept ready | $0.02 | $0.04 to $0.05 |
-| Time to the answer | 2 to 5 seconds | 2 to 5 seconds, once 8 |
+| Time to the answer | 2 to 5 seconds, once 41 | 1 to 7 seconds, once 8 |
 
 With the default daily limit of $2 that is two first questions to the arbiter. With
 `OTB_ADVICE_KEEP_READY=1h` the first question costs 1.6 times as much (about $0.48 and $1.40, not

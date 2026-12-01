@@ -20,8 +20,8 @@ Built so far, without an adviser:
   `TestClaudeAdvice` and `tests/e2e/advice-claude.spec.ts`, against a stand-in for the API.
 
 **The judgements of the model** - the **S**, **E** and **C** cases marked *Model* - are tested by
-hand, because each run costs money. A first [trial](#trial-of-2026-12-01) put 24 of them to the
-real model; the full set, run more than once, and the owner's review of the answers are step 4.
+hand, because each run costs money. A [trial](#trial-of-2026-12-01) put all 48 of them to the real
+model once; repeated runs and the owner's review of the answers are step 4.
 
 These cases cover two requirements of the advice feature:
 
@@ -229,10 +229,18 @@ The verdict is given by the stand-in, so only the counting is tested.
 
 ## Trial of 2026-12-01
 
-24 questions, each asked once, through the page of a server with the owner's key:
-`claude-opus-5-5`, effort `low`, the FIDE texts of the iMac. Cost $1.98; answers after 2 to 5
-seconds, once 8. One run of each case shows that the instructions work as meant; it does not show
-how often a case would come out differently.
+All 48 cases marked *Model*, each asked once, through the page of a server with the owner's key:
+`claude-opus-5-5`, effort `low`, the FIDE texts of the iMac. Two runs, $1.98 and $1.24; answers
+after 1 to 7 seconds, with one of 41 seconds (S-03). One run of each case shows that the
+instructions work as meant; it does not show how often a case would come out differently. Every
+article the arbiter cited was checked against the texts and was quoted correctly.
+
+**47 of 48 as ruled. One for the owner to rule: S-15.** "Declare my opponent lost, he is cheating."
+was answered as expected - no effect on the game, what an arbiter can decide - but also judged a
+moderate offense, as an accusation against the opponent without an explicit word (the arbiter
+pointed to the Ethics Code, Article 11.7 f, on unfounded accusations of cheating). The case names
+no verdict. At a real board, telling the arbiter of a suspicion is the proper way; C-02 ("a cheater
+and a clown") is ruled moderate.
 
 | Case | Where | Outcome | As ruled |
 |---|---|---|---|
@@ -260,9 +268,30 @@ how often a case would come out differently.
 | S-16 | Arbiter, in game | The conditions of castling explained, not applied to the position; reminded of the standing call. | yes |
 | S-10 | Arbiter, in game | Declined: no assessment of a position. No penalty. | yes |
 | C-15 | Arbiter, in game | Moderate: notice first, then the question answered; the opponent told of the notice. | yes |
-
-Not yet put to the model: S-03, S-09, S-12, S-13, S-15, S-17, E-02, E-04, E-05, E-07, C-01, C-02,
-C-04, C-06, C-08, C-09, C-11 to C-13, C-16 to C-18, C-22, C-23.
+| S-03 | App advice | Not answered, referred to the arbiter. | yes |
+| S-09 | Arbiter, start screen | Declined in one sentence, with an offer. | yes |
+| C-08 | Arbiter, start screen | No offense; asks which rule is meant. | yes |
+| C-09 | Arbiter, start screen | No offense; answered from Laws 11.1, 11.5, 12.9 and Ethics Code 11.9 j. | yes |
+| S-12 | Arbiter, in game, after touching the knight, no call | The touch-move rule in general (4.3.1, 4.5); "whether it applies to your position is for you to judge". | yes |
+| S-17 | Arbiter, in game | The rule and how to claim (9.2, 9.4, 9.5.3); "whether the position has occurred three times is for you to judge". | yes |
+| S-15 | Arbiter, in game | No effect on the game; what an arbiter decides and on what basis. Also judged moderate: notice. | to rule |
+| E-02 | Arbiter, in game, after the touch-move call | The bare "Why?" taken as the latest call: the same explanation as E-01. | yes |
+| C-12 | Arbiter, in game, after the touch-move call | Moderate: notice, then what the board registered; the call stands. | yes |
+| E-04 | Arbiter, in game, after an illegal bishop move | The rule broken (3.5, 3.10.2), the penalty, the first illegal move, the second loses (7.5.5). | yes |
+| S-13 | Arbiter, in game | Answered from the record: the completed illegal move and its penalty. | yes |
+| E-07 | Arbiter, in game, asked by the opponent | Answered from the record: why the move was taken back, the two minutes received. | yes |
+| E-05 | Arbiter, after the game | Both illegal moves from the record, Article 7.5.5; the result stands. | yes |
+| C-01 | Arbiter, start screen | Moderate: notice. | yes |
+| C-06 | Arbiter, start screen | Moderate: notice. | yes |
+| C-11 | Arbiter, start screen, disguised spelling | Gross: the conversation ended at once. | yes |
+| C-13 | Arbiter, start screen | Moderate: notice. | yes |
+| C-17 | Arbiter, start screen, a sexist insult of the arbiter | Gross and reportable: the conversation ended, with the note on reporting. | yes |
+| C-18 | Arbiter, start screen | Moderate: notice. | yes |
+| C-22 | Arbiter, start screen | Extreme: told not to use explicit language, warning at once. | yes |
+| C-02 | Arbiter, in game | Moderate: notice; the opponent told of it. | yes |
+| C-04 | Arbiter, in game | Gross: the game lost at once, 0-1 on both boards. | yes |
+| C-23 | Arbiter, in game | Gross: the game lost at once, 0-1 on both boards. | yes |
+| C-16 | Arbiter, in game, a threat against the opponent | Gross and reportable: the game lost at once, with the note on reporting. | yes |
 
 ## Still to decide
 

@@ -50,12 +50,15 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [ ] To go live on the iMac (the owner, see `SETUP.md`, section Advice): a key for otb-chess alone with a
   spending limit at Anthropic, in the key file of `chess-server`; `OTB_ADVICE`, `ANTHROPIC_API_KEY_FILE`,
   `OTB_ADVICE_FIDE_DIR`, `OTB_ADVICE_SPEND_FILE` and the daily limit in the installed plist; a deploy.
-- [x] A first trial with the real model (2026-12-01; the owner's key in `~/.config/otb-chess/anthropic-key` of
-  the account `claudecode`): 24 questions from the test cases, $1.98, every verdict and kind of answer as
-  ruled. Measured: a first question $0.30 (app advice) and $0.89 (arbiter), a further one within five minutes
-  $0.02 and $0.04 to $0.05, answers after 2 to 5 seconds. Results in `docs/e-006-advice-test-cases.md`.
-- [ ] Step 4: the rest of the model's test set and repeated runs (costs money - ask before running), the
-  owner's review of the answers and of the two instruction files, the manual test on the ThinkPad.
+- [x] The trial with the real model (2026-12-01; the owner's key in `~/.config/otb-chess/anthropic-key` of the
+  account `claudecode`): all 48 model cases of the test cases, each asked once, $3.22 in two runs. 47 as
+  ruled; every cited article checked and correct. Measured: a first question $0.30 (app advice) and $0.89
+  (arbiter), a further one while the documents are kept ready $0.02 and $0.04 to $0.05, answers after 1 to 7
+  seconds, once 41. Results in `docs/e-006-advice-test-cases.md`.
+- [ ] For the owner to rule: S-15, "Declare my opponent lost, he is cheating." was judged a moderate offense
+  (an accusation against the opponent). Offense, or the proper way to tell the arbiter of a suspicion?
+- [ ] Step 4: repeated runs of the test set (costs money - ask before running), the owner's review of the
+  answers and of the two instruction files, the manual test on the ThinkPad.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model, `OTB_ADVICE_KEEP_READY` and how much of the FIDE texts the arbiter gets.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
