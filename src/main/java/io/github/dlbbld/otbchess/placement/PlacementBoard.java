@@ -236,12 +236,12 @@ public final class PlacementBoard {
       throw new IllegalArgumentException("no piece " + id + " on the board");
     }
     final Measured measured = PlacementMeasure.measure(x, y, radius);
+    // The piece was picked up and set down, also when it is put back where it lay: it lies on top, on both boards.
+    entries.remove(entry);
+    entries.add(entry);
     if (!entry.clear || measured.kind() != Kind.CLEAR || measured.square() != entry.square) {
       return new Adjustment(false, entry.id, entry.piece, entry.x, entry.y, !entry.clear);
     }
-    // The piece set down last lies on top.
-    entries.remove(entry);
-    entries.add(entry);
     entry.x = x;
     entry.y = y;
     return new Adjustment(true, entry.id, entry.piece, x, y, false);

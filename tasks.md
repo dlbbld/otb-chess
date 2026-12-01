@@ -66,7 +66,20 @@ merged `fixes-and-improvements`.
   taken with what remains of the deviation; new A-012 (a piece that is not clearly on a square, FIDE 7.4) and
   A-013 (J'adoube at the wrong time, adjusting without J'adoube). `CHANGELOG.md` has the entry of the version
   in development, without name and date. Documents only: no test was run for them.
-- [ ] A free-placement mode of `RuleFuzzer`.
+- [x] A free-placement mode of `RuleFuzzer` (2026-12-01): `-Dfuzz.mode=free` plays free placement (releases
+  anywhere, J'adoube, adjusting after the move) with its own checks; `-Dfuzz.mode=compare` plays every seed with
+  centred pieces and with clear free placement and compares all messages (10,000 games, 4.2 million messages, no
+  difference). The free mode found and this commit fixes: an undone adjustment drawn on top only on the
+  opponent's board; a pawn let go across the square of its en passant capture lost that capture (this changes the
+  proposal in 2.3 of the plan, where that square did not bind); a released piece set down elsewhere and then left
+  across a border was called without its square; a bound piece taken off with another piece of its kind on the
+  bound square could never be satisfied; a touch after the binding made the arbiter name a square and then rule
+  touch-move against it (touch-move now narrows the binding); an owed move comes before the square of an earlier
+  release; a binding only to moves that end with the piece on the square.
+- [ ] Open from the fuzzer: seed 26325 of the free mode (1 in 30,000 games) ends in a deadlock - *"Your pawn was
+  released on d4. Place it on d4."* at every clock press after the pawn was taken off. Not analysed. After the
+  last three changes to `ArbiterEngine` the full browser suite and the long fuzzer runs were not repeated; the
+  full Java suite was. The plan and the specification do not describe these fixes yet.
 
 ## 0.5.1 — Quick Restart
 

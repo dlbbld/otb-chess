@@ -294,4 +294,70 @@ class TestUnclearBindingRulings {
     move("a1", "b1", Piece.WHITE_ROOK);
     assertEquals(ArbiterResponseType.MOVE_ACCEPTED, press(with(Piece.WHITE_ROOK, "a1", "b1"), List.of()).type());
   }
+  // ===== Found by the fuzzer's mode for free placement =====
+
+  @Test
+  void aPawnLetGoAcrossItsEnPassantSquareIsToldBothSquaresAndMayStillCapture() {
+    start("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+    final ArbiterResponse call = pressUnclear(letGoAcross("e5", Piece.WHITE_PAWN, "d6", "e6"));
+    assertEquals("It is not clear on which square your pawn is. Place it on d6 or on e6, and place your pieces more"
+        + " carefully.", call.renderedPlayerMessage());
+    assertEquals(blue("d6", "e6"), session.getBoardMarks());
+    restartClock();
+
+    move("e5", "d6", Piece.WHITE_PAWN);
+    session.recordEvent(Side.WHITE, BoardEvent.remove(sq("d5"), Piece.BLACK_PAWN, time++));
+    final BitboardPosition captured = BitboardPositions.from(with(Piece.WHITE_PAWN, "e5", "d6"))
+        .createChangedPosition(sq("d5"), Piece.NONE).build();
+    assertEquals(ArbiterResponseType.MOVE_ACCEPTED, press(captured, List.of()).type());
+  }
+
+  @Test
+  void aReleasedPieceSetDownElsewhereAndThenLetGoUnclearlyIsToldItsSquare() {
+    // Rd1 is made; the rook is then put on b1 and left across the border to c1.
+    start(ROOK);
+    move("a1", "d1", Piece.WHITE_ROOK);
+    move("d1", "b1", Piece.WHITE_ROOK);
+    final ArbiterResponse call = pressUnclear(letGoAcross("b1", Piece.WHITE_ROOK, "b1", "c1"));
+    assertEquals("It is not clear on which square your rook is. It was released on d1. Place it on d1. Place your"
+        + " pieces more carefully.", call.renderedPlayerMessage());
+  }
+
+  @Test
+  void aRookOfTheSameKindOnTheBoundSquareEndsTheCallForTheBoundRook() {
+    // The bound rook is taken off; a rook from the side, set on g5 before, is played to d1: the board shows Rd1.
+    start(ROOK);
+    letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1");
+    session.recordEvent(Side.WHITE, BoardEvent.restoreToEmpty(sq("g5"), Piece.WHITE_ROOK, time++));
+    session.recordEvent(Side.WHITE, BoardEvent.remove(sq("a1"), Piece.WHITE_ROOK, time++));
+    move("g5", "d1", Piece.WHITE_ROOK);
+    assertEquals(ArbiterResponseType.MOVE_ACCEPTED, press(with(Piece.WHITE_ROOK, "a1", "d1"), List.of()).type(),
+        "before, the arbiter asked for the rook on d1 for ever");
+  }
+  @Test
+  void afterATouchOfAnOpponentPieceTheCallNoLongerNamesTheSquareThatWouldBreakTouchMove() {
+    start("4k2r/8/8/8/8/8/4K3/7R w - - 0 1");
+    final List<PlacedPiece> rook = letGoAcross("h1", Piece.WHITE_ROOK, "g3", "h3");
+    session.recordEvent(Side.WHITE, BoardEvent.click(sq("h8"), Piece.BLACK_ROOK, time++));
+    assertEquals("It is not clear on which square your rook is. Place your pieces more carefully.",
+        pressUnclear(rook).renderedPlayerMessage());
+    assertTrue(session.getBoardMarks().stream().noneMatch(mark -> mark.color() == BoardMark.Color.BLUE));
+    restartClock();
+
+    // The capture the touch asks for is accepted.
+    session.recordEvent(Side.WHITE,
+        BoardEvent.dragCapture(sq("h1"), sq("h8"), Piece.WHITE_ROOK, Piece.BLACK_ROOK, time++));
+    assertEquals(ArbiterResponseType.MOVE_ACCEPTED, press(with(Piece.WHITE_ROOK, "h1", "h8"), List.of()).type());
+  }
+  @Test
+  void aMoveOwedAfterARejectedClaimComesBeforeTheSquareOfAnEarlierRelease() {
+    // Rb1 is owed. The rook is released on d1, put back on a1 and left across a border: d1 is not named.
+    start(ROOK);
+    assertFalse(session.claimDraw(Side.WHITE, DrawClaimType.THREEFOLD_WITH_MOVE, "Rb1").accepted());
+    move("a1", "d1", Piece.WHITE_ROOK);
+    move("d1", "a1", Piece.WHITE_ROOK);
+    assertEquals("It is not clear on which square your rook is. Place your pieces more carefully.",
+        pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "c3", "d3")).renderedPlayerMessage(),
+        "the arbiter must not send the rook to d1 and then ask for Rb1");
+  }
 }

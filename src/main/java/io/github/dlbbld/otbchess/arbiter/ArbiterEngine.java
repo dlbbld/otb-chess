@@ -5,6 +5,7 @@ package io.github.dlbbld.otbchess.arbiter;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -130,8 +131,14 @@ public class ArbiterEngine {
     }
   }
 
-  /** A piece that was released in a clear placement and commits the player (FIDE 4.7), and the square it is on. */
-  public record ReleasedPiece(Piece piece, Square square) {
+  /**
+   * A piece that was released in a clear placement and commits the player (FIDE 4.7).
+   *
+   * @param square the square it was released on
+   * @param at     the square it counts on now, followed through what the player did with it since;
+   *               {@link Square#NONE} off the board
+   */
+  public record ReleasedPiece(Piece piece, Square square, Square at) {
   }
 
   /**
@@ -153,8 +160,9 @@ public class ArbiterEngine {
 
   /** The piece of the first release that commits the player (FIDE 4.7) and the square it was released on. */
   public Optional<ReleasedPiece> findReleasedPiece(Board board, ActionSequence sequence) {
-    return findReleaseRuling(board, sequence).lock().filter(lock -> lock.square() != Square.NONE)
-        .map(lock -> new ReleasedPiece(lock.piece(), lock.square()));
+    final ReleaseRuling ruling = findReleaseRuling(board, sequence);
+    return ruling.lock().filter(lock -> lock.square() != Square.NONE)
+        .map(lock -> new ReleasedPiece(lock.piece(), lock.square(), ruling.releasedPieceAt()));
   }
 
   /** Evaluate against a latched final move without consulting later touch obligations. */
@@ -550,7 +558,8 @@ public class ArbiterEngine {
    *                                 {@link #findUnclearBinding}
    */
   private record ReleaseRuling(Optional<ReleasedPieceLock> lock, Optional<TouchMoveObligation> obligation,
-      Optional<BitboardPosition> overruledReleasePosition, Optional<UnclearBinding> binding) {
+      Optional<BitboardPosition> overruledReleasePosition, Optional<UnclearBinding> binding,
+      Square releasedPieceAt) {
   }
 
   /**
@@ -589,6 +598,10 @@ public class ArbiterEngine {
     private BitboardPosition overruledReleasePosition;
     /** The first unclear release that binds (free placement), and where its piece counts now. */
     private UnclearBinding binding;
+    // The moves of the binding by the square they end on, in the order of the squares.
+    private final Map<Square, Set<LegalMove>> boundMovesBySquare = new LinkedHashMap<>();
+    // Where the released piece counts now (FIDE 4.7), followed like the bound piece.
+    private Square lockAt = Square.NONE;
     private Square boundAt = Square.NONE;
 
     ReleaseReplay(Board board, ActionSequence sequence) {
@@ -620,7 +633,10 @@ public class ArbiterEngine {
       final BitboardPosition beforeEvent = position;
       position = applyEvent(position, event);
       if (binding != null) {
-        boundAt = followBoundPiece(boundAt, binding.piece(), event);
+        boundAt = adoptPieceOfABoundMove(followBoundPiece(boundAt, binding.piece(), event));
+      }
+      if (lock != null) {
+        lockAt = followBoundPiece(lockAt, lock.piece(), event);
       }
       if (lock == null && binding == null && !event.releasedOn().isEmpty()) {
         bind(event, beforeEvent);
@@ -656,6 +672,7 @@ public class ArbiterEngine {
       }
       lock = new ReleasedPieceLock(position, honouringPositions, honouringMoves, event.piece(),
           event.targetSquare(), event.square(), false);
+      lockAt = event.targetSquare();
       obligationAtRelease = obligation;
       return true;
     }
@@ -667,6 +684,31 @@ public class ArbiterEngine {
 
     ActionSequence prefix() {
       return prefix;
+    }
+
+    /**
+     * The bound piece is followed through what the player does with it. Pieces of a kind cannot be told apart,
+     * though: when the bound piece is not on one of its squares and the board shows exactly one of the moves the
+     * player is bound to, the piece of that kind on the bound square is the bound piece - whichever one it is
+     * (the bound rook was taken off the board, and another rook stands where it has to go). Otherwise the arbiter
+     * would ask for the piece on a square where one stands, and no move could be accepted any more.
+     */
+    private Square adoptPieceOfABoundMove(Square at) {
+      if (binding.squares().contains(at)) {
+        return at;
+      }
+      for (final LegalMove move : binding.moves()) {
+        if (!board.getBitboardPosition().afterMove(move.moveSpecification(), board.getSideToMove())
+            .equals(position)) {
+          continue;
+        }
+        for (final Square square : binding.squares()) {
+          if (position.get(square) == binding.piece()) {
+            return square;
+          }
+        }
+      }
+      return at;
     }
 
     /**
@@ -692,16 +734,28 @@ public class ArbiterEngine {
         // from the square it stood on at the start of the turn.
         final Set<LegalMove> candidates = new HashSet<>(
             findCommitmentForRelease(board, release, beforeEvent).committedMoves());
-        candidates.addAll(PositionComparator.findMatchingMoves(board, applyEvent(beforeEvent, release)));
-        boolean binds = false;
-        for (final LegalMove move : candidates) {
-          if (obligation.isEmpty() || TouchMoveEvaluator.satisfiesObligation(obligation.get(), move)) {
-            moves.add(move);
-            binds = true;
+        final BitboardPosition afterRelease = applyEvent(beforeEvent, release);
+        candidates.addAll(PositionComparator.findMatchingMoves(board, afterRelease));
+        // En passant with the pawn moved first: the pawn it captures still stands, so no position is complete
+        // yet. The move ends with the pawn on this square all the same and must stay open to the player.
+        for (final LegalMove move : board.getLegalMoves()) {
+          if (move.isEnPassant() && move.movingPiece() == piece && move.moveSpecification().toSquare() == square
+              && PositionComparator.findMatchingMoves(board, BitboardPositions.withUpdates(afterRelease,
+                  List.of(new UpdateSquare(move.enPassantCapturedPawnSquare(), Piece.NONE)))).contains(move)) {
+            candidates.add(move);
           }
         }
-        if (binds) {
+        final Set<LegalMove> bound = new HashSet<>();
+        for (final LegalMove move : candidates) {
+          if (putsPieceOn(move, piece, square)
+              && (obligation.isEmpty() || TouchMoveEvaluator.satisfiesObligation(obligation.get(), move))) {
+            bound.add(move);
+          }
+        }
+        if (!bound.isEmpty()) {
+          moves.addAll(bound);
           squares.add(square);
+          boundMovesBySquare.put(square, bound);
         }
       }
       if (!squares.isEmpty()) {
@@ -710,15 +764,57 @@ public class ArbiterEngine {
       }
     }
 
+    /**
+     * Whether the move ends with this piece on this square: the square it moves to, for castling the square of the
+     * king or of the rook. A piece let go over a piece of its own colour could otherwise bind to a move of another
+     * piece that only makes the board look the same, and the arbiter would name a square that is occupied.
+     */
+    private boolean putsPieceOn(LegalMove move, Piece piece, Square square) {
+      final MoveSpecification spec = move.moveSpecification();
+      if (!spec.isCastling()) {
+        return move.movingPiece() == piece && spec.toSquare() == square;
+      }
+      final Side side = board.getSideToMove();
+      return piece == Piece.of(side, PieceType.KING) && spec.castlingMove().kingToSquare(side) == square
+          || piece == Piece.of(side, PieceType.ROOK) && spec.castlingMove().rookToSquare(side) == square;
+    }
+
     ReleaseRuling ruling() {
       if (lock != null) {
-        return new ReleaseRuling(Optional.of(lock), obligationAtRelease, Optional.empty(), Optional.empty());
+        return new ReleaseRuling(Optional.of(lock), obligationAtRelease, Optional.empty(), Optional.empty(), lockAt);
       }
-      final Optional<UnclearBinding> inForce = binding == null ? Optional.empty()
-          : Optional.of(new UnclearBinding(binding.piece(), binding.fromSquare(), binding.squares(),
-              binding.moves(), boundAt));
-      return new ReleaseRuling(Optional.empty(), TouchMoveEvaluator.findObligation(prefix, board),
-          Optional.ofNullable(overruledReleasePosition), inForce);
+      final Optional<TouchMoveObligation> obligation = TouchMoveEvaluator.findObligation(prefix, board);
+      return new ReleaseRuling(Optional.empty(), obligation, Optional.ofNullable(overruledReleasePosition),
+          bindingUnder(obligation), Square.NONE);
+    }
+
+    /**
+     * The binding as it stands now. A touch after the unclear release can change what the player owes - an
+     * opponent's piece was touched that the bound piece can capture. Touch-move comes first: only the bound moves
+     * that honour it remain, with their squares, and with none left the release binds to nothing. So the arbiter
+     * never names a square whose move he would then rule a touch-move violation.
+     */
+    private Optional<UnclearBinding> bindingUnder(Optional<TouchMoveObligation> obligation) {
+      if (binding == null) {
+        return Optional.empty();
+      }
+      final List<Square> squares = new ArrayList<>();
+      final Set<LegalMove> moves = new HashSet<>();
+      for (final Map.Entry<Square, Set<LegalMove>> entry : boundMovesBySquare.entrySet()) {
+        final Set<LegalMove> owed = new HashSet<>();
+        for (final LegalMove move : entry.getValue()) {
+          if (obligation.isEmpty() || TouchMoveEvaluator.satisfiesObligation(obligation.get(), move)) {
+            owed.add(move);
+          }
+        }
+        if (!owed.isEmpty()) {
+          squares.add(entry.getKey());
+          moves.addAll(owed);
+        }
+      }
+      return squares.isEmpty() ? Optional.empty()
+          : Optional.of(new UnclearBinding(binding.piece(), binding.fromSquare(), List.copyOf(squares),
+              Set.copyOf(moves), boundAt));
     }
   }
 

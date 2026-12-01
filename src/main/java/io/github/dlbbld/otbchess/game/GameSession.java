@@ -606,7 +606,7 @@ public class GameSession {
    * <li>An own piece that is bound by its release: the squares it is bound to, which are the ones that give a
    * legal move. When it lies elsewhere by now, the call says where it was released.</li>
    * <li>An own piece that was released in a clear placement before (FIDE 4.7) and picked up again: the square of
-   * that release.</li>
+   * that release, also when the piece was set down clearly elsewhere in between.</li>
    * <li>An own piece that is bound to nothing: no square. Any legal move with it remains.</li>
    * <li>An opponent's piece that stood on a square was set down while it was being taken: it is to be put back or
    * taken off.</li>
@@ -645,7 +645,8 @@ public class GameSession {
               .append(joinSquares(squares, "on ", "or")).append('.');
         }
       } else if (released.isPresent() && released.get().piece() == unclear.piece()
-          && released.get().square() == unclear.square()) {
+          && unclear.square() != Square.NONE && released.get().at() == unclear.square()
+          && allowsOwedMove(released.get())) {
         final String square = released.get().square().getName();
         call.append(" It was released on ").append(square).append(". Place it on ").append(square).append('.');
       }
@@ -655,6 +656,15 @@ public class GameSession {
       return call.toString().trim();
     }
     return call.append("Place your pieces more carefully.").toString();
+  }
+
+  /**
+   * A move owed after a rejected draw claim comes first: the arbiter names the square of an earlier release only
+   * when the owed move ends there. Otherwise he would send the piece to a square and then ask for the owed move.
+   */
+  private boolean allowsOwedMove(ArbiterEngine.ReleasedPiece released) {
+    return mustExecuteMove == null
+        || !mustExecuteMove.isCastling() && mustExecuteMove.toSquare() == released.square();
   }
 
   private static String pieceName(io.github.dlbbld.ashlarchess.board.enums.Piece piece) {

@@ -176,15 +176,6 @@ class TestUnclearBinding {
   }
 
   @Test
-  void theSquareOfAnEnPassantCaptureDoesNotBind() {
-    // Landing on d6 is half of the capture; e6 is an ordinary move.
-    position("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
-    letGoAcross("e5", Piece.WHITE_PAWN, "d6", "e6");
-    assertEquals(squares("e6"), binding().orElseThrow().squares());
-    assertEquals(Set.of("e5-e6"), boundMoves());
-  }
-
-  @Test
   void aCaptureOnOneOfTheSquaresBinds() {
     // The rook across d1 (empty) and e1 (a black knight): choosing e1 is the capture.
     position("4k3/8/8/8/8/8/4K3/R3n3 w - - 0 1");
@@ -237,7 +228,7 @@ class TestUnclearBinding {
     assertEquals(Optional.of("a1-e1"), finalMove());
     assertTrue(engine.hasReleasedPieceCommitment(board, sequence));
     assertTrue(binding().isEmpty());
-    assertEquals(new ArbiterEngine.ReleasedPiece(Piece.WHITE_ROOK, sq("e1")),
+    assertEquals(new ArbiterEngine.ReleasedPiece(Piece.WHITE_ROOK, sq("e1"), sq("e1")),
         engine.findReleasedPiece(board, sequence).orElseThrow());
   }
 
@@ -250,6 +241,90 @@ class TestUnclearBinding {
     sequence.addEvent(BoardEvent.restoreToEmpty(sq("d1"), Piece.WHITE_ROOK, 0));
     assertEquals(sq("d1"), binding().orElseThrow().at());
     assertEquals(Optional.of("a1-d1"), finalMove());
+  }
+
+  // ===== Found by the fuzzer's mode for free placement =====
+
+  /** White pawn e5, black pawn d5 that has just moved two squares: exd6 en passant is legal. */
+  private static final String EN_PASSANT = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1";
+
+  @Test
+  void aPawnLetGoAcrossTheSquareOfItsEnPassantCaptureKeepsThatCapture() {
+    // The captured pawn still stands, so no position is complete; the capture ends on d6 all the same. Until the
+    // fuzzer found it, d6 did not bind: the pawn was bound to e6 alone and the capture was lost.
+    position(EN_PASSANT);
+    letGoAcross("e5", Piece.WHITE_PAWN, "d6", "e6");
+    assertEquals(squares("d6", "e6"), binding().orElseThrow().squares());
+    assertEquals(Set.of("e5-d6", "e5-e6"), boundMoves());
+  }
+
+  @Test
+  void enPassantIsFinishedAfterTheBindingByTakingThePawnOff() {
+    position(EN_PASSANT);
+    letGoAcross("e5", Piece.WHITE_PAWN, "c6", "d6");
+    assertEquals(squares("d6"), binding().orElseThrow().squares(), "c6 gives no move");
+    move("e5", "d6", Piece.WHITE_PAWN);
+    assertTrue(binding().orElseThrow().isPieceOnBoundSquare());
+    assertTrue(finalMove().isEmpty(), "the pawn on d5 still stands");
+    sequence.addEvent(BoardEvent.remove(sq("d5"), Piece.BLACK_PAWN, 0));
+    assertEquals(Optional.of("e5-d6"), finalMove());
+  }
+
+  @Test
+  void aPieceOfTheSameKindOnTheBoundSquareIsTheBoundPieceWhenTheBoardShowsTheBoundMove() {
+    // The bound rook is taken off the board; a rook that came from the side before stands where it has to go.
+    position(ROOK);
+    letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1");
+    sequence.addEvent(BoardEvent.restoreToEmpty(sq("g5"), Piece.WHITE_ROOK, 0));
+    sequence.addEvent(BoardEvent.remove(sq("a1"), Piece.WHITE_ROOK, 0));
+    assertEquals(Square.NONE, binding().orElseThrow().at());
+    move("g5", "d1", Piece.WHITE_ROOK);
+    assertEquals(sq("d1"), binding().orElseThrow().at(), "the board shows Ra1-d1: no rook is asked for any more");
+    assertTrue(binding().orElseThrow().isPieceOnBoundSquare());
+    assertEquals(Optional.of("a1-d1"), finalMove());
+  }
+
+  @Test
+  void anotherRookOfTheBoardOnTheBoundSquareIsNotTheBoundPiece() {
+    position("4k3/8/8/8/8/8/4K3/R6R w - - 0 1");
+    letGoAcross("a1", Piece.WHITE_ROOK, "c1", "d1");
+    move("h1", "d1", Piece.WHITE_ROOK);
+    assertEquals(sq("a1"), binding().orElseThrow().at(), "the board shows Rh1-d1, which the binding does not allow");
+    assertFalse(binding().orElseThrow().isPieceOnBoundSquare());
+    assertTrue(finalMove().isEmpty());
+  }
+
+  @Test
+  void aLaterTouchOfAnOpponentPieceTheBoundPieceCanCaptureComesFirst() {
+    // The rook is bound to h3. Then the rook on h8 is touched: the rook has to capture it, so h3 binds no more.
+    position("4k2r/8/8/8/8/8/4K3/7R w - - 0 1");
+    letGoAcross("h1", Piece.WHITE_ROOK, "g3", "h3");
+    assertEquals(squares("h3"), binding().orElseThrow().squares());
+    sequence.addEvent(BoardEvent.click(sq("h8"), Piece.BLACK_ROOK, 0));
+    assertTrue(binding().isEmpty(), "the arbiter must not name h3 and then rule Rh3 a touch-move violation");
+    sequence.addEvent(BoardEvent.dragCapture(sq("h1"), sq("h8"), Piece.WHITE_ROOK, Piece.BLACK_ROOK, 0));
+    assertEquals(Optional.of("h1-h8"), finalMove(), "the capture the touch asks for is made");
+  }
+
+  @Test
+  void aLaterTouchLeavesTheBoundSquareThatHonoursIt() {
+    // The rook across d1 (empty) and e1 (a black knight), then the knight is touched: only the capture remains.
+    position("4k3/8/8/8/8/8/4K3/R3n3 w - - 0 1");
+    letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1");
+    assertEquals(squares("d1", "e1"), binding().orElseThrow().squares());
+    sequence.addEvent(BoardEvent.click(sq("e1"), Piece.BLACK_KNIGHT, 0));
+    assertEquals(squares("e1"), binding().orElseThrow().squares());
+    assertEquals(Set.of("a1-e1"), boundMoves());
+  }
+
+  @Test
+  void theReleasedPieceIsFollowedToWhereItCountsNow() {
+    position(ROOK);
+    move("a1", "d1", Piece.WHITE_ROOK);
+    move("d1", "b1", Piece.WHITE_ROOK);
+    letGoAcross("b1", Piece.WHITE_ROOK, "b1", "c1");
+    assertEquals(new ArbiterEngine.ReleasedPiece(Piece.WHITE_ROOK, sq("d1"), sq("b1")),
+        engine.findReleasedPiece(board, sequence).orElseThrow());
   }
 
   @Test

@@ -19,6 +19,7 @@ import io.github.dlbbld.ashlarchess.board.enums.Side;
 import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.otbchess.event.BoardEvent;
 import io.github.dlbbld.otbchess.event.BoardEventType;
+import io.github.dlbbld.otbchess.placement.PlacementBoard.Adjustment;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.PlacedPiece;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.Release;
 
@@ -259,6 +260,17 @@ class TestPlacementBoard {
     board.reset(start);
     assertTrue(board.showsClearly(start));
     assertTrue(board.halfRemovedPiece(Side.WHITE).isEmpty());
+  }
+
+  @Test
+  void anAdjustmentThatIsUndoneLeavesThePieceWhereItLayButOnTop() {
+    // It was picked up and set down: the opponent's board draws it on top, so the server must too.
+    final int knight = idOn("g1");
+    final Adjustment undone = board.adjust(knight, x("f3"), y("f3"));
+    assertFalse(undone.accepted());
+    assertEquals(x("g1"), piece(knight).x());
+    assertEquals(y("g1"), piece(knight).y());
+    assertEquals(knight, board.pieces().get(board.pieces().size() - 1).id());
   }
 
   // ===== A position the arbiter restores: only the pieces that are put back are centred =====

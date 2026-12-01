@@ -2,7 +2,7 @@ import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { startTwoPlayerGame, TwoPlayerGame, clickRestore, expectGameResult } from './helpers/app';
-import { dragPiece, pressClock, removePiece, expectPiece, expectEmpty } from './helpers/board';
+import { dragPiece, pressClock, removePiece, expectPiece, expectEmpty, dragFromSideArea } from './helpers/board';
 import {
   freePiece, unclearPiece, pointOn, carry, releaseAt, dragFree, takeOff, placements,
   expectSamePlacements, sidePieces,
@@ -512,6 +512,74 @@ test('a pawn let go across the border of its own square is only touched', async 
   await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
   await expect(freePiece(black, 'e4')).toHaveAttribute('data-piece', 'WHITE_PAWN');
 });
+
+// The next three journeys were found by the fuzzer's mode for free placement (RuleFuzzer, -Dfuzz.mode=free).
+
+test('a pawn let go across the square of its en passant capture is told both squares and may still capture',
+  async ({ browser }) => {
+    // White pawn e5, black pawn d5 that has just moved two squares: exd6 en passant is legal.
+    game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1' });
+    const { white, black } = game;
+    await releaseAt(white, freePiece(white, 'e5'), await between(white, 'd6', 'e6'));
+    const call = 'It is not clear on which square your pawn is. Place it on d6 or on e6, and place your pieces more'
+      + ' carefully.';
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + PAUSED);
+    await expectBlueCircles(white, black, ['d6', 'e6']);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + RESTARTED, { timeout: 15_000 });
+
+    // The capture: the pawn on d6, the captured pawn off the board.
+    await releaseAt(white, unclearPiece(white, 'd6 e6'), await pointOn(white, 'd6'));
+    await expectBlueCircles(white, black, []);
+    await takeOff(white, freePiece(white, 'd5'));
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'd6')).toHaveAttribute('data-piece', 'WHITE_PAWN');
+      await expect(freePiece(page, 'd5')).toHaveCount(0);
+      await expect(page.locator('#board .free-piece[data-piece="BLACK_PAWN"]')).toHaveCount(0);
+    }
+  });
+
+test('a rook that was released on d1, set on b1 and then left across a border is told its square d1',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { fen: ROOK });
+    const { white, black } = game;
+    await dragFree(white, 'a1', 'd1'); // Rd1 is made
+    await dragFree(white, 'd1', 'b1');
+    await releaseAt(white, freePiece(white, 'b1'), await between(white, 'b1', 'c1'));
+    const call = 'It is not clear on which square your rook is. It was released on d1. Place it on d1. Place your'
+      + ' pieces more carefully.';
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + PAUSED);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + RESTARTED, { timeout: 15_000 });
+
+    await releaseAt(white, unclearPiece(white, 'b1 c1'), await pointOn(white, 'd1'));
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
+    await expect(freePiece(black, 'd1')).toHaveAttribute('data-piece', 'WHITE_ROOK');
+  });
+
+test('the bound queen taken off and a second queen played to the bound square: the move is accepted',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/8/8/8/3QK3 w - - 0 1' });
+    const { white, black } = game;
+    // The queen is bound to d4 and d5.
+    await releaseAt(white, freePiece(white, 'd1'), await between(white, 'd4', 'd5'));
+    // The spare queen from the side is set on h3; then the bound queen is taken off the board.
+    await dragFromSideArea(white, 'WHITE_QUEEN', 'h3');
+    await expect(freePiece(black, 'h3')).toHaveAttribute('data-piece', 'WHITE_QUEEN');
+    await takeOff(white, unclearPiece(white, 'd4 d5'));
+    // The queen from h3 goes to d4: the board shows Qd1-d4, and no queen is asked for any more. Before, the
+    // arbiter said "Your queen was released on d4 and d5 ..." at every clock press and no move was accepted.
+    await dragFree(white, 'h3', 'd4');
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'd4')).toHaveAttribute('data-piece', 'WHITE_QUEEN');
+      await expect(page.locator('#board .free-piece[data-piece="WHITE_QUEEN"]')).toHaveCount(1);
+    }
+  });
 
 test('checkmate ends the game when the piece is let go clearly, not while it lies across a border',
   async ({ browser }) => {

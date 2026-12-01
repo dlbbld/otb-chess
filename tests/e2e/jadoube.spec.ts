@@ -93,6 +93,12 @@ test('an adjustment that leaves the square is undone on both boards, without a m
     }
     expect(await placements(white)).toEqual(before);
     await expectSamePlacements(white, black);
+    // The knight was picked up and set down: it is drawn on top on both boards (found by the fuzzer: only the
+    // opponent's board drew it on top).
+    const drawn = (page: Page) => page.evaluate(() => (window as any).game.board.placements.map((p: any) => p.id));
+    await expect.poll(() => drawn(black)).toEqual(await drawn(white));
+    const knight = before.find((p) => p.piece === 'WHITE_KNIGHT' && p.x === 6656)!.id;
+    expect((await drawn(white)).at(-1)).toBe(knight);
     await expect(jadoube(white)).toBeEnabled();
 
     // Neither moved nor touched: a pawn move is accepted.
