@@ -43,12 +43,11 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   stand-in for the API: **no question has been put to the real model yet.**
 - [x] The FIDE documents of the owner (from `~/Downloads/2026`) are in `/Users/Shared/fide-documents` on the
   iMac, readable by the server's user: `pdf/`, `text/` (all converted) and `arbiter/` (what the arbiter is
-  given: the Laws of Chess, chapters 1 and 2 of the Arbiters' Manual 2026 - the role
-  of the arbiter, the Laws with the commentary - and the Ethics & Disciplinary Code 2022). The Laws are
-  taken from FIDE's own PDF (`20230101Laws-of-Chess_final.pdf`, supplied by the owner on 2026-12-01, with
-  real text). It replaced the text recognised from the print of the Handbook page, which the trial of the
-  48 cases had used; compared word by word, the two differ in two article numbers of the Chess960
-  guidelines only.
+  given). The owner's selection for `arbiter/`, of 2026-12-01: of the Arbiters' Manual 2026 the introduction,
+  chapter 1 and chapter 2 (the Laws with the commentary and the glossary, without the Guidelines); Part III,
+  the Ethics Code, of the Ethics & Disciplinary Code 2022; the Definitions and Part I of the FIDE Charter
+  2020. The trial of the 48 cases ran on an earlier, larger selection (the Laws also from the Handbook, the
+  whole Ethics & Disciplinary Code, no Charter) and was not repeated with this one.
 - [ ] To go live on the iMac (the owner, see `SETUP.md`, section Advice): a key for otb-chess alone with a
   spending limit at Anthropic, in the key file of `chess-server`; `OTB_ADVICE`, `ANTHROPIC_API_KEY_FILE`,
   `OTB_ADVICE_FIDE_DIR`, `OTB_ADVICE_SPEND_FILE` and the daily limit in the installed plist; a deploy.
@@ -63,8 +62,9 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   the notice. The trial has cost $4.14 in all.
 - [ ] Step 4: repeated runs of the test set (costs money - ask before running), the owner's review of the
   answers and of the two instruction files, the manual test on the ThinkPad.
-- [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
-  arbiter), the model, `OTB_ADVICE_KEEP_READY` and how much of the FIDE texts the arbiter gets.
+- [ ] Decide with the cost on the daily limit, the model and `OTB_ADVICE_KEEP_READY`. With the owner's
+  selection of the FIDE texts a first question to the arbiter is estimated at $0.60 (measured with the
+  earlier selection: $0.89), which is three first questions within the default of $2 a day.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
   New under point 2: a call that stops the clocks is explained after the pause, not during it.
 - [ ] Nothing of the advisers was run on Windows.
