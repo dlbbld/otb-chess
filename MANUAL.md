@@ -111,7 +111,7 @@ The buttons show an icon and no text. Hold the mouse over a button to read its n
 - **Request arbiter advice**: a chessboard with a question mark.
 - **Request app advice**: a window with a question mark.
 
-The clock stands to the right of the board. Press your side of it after every move.
+The clock stands beside the board: on the right when White is at the bottom of your screen, on the left when Black is. Press your half of its lever after every move.
 
 ## Advice
 

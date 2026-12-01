@@ -33,7 +33,7 @@ This file describes what the system does. Several companion documents under [`do
 
 ### Start screen
 
-The player configures the game on a single screen before clicking **Create**:
+The player configures the game on a single screen before clicking **Create Game**:
 
 1. **Side selection** -- White or Black.
 2. **Time control:**
@@ -41,19 +41,20 @@ The player configures the game on a single screen before clicking **Create**:
    - **Custom:** manual time and increment. The initial time must be **at least 1 minute** — 0 is rejected on the start screen (the side to move would otherwise flag the instant the opponent joins, before ever moving). The increment may be 0.
 3. **Maximum illegal moves before game loss** -- dropdown with values **1, 2, 3, ..., 10, Unlimited**. Default **2** (FIDE rule).
    - "Unlimited" disables the game-loss escalation; illegal moves still incur the per-move penalty time.
-4. **Restoration mode** -- radio choice for what happens after a position has to be restored following an arbiter intervention:
-   - **Auto-resume after restoration (default).** When the position is restored to the start of the turn (either via the player's manual restoration or the "Revert" button), the clock resumes immediately on the side that has the move.
-   - **Manual continue (ready-handshake).** After restoration, both players must click **Ready to continue** before the clock restarts. Used when the players want to confirm they have agreed on the position.
+4. **Continue clock without confirmation after restored position** -- radio choice **Yes** / **No** for what happens after a position has to be restored following an arbiter intervention (in the code: `autoResumeAfterRestore`):
+   - **Yes (default; auto-resume).** When the position is restored (either via the player's manual restoration or the "Revert" button), both players read _"Position restored. Restarting the clock shortly. Please be ready."_; after 1.5 seconds the clock restarts on the side that has the move (_"Clock restarted. Game continues."_). The board takes no input during that delay.
+   - **No (ready-handshake).** After restoration, both players must click **Ready to continue** before the clock restarts. Used when the players want to confirm they have agreed on the position.
 
 5. **Starting position FEN** (optional). A text field on the start screen accepts an
    arbitrary FEN. Behaviour:
    - **Empty:** standard initial position; the player's chosen side is honoured.
    - **Valid FEN:** the game starts from that position. The side to move in the FEN
-     plays first, so the **creator is given that side**, **silently overriding**
+     plays first, so the **creator is given that side**, overriding
      the colour they originally selected -- they will be the first to move; the
-     second player to join gets the other colour. The override is silent today; a
-     visible UX cue (disabling the side selector or showing a small note when a
-     FEN is entered) is tracked under "Spec-driven implementation follow-ups".
+     second player to join gets the other colour. A note under the field says so
+     at all times (_"The side to move in the FEN plays first; the player creating
+     the game is given that side automatically."_); the side selector itself is
+     not disabled and gives no sign when a FEN is entered.
    - **Invalid FEN:** the start screen validates the FEN via `/api/validateFen`
      (Ashlar Chess) **before** navigating. An invalid FEN is rejected in place: the
      validation reason ("Invalid FEN: ...") is shown on the start screen, no game is
@@ -78,8 +79,8 @@ the server, and hold for every game the player creates, joins or returns to. See
 
 ### Joining
 
-6. The creator receives an **8-character game code** with a **Copy code** button.
-7. The second player opens the join page; the **game code field auto-fills** from the URL or from the creator's clipboard share, so the second player only confirms.
+6. The creator receives a **12-character game code** (letters A-Z and digits 2-7), shown in the arbiter panel as _"Share this code: …"_ with a **Copy code** button (it reads _"Copied!"_ for two seconds). The code leaves the panel when the game starts.
+7. The second player types the code into the field of **Join a Game** on the start screen and clicks **Join Game** (or presses Enter). Nothing is filled in automatically. A page opened with the code in its address (`/game.html?gameId=CODE`) joins as well; the application itself offers no such link.
    - **Also from the same browser.** A second tab of the browser that created the game can join it by its code; the two tabs then play each other. The server cannot tell two tabs of one browser from two players, and need not. What keeps the tabs apart is where the page keeps its seat (`static/js/seats.js`):
      - **The page's own seat** is noted in the history entry of the page (`history.state.otbSeat`: game code, token, colour). A reload of the page, or a return to it in the tab's history, takes exactly that seat again - never the seat of another tab. A page that is opened anew has none.
      - **The seats of the browser** are stored in `localStorage` (`otbSeats`, a list; all tabs share it, and it survives a restart of the browser): the way back into a game from a new tab. A seat is removed when its game was aborted or is gone; the seat of a finished game is marked as ended and kept for a day, running ones for a week, thirty at most.
@@ -91,10 +92,10 @@ the server, and hold for every game the player creates, joins or returns to. See
 
 ### Aborting (before the opponent joins)
 
-While the creator is alone in the room -- the game has been created but nobody has joined -- the board shows an **Abort Game** button in place of **Resign** (which is meaningless with no opponent). Aborting discards the challenge and returns the creator to the start screen to create a new one. This mirrors Lichess, where an open challenge can be cancelled until someone accepts it.
+While the creator is alone in the room -- the game has been created but nobody has joined -- the arbiter panel shows an **Abort game** button beside the game code and **Copy code**, and the **Resign** button under the board (meaningless with no opponent) is hidden. Aborting discards the challenge and returns the creator to the start screen to create a new one. This mirrors Lichess, where an open challenge can be cancelled until someone accepts it.
 
-- The swap is colour-agnostic: a Black creator waiting for White gets the same Abort button.
-- Once the opponent joins and the game starts, Abort disappears and Resign takes its place; from then on the game can only end by play, resignation, draw, or flag fall.
+- This is colour-agnostic: a Black creator waiting for White gets the same Abort button.
+- Once the opponent joins and the game starts, Abort disappears with the game code and Resign is shown; from then on the game can only end by play, resignation, draw, or flag fall.
 - Server-side, abort is rejected once the game has started (state is no longer `WAITING_FOR_PLAYERS`), so a raced/stale abort cannot cancel a live game.
 
 ---
@@ -112,7 +113,7 @@ While the creator is alone in the room -- the game has been created but nobody h
 |                              | bottom |
 |                              | spacer |
 +------------------------------+--------+
-        action buttons row
+      rows of action buttons
 ```
 
 - **Board on the left** with rank/file labels along the inside edge.
@@ -122,10 +123,10 @@ While the creator is alone in the room -- the game has been created but nobody h
   - **Black's view:** clock on the **left** of the board (= Black's right hand).
   - Achieved by toggling the class `clock-on-left-view` on `.game-layout` when the board is flipped.
 - **Game messages (info panel)** sit in the upper spacer of the right column, **directly above the clock**, hugging the clock's top edge.
-- **Action buttons** (Offer Draw, Resign, Request Piece, Claim Threefold Position, Claim Threefold Move, Claim 50-Move Position, Claim 50-Move Move, Display PGN, Flip Board) live beneath the board.
+- **Action buttons** live beneath the board, as icons without text; the name of a button is its tooltip. Three rows: **Offer Draw** (icon `1/2`) and **Resign** (a king on its side); the four claim buttons **Claim threefold repetition on the current position** (`3x` with a small board), **Claim threefold repetition with a move** (`3x` with an arrow), **Claim the 50-move rule on the current position** (`50` with a small board), **Claim the 50-move rule with a move** (`50` with an arrow); **Request Piece** (`+`), **Display PGN** (`PGN`) and **Flip Board** (two arrows). With advice switched on, a fourth row holds **Request arbiter advice** and **Request app advice**.
 - **Flip Board** is the player's own view and stays as the player set it when the connection is lost and comes back on the same page. A page loaded anew, and a rematch (the colours swap), start with the player's own colour at the bottom.
 
-The board must always remain visible. There is no popup overlay for the game result -- the result is shown inline (e.g. `1-0`, `0-1`, `1/2-1/2`) with reason text in the info panel.
+The board must always remain visible. There is no popup overlay for the game result -- the result is shown inline (`1-0`, `0-1`, or `½-½` for a draw) with reason text in the info panel.
 
 ### Off-board side areas
 
@@ -146,9 +147,9 @@ Pieces in the side area are draggable back onto the board.
 
 - **Red wedge body**, viewed mostly head-on with a slight forward tilt (`perspective` + `rotateX`) for a 3D feel; no exposed side face. Subtle vertical gradient (highlight on top, recessed at bottom) plus inset shadows give the wedge depth.
 - **Two LCD displays** stacked vertically inside the wedge: one for each player's remaining time. Greenish-yellow LCD background, dark monospace digits.
-- **One central rocker (lever) between the displays**, drawn in white/cream with a vertical seam, to evoke the DGT 3000 mechanical button. Pressing the rocker on either side acts as that side's clock-press button.
+- **One rocker (lever) beside the two displays**, drawn in white/cream in two halves, one above the other, to evoke the DGT 3000 mechanical button. Each half stands beside one display; pressing a half acts as that display's clock-press button.
 - **Time display orientation:** both LCDs render the time **horizontally** -- `30:00` reads left-to-right on each display, in both views, regardless of which side owns the LCD. (Earlier 90 deg/180 deg/270 deg rotations were removed.)
-- **Active state:** the active half is highlighted (lighter LCD).
+- **Active state:** the half of the lever that belongs to the running clock is raised, the other one is down; the digits of the running display are darker. Before the start and in a pause both halves are grey.
 - **Low time (<30 s):** the active half flashes red (`pulse-red` keyframes).
 - **Pause overlay:** when the clock is paused (arbiter intervention, restoration handshake, between turns), a large translucent **PAUSE** label is drawn as an absolute overlay over the wedge body. The time digits themselves stay in their normal horizontal orientation.
 
@@ -166,7 +167,7 @@ The two LCDs and the rocker keep the same relative placement so that "the LCD ne
 - Standard time + per-move increment, Fischer-style.
 - Default: **15+10**.
 - Presets and custom values, see "Game Setup".
-- Tick at 1 Hz (`scheduledAtFixedRate(1000ms)` in `GameWebSocketServer`).
+- Tick at 1 Hz (`scheduleAtFixedRate`, 1000 ms, in `GameRoom.startClockTicker`).
 
 ### Clock state
 
@@ -289,7 +290,7 @@ touched the game page. No failure of the audio output or of a sample affects the
 
 Two advisers with strictly split responsibilities ([E-006](docs/enhancements.md#e-006)): the **arbiter** for the rules of chess and the calls of the game, and **app advice** for how to use the application. Both are answered by a language model - Claude, through the Anthropic API with the owner's key - when the owner has connected them; see [The advisers](#the-advisers) below. Whether the model judges and answers as the owner has ruled is the subject of a separate, paid test set ([`e-006-advice-test-cases.md`](docs/e-006-advice-test-cases.md)); each of its cases has been put to the model once, with the results recorded there.
 
-**The owner's switch.** Advice is offered only when the server process has `OTB_ADVICE=on` in its environment; unset, or anything else, leaves it off, because answering costs money. A visitor cannot change it. The pages ask `/api/advice` (`{"enabled", "maxQuestionChars", "idleMinutes"}`, and `"provider": "Anthropic"` when the advisers are connected) and show nothing of advice when it is off; an advice message sent anyway is answered with `adviceUnavailable` (*"Advice is switched off."*). With advice on but without a key (`ANTHROPIC_API_KEY`) the advisers are not connected: a question is answered by a stand-in that says so (`NotConnectedAdvice`), and nothing leaves the server.
+**The owner's switch.** Advice is offered only when the server process has `OTB_ADVICE=on` in its environment (`true`, `yes` and `1` are taken as well); unset, or anything else, leaves it off, because answering costs money. A visitor cannot change it. The pages ask `/api/advice` (`{"enabled", "maxQuestionChars", "idleMinutes"}`, and `"provider": "Anthropic"` when the advisers are connected) and show nothing of advice when it is off; an advice message sent anyway is answered with `adviceUnavailable` (*"Advice is switched off."*). With advice on but without a key (a file named by `ANTHROPIC_API_KEY_FILE`, or `ANTHROPIC_API_KEY`) the advisers are not connected: a question is answered by a stand-in that says so (`NotConnectedAdvice`), and nothing leaves the server.
 
 **Requesting comes first.** As at a board, where the player raises a hand, advice is requested before it is asked: a click on the adviser's icon - a chessboard with a question mark for the arbiter, an application window with a question mark for app advice - sends `adviceRequest`. Only a granted request (`adviceRequestResult`, `granted: true`) opens the text box. On the start screen the two icons carry their label and stand in a section **Advice**; on the game page they are a fourth row of controls under the board. The chat panel stands beside the game layout and covers neither the board nor the arbiter's messages nor the clock.
 
@@ -340,7 +341,7 @@ Two advisers with strictly split responsibilities ([E-006](docs/enhancements.md#
 
 **No answer.** If the API cannot be reached, answers with an error after one more try, or does not answer within `OTB_ADVICE_TIMEOUT_MS` (60 seconds), the visitor reads _"No answer could be obtained. Please ask again."_, as when a reply is cut off. If the provider itself refuses a message: _"This message could not be answered. Please put your question differently."_ - without a verdict. The log names the kind of failure only, never a question or an answer.
 
-**The owner's settings**, all from the environment of the server: `OTB_ADVICE_MODEL` (default `claude-opus-5-5`), `OTB_ADVICE_EFFORT` (`low`, `medium` or `high`; default `low`, because in a game the player's clock runs while they wait), `OTB_ADVICE_TIMEOUT_MS`, `OTB_ADVICE_KEEP_READY` (`5m` or `1h`: how long the API keeps the documents ready between questions). The key is read from `ANTHROPIC_API_KEY`, passed to the SDK only, and never logged or sent to a page.
+**The owner's settings**, all from the environment of the server: `OTB_ADVICE_MODEL` (default `claude-opus-5-5`), `OTB_ADVICE_EFFORT` (`low`, `medium` or `high`; default `low`, because in a game the player's clock runs while they wait), `OTB_ADVICE_TIMEOUT_MS`, `OTB_ADVICE_KEEP_READY` (`5m` or `1h`: how long the API keeps the documents ready between questions). The key is read from the file named by `ANTHROPIC_API_KEY_FILE` (one line; the server warns at the start if other users of the machine can read it) or else from `ANTHROPIC_API_KEY`, is passed to the SDK only, and is never logged or sent to a page.
 
 ### Explaining a call
 
@@ -396,11 +397,13 @@ b5.
 
 ### Violation message
 
-When the player presses the clock without satisfying the obligation(s), the message names the **piece type and square** that was touched, e.g.
+When the player presses the clock without satisfying the obligation(s), the message names the **piece type and square** that was touched (never the colour), e.g.
 
-> _"You touched the white knight on g1 -- you must make a legal move with that piece."_
+> _"Touch-move violation: You first touched the knight on g1, which has legal moves, but moved another piece. Under the touch-move rule, you must move the first touched piece. Please restore the position and move the knight from g1."_
 >
-> _"You touched the black bishop on c8 -- you must capture it."_
+> _"Touch-move violation: You have touched the opponent's bishop on c8. Because the bishop can be captured, it must be captured. Please revert the position."_
+
+The opponent reads the same in the third person (_"Your opponent has made a touch-move violation. They first touched the knight on g1, …"_).
 
 ### King-then-rook combined touch (FIDE 4.4.a)
 
@@ -558,7 +561,7 @@ Opponent-side castling-start notices are passive information only. They are show
 ### Piece supply
 
 - At game start, **one extra queen of each color** is placed in the side area.
-- No automatic replacement when used.
+- The extra queen is not used up: the side area is recomputed from the board after every change and always holds one queen of each colour beyond the pieces that are missing from the board, so a second promotion to a queen finds one again.
 
 ### Request Piece button
 
@@ -615,11 +618,11 @@ To match the experience of a real board, certain game-ending moves end the game 
 
 1. The arbiter explains the violation with a prominent message (red for errors, yellow for instructions).
 2. The arbiter instructs the player to restore the position to the **required reference position** for the violation. The reference position is one of two cases:
-   - **Start of turn** -- for illegal moves, touch-move violations, opponent-piece movement, position-change-after-restoration. The board returns to the position before the player's first event of this turn.
+   - **Start of turn** -- for illegal moves, touch-move violations, opponent-piece movement, an opponent piece put back on a wrong square. The board returns to the position before the player's first event of this turn.
    - **Release position** -- for released-piece violations. The board returns to the position immediately after the player legally released a piece on a square; the player must then complete a legal move from the committed move set (typically just placing the rook for a castling commitment).
 3. A **"Revert"** button is available -- restores the position automatically.
 4. After restoration:
-   - **Auto-resume mode (default):** the clock resumes immediately; the player just plays.
+   - **Auto-resume mode (default):** _"Position restored. Restarting the clock shortly. Please be ready."_, and after 1.5 seconds the clock restarts with _"Clock restarted. Game continues."_; the player then just plays. The board takes no input during the delay.
    - **Manual mode:** both players see _"Are you ready to continue?"_ with a **Ready to continue** button. Both must click before the clock restarts.
 
 ### Circles on the board
@@ -649,7 +652,7 @@ The server decides the circles (`GameSession.getBoardMarks`, from `ArbiterRespon
 
 - **Touch-move violation** -> no penalty, does not count toward the illegal move rule.
 - **Released-piece violation** -> no penalty, does not count toward the illegal move rule.
-- **Illegal move** -> penalty time is added to the **opponent's** clock; counts toward the illegal-move limit.
+- **Illegal move** -> penalty time (two minutes) is added to the **opponent's** clock; counts toward the illegal-move limit.
 
 ### Illegal-move counter and messaging
 
@@ -658,7 +661,7 @@ The server decides the circles (`GameSession.getBoardMarks`, from `ArbiterRespon
   > _"This is your 1st illegal move. Your next illegal move will lose the game."_ (limit 2)
   >
   > _"This is your 3rd illegal move. Your 5th illegal move will lose the game."_ (limit 5)
-- When the limit is reached, the message is _"You have made N illegal moves. You lose the game."_
+- When the limit is reached, the message is the reason followed by _"«Colour» loses the game. This was the Nth illegal move by «Colour»."_ (for example _"Illegal move: the knight cannot move in this way. White loses the game. This was the 2nd illegal move by White."_).
 - When the limit is **Unlimited**, the message stops at the count and never threatens game loss.
 - The chess library phrases its reasons conditionally ("it would ..."), which fits a move that was only proposed. The player has made this move on the board, so the arbiter states what the move does:
   > _"Illegal move because it leaves the own king in check."_ (the move does not answer an existing check)
@@ -721,12 +724,12 @@ The full unwinnability search (`UnwinnableFullAnalyzer`, the deep CUA helpmate s
 
 ### Threefold repetition / 50-move rule -- two variants each
 
-The claim action itself is made through four top-level buttons:
+The claim action itself is made through four buttons in the second row under the board. They are icons; the names are their tooltips:
 
-- **Claim Threefold Position**
-- **Claim Threefold Move**
-- **Claim 50-Move Position**
-- **Claim 50-Move Move**
+- **Claim threefold repetition on the current position** (`3x` with a small board)
+- **Claim threefold repetition with a move** (`3x` with an arrow)
+- **Claim the 50-move rule on the current position** (`50` with a small board)
+- **Claim the 50-move rule with a move** (`50` with an arrow)
 
 Claim-on-board buttons commit immediately when pressed. For the two **Move** variants, pressing the button opens an inline SAN input for the claimed move with **Submit** and **Cancel** buttons.
 
@@ -747,18 +750,20 @@ The player enters a move in **SAN notation** in an inline panel. The server proc
 3. **Feasibility short-circuit.** If the SAN is legal, ask Ashlar Chess whether **any** legal move from the current position could possibly satisfy the rule:
    - `board.canClaimThreefoldRepetitionRuleWithOwnMove()` for threefold,
    - `board.canClaimFiftyMoveRuleWithOwnMove()` for the 50-move rule.
-   If neither -> reject the claim immediately, without performing the player's move. Message: _"Claim rejected, because no move from the current position can lead to a threefold repetition. Please play."_ (or the 50-move equivalent).
+   If neither -> reject the claim immediately, without performing the player's move, with the same message as a rejection after the per-move check (see the table below).
 4. **Per-move check.** Otherwise, perform the move speculatively on the internal board, check the rule, and unperform -- the board state is restored regardless of outcome.
 
 #### Outcomes (after both filters pass)
 
-The player's SAN is echoed verbatim in the message so both players see exactly which move was claimed:
+The message names the claimed move in canonical SAN (the notation of the move the input was resolved to, not the player's own spelling), so both players see exactly which move was claimed:
 
 | Outcome | Claimer message | Opponent message | Game-end description |
 |---|---|---|---|
-| **Accepted** | _"Your claim was accepted after your move «SAN»."_ | _"Your opponent requested a draw for threefold repetition after the move «SAN»."_ (or 50-move variant) | _"The game is drawn by threefold repetition."_ (in the result panel -- short, no duplication of the long claim text) |
-| **Rejected -- legal SAN but rule not satisfied** | _"Claim rejected, because there is no threefold repetition after the mentioned move «SAN». Please play."_ + `mustExecuteMove` | _"Your opponent claimed a draw by threefold repetition with the move «SAN», but the claim is not valid. It still counts as a draw offer. Do you accept the draw?"_ (arrives with the Accept/Reject panel via `drawOffered`) | (none -- game continues; the player must still play the specified move) |
-| **Rejected -- short-circuit** (no move could satisfy) | _"Claim rejected, because no move from the current position can lead to a threefold repetition. Please play."_ | same as above | (none) |
+| **Accepted** | _"Your claim for threefold repetition for move «SAN» was accepted."_ (50-move: _"Your claim under the 50-move rule for move «SAN» was accepted."_) | _"Your opponent requested a draw for threefold repetition after the move «SAN»."_ (or 50-move variant) | _"The game is drawn by threefold repetition."_ / _"The game is drawn by the 50-move rule."_ (in the result panel -- short, no duplication of the long claim text) |
+| **Rejected -- legal SAN but rule not satisfied** | _"Threefold claim for move «SAN» was rejected because this does not result in a threefold repetition. Please play. The claim also counts as a draw offer for your opponent, which he can accept or reject."_ (50-move: _"… was rejected because the 50-move rule does not apply after this move. Please play. …"_) + `mustExecuteMove` | _"Your opponent claimed a draw by threefold repetition with the move «SAN», but the claim is not valid. It still counts as a draw offer. Do you accept the draw?"_ (arrives with the Accept/Reject panel via `drawOffered`) | (none -- game continues; the player must still play the specified move) |
+| **Rejected -- short-circuit** (no move could satisfy) | the same message as the row above, also with `mustExecuteMove` | same as above | (none) |
+
+Before a draw can be agreed (before both players have made a move) the last sentence of the rejection reads instead that the claim does not count as a draw offer (see *Draw offer*).
 
 The arbiter **never silently accepts an illegal SAN** -- the player learns from Ashlar Chess's exact reason.
 
@@ -845,10 +850,7 @@ The opponent loses the right to accept the offer when they "do something equival
 - **Offer made at the correct time** -> opponent's **first piece touch** invalidates the offer (FIDE 9.1.2.1).
 - **Offer made at the wrong time** -> invalidation only when the opponent has **legally released a piece** (i.e. completed the released-piece commitment) -- merely touching pieces while deciding their move shouldn't penalise them, since they were already mid-thinking when the offer arrived.
 
-When the trigger fires, the **recipient's** Accept/Reject panel is removed and replaced with a single message stating why the offer is no longer valid:
-
-- Correct-time path: *"The draw offer is no longer valid because you touched a piece."*
-- Wrong-time path: *"The draw offer is no longer valid because you made the move."*
+When the trigger fires, the offer can no longer be accepted, but nothing changes on the **recipient's** screen at that moment: the Accept/Reject panel stays (the server sends `drawOfferInvalidated`, and the page deliberately shows nothing). If the recipient then clicks **Accept** or **Reject**, the answer is *"The draw offer is no longer valid because you touched a piece."* - on both paths; the wrong-time text *"…because you made the move."* is sent with `drawOfferInvalidated` and never displayed. The panel goes when the recipient's move is completed.
 
 The offerer currently receives no separate notification of invalidation -- their UI has no element waiting on the response, and surfacing the invalidation to them would also flirt with [P-003](docs/design-principles.md#p-003) territory. Whether the offerer should be told ("your offer was declined by your opponent's piece touch") is an open UX question; not changing today.
 
@@ -901,10 +903,11 @@ These are checked during play (not only at clock press):
 
 | Intervention | Trigger | Behaviour |
 |---|---|---|
-| **Opponent-piece drag (square -> square)** | Player drags an opponent piece from one square to another (DRAG_MOVE / DRAG_CAPTURE) | Arbiter intervenes immediately with a "you may only move your own pieces" message + restoration. |
+| **Opponent-piece drag (square -> square)** | Player drags an opponent piece from one square to another (DRAG_MOVE / DRAG_CAPTURE) | Arbiter intervenes immediately: _"Position change: You moved an opponent's piece. That is not allowed. Please restore the position."_ + restoration. Counted per player over the whole game ([A-007](docs/fide-deviations.md)): the second time the message adds _"Warning: the next time you move an opponent's piece, you lose the game."_, the third time the game is lost (_"«Colour» loses the game by repeatedly moving the opponent's pieces."_, `MOVED_OPPONENT_PIECE_GAME_LOST`). The opponent is told of each step in the info window. |
 | **Opponent-piece removal** | Player drags an opponent piece off the board | **No intervention.** The board observes silently; this is the first step of a capture-by-removal sequence. The square is added to `removedSquaresThisTurn` so it can be restored from the side area later if the player changes their mind. |
-| **Released-piece commitment violation** | Player has committed a release and a subsequent manipulation moves them off all positions consistent with the committed move set | Restore to release position. |
-| **Position change after restoration** | After a "Revert" or manual restoration, the player makes a board change that drifts away from the agreed restored position before resuming | Arbiter intervenes; restoration is repeated. |
+| **Opponent piece put back on a wrong square** | Player drags an opponent piece from the side area onto a square where it did not stand at the start of the turn (RESTORE_TO_EMPTY / RESTORE_TO_OCCUPIED) | Arbiter intervenes immediately: _"Position change: You changed the position. That is not allowed. Please restore the position."_, or _"Position change: You changed the position. There was never that piece on this square. Please restore the position."_ + restoration. |
+
+Nothing else is ruled on during play. A released-piece violation is ruled at the clock press (or with a draw offer made with the move), not at the moment of the manipulation. After a restoration the board takes no input until the clock runs again (auto-resume), and changes made while both players confirm (**Ready to continue**) are judged with the next clock press like any others.
 
 ---
 
@@ -915,16 +918,16 @@ These are checked during play (not only at clock press):
 3. The arbiter instructs the player to restore the position.
 4. **"Revert"** button -- clicking sends the original (or release-) position to the client which restores it automatically. The opponent is told the restoration happened.
 5. Once the physical board matches the target restoration position:
-   - **Auto-resume mode:** clock resumes immediately. The arbiter shows _"Position restored. Continue."_
+   - **Auto-resume mode:** the arbiter shows _"Position restored. Restarting the clock shortly. Please be ready."_; after 1.5 seconds the clock restarts and both read _"Clock restarted. Game continues."_ After a released-piece violation the player on move reads instead _"Position restored — your move is final. Press the clock to continue."_ and then _"Clock restarted. Your move is final — press the clock to continue."_; the opponent reads the plain texts.
    - **Manual mode:** _"Position restored. Are you ready to continue?"_ with a **Ready to continue** button. Both players must click before the clock restarts. The clock stays paused (PAUSE overlay) until both have confirmed.
 
 ---
 
 ## Opponent Disconnect
 
-- When one side's WebSocket closes, the remaining player is told _"Your opponent disconnected."_
+- When one side's WebSocket closes and that player has not come back within the grace period (12 seconds), the remaining player is told _"Your opponent has disconnected."_, with a countdown to the end of the game and a **Claim victory** button.
 - Any in-flight opponent-drag visualisations are dropped on the surviving side.
-- The game state is preserved server-side; reconnection (future) would resume from where it stopped.
+- The game state is preserved server-side, and the player who was gone takes the seat again by reloading or reopening the page: the board, the clocks and what was pending are sent anew. All of this - grace period, abandonment, claiming the victory, reconnecting, returning to a finished game - is specified with the protocol under *WebSocket Protocol* (**Abandonment**, **Returning to a finished game**, **One connection per seat**).
 
 ---
 
@@ -933,10 +936,10 @@ These are checked during play (not only at clock press):
 User-visible messages must never leak technical detail (exception class names, stack traces, JVM jargon). The server distinguishes two error categories:
 
 ### Intentional user errors
-Expected outcomes routed through `sendError(conn, message)` -- game not found, game is full, "you are not in a game", unknown message type, invalid FEN. The player sees the direct text, since it's actionable.
+Expected outcomes routed through `sendError(conn, message)` -- "you are not in a game", unknown message type, invalid FEN. The player sees the direct text, since it's actionable. A join that fails has a message of its own, `joinFailed`, with the reason and its text: _"This game code wasn't found. It may have expired, ended, or been entered incorrectly."_, _"This game already has two players."_ or _"This game has already ended."_; the game page shows it with a **Back to lobby** button.
 
 ### Unexpected exceptions
-Anything that escapes a handler (the catch-all in `onMessage`, the clock-tick swallow, etc.) goes through `sendInternalError(conn, e, context)`:
+Anything that escapes a handler (the catch-all in `onMessage`) goes through `sendInternalError(conn, e, context)` (an exception in the clock tick is only logged on the server):
 
 - **Server side:** the full stack trace is logged to stderr.
 - **Wire:** the `error` message carries two fields:
@@ -983,11 +986,13 @@ Tracked in **Spec-driven implementation follow-ups** below.
 
 ### Inbound (client -> server)
 
-`createGame`, `joinGame`, `boardEvent` (incl. cosmetic `DRAG_START` / `DRAG_HOVER`), `clockPress`, `opponentClockPressed` (the player pressed the OPPONENT's lever — see *Wrong clock press*), `offerDraw`, `acceptDraw`, `rejectDraw`, `claimDraw`, `cancelDrawClaim`, `resign`, `claimVictory` (see *Abandonment*), `rematchOffer`, `requestPgn`, `restorePosition`, `readyToContinue`; for advice, also from the start screen: `adviceOpen`, `adviceRequest`, `adviceAsk`, `adviceDelete` (see *Advice*).
+`createGame`, `joinGame`, `abort` (the creator gives up a game nobody has joined - see *Aborting*), `resume` (a page takes its seat again, with `gameId` and `token` - see *One connection per seat*), `keepalive` (sent by the page every 25 seconds and answered with `pong`, so that an idle connection is not closed on the way), `boardEvent` (incl. cosmetic `DRAG_START` / `DRAG_HOVER`), `clockPress`, `opponentClockPressed` (the player pressed the OPPONENT's lever — see *Wrong clock press*), `offerDraw`, `acceptDraw`, `rejectDraw`, `claimDraw`, `cancelDrawClaim`, `resign`, `claimVictory` (see *Abandonment*), `rematchOffer`, `requestPgn`, `restorePosition`, `readyToContinue`; for advice, also from the start screen: `adviceOpen`, `adviceRequest`, `adviceAsk`, `adviceDelete` (see *Advice*).
 
 ### Outbound (server -> client)
 
-`gameCreated`, `gameJoined`, `gameStarted`, `move_accepted`, `opponentMoved` (with full board state), `boardUpdate`, `clockUpdate` (white time, black time, side currently running), `opponentBoardEvent` (for real-time mirroring), `illegal_move`, `touch_move_violation`, `released_piece_violation`, `incomplete_move`, `illegal_move_game_lost`, `revert_opponent_piece`, `revert_restoration`, `position_change`, `restoreRequired`, `positionRestored`, `waitingForReady`, `waitingForOpponentReady`, `gameResumed`, `drawOffered`, `drawOfferInvalidated`, `drawOfferExpired` (to a player whose own offer replaced an outdated offer of the opponent: close the panel), `drawRejected`, `drawAcceptRejected`, `wrongTimeDrawOffer`, `repeatedDrawOffer`, `drawClaimResult` (incl. `invalidMove` / `mustExecuteMove` / `wrongTime` / `repeatClaim` — the latter two mark procedural rejections after which the client keeps the claim buttons enabled, see A-003/A-004 in `docs/fide-deviations.md`), `drawClaimOpponent` (per-player split: opponent-side notification of the claim event; NOT sent when a rejected claim converts to a draw offer — then `drawOffered` carries the claim-specific message instead), `opponentInfo` (PASSIVE opponent notification — face-to-face principle: things the opponent would see happen at a real board but must not act on, e.g. a wrong-time draw claim, an illegal/touch/released-piece intervention against the player on move, or its warning; rendered in the info window below the clock, never in the arbiter message window), `gameEnded`, `rematchOfferSent` / `rematchOffered` / `rematchStarted` (see *Rematch* below), `pgn`, `error` (with optional `devDetail` for unexpected exceptions), `opponentDisconnected` (with `abandonInMs` — the client shows a countdown plus the Claim-victory button), `opponentReconnected` (clears the countdown), `sessionReplaced` (to a window whose seat was taken over by another window of the same player, see *One connection per seat*), `clockRestarted` (the pause after a wrong clock press is over; only the arbiter message changes, with `style: "error"` when it repeats the warning), `boardMarks` (`marks`: list of `{square, color}` with `color` `green` or `red`; the complete set of circles on the board, an empty list removes them — see *Circles on the board*), `clockPressHeard` (no content; a lever that was up was pressed down, sent to both players before everything else the press causes — see *Sounds*).
+`gameCreated`, `gameJoined`, `joinFailed` (`reason` `not_found` / `full` / `ended` with its text - see *Intentional user errors*), `gameAborted` (after `abort`: _"Game aborted."_; and to a creator whose waiting room expired: _"Game expired (no opponent joined)."_), `gameStarted`, `resync` (the whole state of the game to a page that has taken its seat again), `resumeFailed` / `resumeEnded` (the seat cannot be taken: the game is gone, or it has ended - see *Returning to a finished game*), `pong`, `move_accepted`, `opponentMoved` (with full board state), `clockUpdate` (white time, black time, side currently running), `opponentBoardEvent` (for real-time mirroring), `illegal_move`, `touch_move_violation`, `released_piece_violation`, `incomplete_move`, `illegal_move_game_lost`, `restoreRequired` (also the form in which a ruling during play - see *Mid-Play Interventions* - reaches the player), `positionRestored`, `waitingForReady`, `waitingForOpponentReady`, `gameResumed`, `opponentClockPressed` (to the player who pressed the opponent's lever: the admonishment), `drawOffered`, `drawOfferSent` (to the offerer: _"Draw offer sent."_), `drawOfferInvalidated`, `drawOfferExpired` (to a player whose own offer replaced an outdated offer of the opponent: close the panel), `drawRejected`, `drawAcceptRejected`, `wrongTimeDrawOffer`, `repeatedDrawOffer`, `drawClaimResult` (incl. `invalidMove` / `mustExecuteMove` / `wrongTime` / `repeatClaim` — the latter two mark procedural rejections after which the client keeps the claim buttons enabled, see A-003/A-004 in `docs/fide-deviations.md`), `drawClaimOpponent` (per-player split: opponent-side notification of the claim event; NOT sent when a rejected claim converts to a draw offer — then `drawOffered` carries the claim-specific message instead), `opponentInfo` (PASSIVE opponent notification — face-to-face principle: things the opponent would see happen at a real board but must not act on, e.g. a wrong-time draw claim, an illegal/touch/released-piece intervention against the player on move, or its warning; rendered in the info window below the clock, never in the arbiter message window), `gameEnded`, `rematchOfferSent` / `rematchOffered` / `rematchStarted` / `rematchUnavailable` (see *Rematch* below; the last one when the opponent has left: _"A rematch is no longer available - your opponent left the game."_), `pgn`, `error` (with optional `devDetail` for unexpected exceptions), `opponentDisconnected` (with `abandonInMs` — the client shows a countdown plus the Claim-victory button), `opponentReconnected` (clears the countdown), `sessionReplaced` (to a window whose seat was taken over by another window of the same player, see *One connection per seat*), `clockRestarted` (the pause after a wrong clock press is over; only the arbiter message changes, with `style: "error"` when it repeats the warning), `boardMarks` (`marks`: list of `{square, color}` with `color` `green` or `red`; the complete set of circles on the board, an empty list removes them — see *Circles on the board*), `clockPressHeard` (no content; a lever that was up was pressed down, sent to both players before everything else the press causes — see *Sounds*). For advice: `adviceSession`, `adviceRequestResult`, `adviceAnswer`, `adviceRefused`, `adviceDeleted`, `adviceUnavailable` (see *Advice*).
+
+Three names that older versions of this list carried are not sent: `boardUpdate`, `revert_opponent_piece` and `revert_restoration` (the page still has handlers for them), and `position_change`, which is the internal type of a ruling during play and goes out as `restoreRequired`.
 
 #### Guards on what a connection may do
 
@@ -1024,12 +1029,7 @@ For `gameCreated`, `gameJoined`, and `resync`, a `timeControlLabel` field carrie
 
 ### Severity / `style` field
 
-The `style` field on outbound messages drives the colour of the arbiter panel: `error` (red), `warning` (yellow), `info` (default), `success` (green). Messages that carry a `style` field today:
-
-- All arbiter response broadcasts (`illegal_move`, `touch_move_violation`, `released_piece_violation`, `incomplete_move`, `illegal_move_game_lost`, `position_change`, `move_accepted`).
-- The opponent-side broadcast for the same events (carrying the opponent-rendered text).
-
-Messages without a `style` field are interpreted by the client at default (info) severity. The typed `MessageKey` infrastructure (slice 1) carries `MessageSeverity` per key so the server's `style` value is derived rather than hard-coded.
+The colour of the arbiter panel has two marked states: `error` (red, bold) for a call against the player, and `info` (yellow) for an instruction; everything else is shown in the plain colour of the panel. (`warning` and `success` are named in the code, but the page has no colour for them.) The arbiter responses to the player on move (`illegal_move`, `touch_move_violation`, `released_piece_violation`, `incomplete_move`, `illegal_move_game_lost`, `move_accepted`) carry a `style` field; for most of them the page sets the colour itself from the type of the message. The opponent is told of these rulings with `opponentInfo`, in the info window below the clock, which has no `style`. The typed `MessageKey` infrastructure (slice 1) carries `MessageSeverity` per key so the server's `style` value is derived rather than hard-coded.
 
 ---
 
@@ -1037,10 +1037,10 @@ Messages without a `style` field are interpreted by the client at default (info)
 
 - **Separate Maven project** (`otb-chess`) depending on **ashlar-chess** (the version is set in `pom.xml`).
 - **All business logic in Java.** Frontend is thin presentation only.
-- **Java built-in `HttpServer`** on port **8080** for static files.
-- **Java-WebSocket library** on port **8081** for two-player real-time communication.
+- **Java built-in `HttpServer`** on port **8080** (`OTB_HTTP_PORT`) for static files and the small endpoints `/api/validateFen`, `/api/advice`, `/api/health` and `/api/version`.
+- **Java-WebSocket library** on port **8081** (`OTB_WS_PORT`) for two-player real-time communication.
 - **Gson** for JSON serialization.
-- The server is single-process; sessions are kept in memory and identified by the 8-character game code.
+- The server is single-process; sessions are kept in memory and identified by the 12-character game code.
 
 ### Centralised messages (slice 1: arbiter + opponent)
 
@@ -1103,7 +1103,7 @@ The canonical test count and per-class breakdown are in `src/test/java/...`; tha
 
 ## Known Regression Prevention
 
-Each row names a verification path: an automated test (where applicable) or a manual check. Frontend-only or wire-shape issues are flagged "manual" because there is no headless browser harness today.
+Each row names a verification path: an automated test (where applicable) or a manual check. The rows flagged "manual" are from the time before the browser suite existed (Playwright, `tests/e2e/*.spec.ts`); they have not been given a browser test since.
 
 | Bug | Root cause | Verification |
 |---|---|---|
@@ -1111,8 +1111,8 @@ Each row names a verification path: an automated test (where applicable) or a ma
 | Second player can't see moves | Lobby created the game on a separate WebSocket | Manual (frontend flow fix) |
 | `NONE`-to-`NONE` update error | Old `StaticPosition.createChangedPosition` rejected no-op updates; the post-Ashlar `BitboardPositions` overlay applies them harmlessly | Automated -- `TestMessageConverter.testRoundTripPositionWithManyEmptySquares` |
 | Touch-move not recognising castling | Castling `fromSquare` is `NONE` | Automated -- `TestTouchMoveEvaluator.testCastlingSatisfiesKingTouchObligation` |
-| Failed castling double-punishment | Released-piece rule fired on king release in addition to failed-castling | Automated -- `TestArbiterEngine.testFailedAdjacentCastlingAttemptWithNoKingMovesDoesNotBindRook` |
-| Castling broadcast crash with `NonePointerException` | `MoveSpecification.from/toSquare` are `Square.NONE` for castling; `Square.NONE.getName()` throws | Manual -- safeguarded by `CastlingUtility.isCastlingMove` branch in `sendArbiterResponse` |
+| Failed castling double-punishment | Released-piece rule fired on king release in addition to failed-castling | Automated -- `TestTouchMoveEvaluator.testFailedCastlingAttemptWithNoKingMovesDoesNotBindRook`, `TestArbiterEngine.testFailedCastlingAttemptWithNoKingMovesAllowsAnyLegalMoveEvenWhenRookCanMove` |
+| Castling broadcast crash with `NonePointerException` | `MoveSpecification.from/toSquare` are `Square.NONE` for castling; `Square.NONE.getName()` throws | Manual -- safeguarded by the `spec.isCastling()` branch in `sendArbiterResponse` |
 | Flag-fall LCD shows `0:01` | Final `clockUpdate` was sent after `gameEnded` | Manual |
 | Auto-end incremented illegal-move counter | `evaluateForAutoEnd` was reusing `evaluateClockPress` | Automated -- `TestGameSessionFlow` (released-piece interaction tests) |
 | Invalid SAN in a claim leaked parser wording or trapped the player in the SAN panel | Draw claim manager strips parser internals; client closes the SAN panel because no legal intended move was presented and the claim is not considered | Automated -- `TestDrawClaimManager.testInvalidClaimMoveMessageHidesParserInternals`, `TestGameSession.testInvalidSanClaimIsNotConsideredAndDoesNotLockClaimsForThisTurn`, focused claims e2e |
@@ -1120,7 +1120,7 @@ Each row names a verification path: an automated test (where applicable) or a ma
 | Asymmetric clock-press latency on opening | `isDeadPositionFull()` (deep CUA) ran on every legal-completing event and clock press | Automated -- replaced with `isInsufficientMaterial()`; visible speed-up in `TestGameSession` |
 | Opponent claim message derived from player text | `formatOpponentIllegalMove` did `String.replace`-based pronoun rewriting on already-rendered prose | Automated -- `TestGameWebSocketServer.testOpponentIllegalMoveMessageUsesOpponentReasonNotPlayerMessage` |
 | Claim-accepted text duplicated under result panel | `GameResult.description` reused the long claim-accepted text | Automated -- `TestGameSession.testAcceptedClaimCarriesShortGameEndDescriptionAndPerPlayerMessages` |
-| Second draw claim on same move silently allowed | No per-turn ledger | Automated -- `TestGameSession.testSecondClaimOnSameMoveIsRejected` |
+| Second draw claim on same move silently allowed | No per-turn ledger | Automated -- `TestGameSession.testRepeatClaimOnSameMoveEscalatesToGameLoss` |
 | Rejected claim didn't become a draw offer | No conversion path from `DrawClaimResult` to `DrawOfferManager` | Automated -- `TestGameSession.testRejectedClaimRegistersDrawOfferToOpponent` |
 | Castling accepted after an earlier touch of another piece | King-then-rook castling commitment ignored own/opponent touches made before the king (only rook-first was guarded); no independent check of accepted moves | Automated -- `TestGameSessionFlow.knightTouchedInIllegalMoveStillBindsWhenCastlingAfterRestoration`, `TestTouchMoveEvaluator`, `TestFirstTouchInvariant`, touch-move e2e |
 | Held piece listed as captured on the opponent's screen | `DRAG_START` empties the source square on the observer's board and `recomputeSideArea` derives off-board pieces from the board | Automated -- `opponent-drag.spec.ts` (client-only fix) |
@@ -1131,19 +1131,17 @@ Each row names a verification path: an automated test (where applicable) or a ma
 
 ## Spec-driven implementation follow-ups
 
-These are gaps where the **specification above already prescribes a behaviour** that the implementation does not yet match. Each item is a code-change TODO, not a spec ambiguity.
+These are gaps where the **specification above already prescribes a behaviour** that the implementation does not yet match. Each item is a code-change TODO, not a spec ambiguity. (Two earlier items are done and were taken off this list on 2026-12-01: the combined touch-move obligations, `TouchMoveType.SPECIFIC_CAPTURE` with its tests in `TestTouchMoveEvaluator`, and the reconnect after a disconnect, see *One connection per seat* and *Abandonment*.)
 
 1. **King-cannot-be-captured immediate intervention.** *(Capture-by-Removal section.)* Today, dragging the opponent's king off the board is silently allowed; the resulting position fires the generic illegal-move flow only at clock press. The arbiter should intervene immediately on king removal with: _"You are not allowed to remove the opponent's king from the board. Please restore."_
 2. **Piece-displacement detection.** *(Capture-by-Removal -- "Side note".)* When the player removes an opponent piece without subsequently moving onto its square, the spec calls for a specific message naming the removed piece and asking the player to either complete the capture or restore. Today the generic illegal-move message fires.
-3. **Custom-FEN UX cue.** *(Game Setup -- "Starting position FEN".)* When a valid FEN is entered, the side-to-move from the FEN silently overrides the creator's selected side. The spec asks for a visible cue (disabling the side selector or showing a short note) so the override isn't surprising.
-4. **Touch-move accumulation -- verification.** *(Touch-Move Rules.)* The spec defines two **independent** obligations (own-piece + opponent-piece) that combine. Confirm that `TouchMoveEvaluator` does not collapse to a single first-touched obligation; add coverage for the both-active combinations if missing.
-5. **Reconnect after disconnect.** *(Opponent Disconnect.)* State is preserved server-side; the reconnection handshake is not yet implemented. The remaining player today only sees "Your opponent disconnected." and the game stalls.
-6. **Centralised messages -- slice 2.** *(Architecture -- "Centralised messages".)* Game-flow / draw-offer / draw-claim / game-result strings are still inline literals. The follow-up slice finishes the migration and removes the transitional `CUSTOM_*` keys.
+3. **Custom-FEN UX cue** - partly done. *(Game Setup -- "Starting position FEN".)* A note under the FEN field now always says that the creator is given the side to move. Still open: a sign at the side selector itself when a FEN is entered (disabling it, or marking the choice as overridden).
+4. **Centralised messages -- slice 2.** *(Architecture -- "Centralised messages".)* Game-flow / draw-offer / draw-claim / game-result strings are still inline literals. The follow-up slice finishes the migration and removes the transitional `CUSTOM_*` keys.
 
 ## Open Items (future modes / nice-to-haves)
 
 These are not gaps against the current spec but planned future work.
 
 1. **Practice mode** -- more lenient, immediate helpful feedback.
-2. **Tournament mode without arbiter** -- player must claim illegal moves; touch-move self-enforced.
+2. **Tournament mode without arbiter** -- player must claim illegal moves; touch-move self-enforced. The owner's vision of it is written down in [`docs/future-ideas.md`](docs/future-ideas.md) (*Playing without an arbiter, and calling one*).
 3. **Move history display** -- step-through with arbiter interventions.

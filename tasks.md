@@ -71,6 +71,39 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   New under point 2: a call that stops the clocks is explained after the pause, not during it.
 - [ ] Nothing of the advisers was run on Windows.
 
+### The specification, checked against the code (2026-12-01)
+
+Asked by the owner because the advisers answer from `SPECIFICATION.md`: is it up to date, and what is not
+specified? Three read-only checks of the whole document against the code.
+
+- [x] The statements that were out of date are corrected (about 33, in the older sections; the sections
+  written since 0.3.0 matched the code). Among them: the game code has 12 characters; the code is typed in,
+  nothing is filled in; the buttons under the board are icons, and the claim buttons have other names than
+  the document used (the arbiter adviser had repeated the old names in the trial); after a Revert the clock
+  restarts after 1.5 seconds with other texts; an invalidated draw offer stays on the screen; the wordings
+  of touch-move, illegal-move and claim messages; reconnecting exists (it was listed as future work); the
+  rulings during play; the lists of WebSocket messages; the colours of the arbiter panel; two test names.
+- [ ] Not specified, or only in technical terms - what a player sees and does: moving a piece with the
+  mouse and that a click is a touch; capturing, castling, en passant and promotion step by step in the
+  manual; which half of the clock is whose; where the arbiter's messages and the info window are and what
+  their colours mean; answering a draw offer; the result panel, Rematch and New Game; connection lost,
+  reload, opponent disconnected; the game code, Copy code and Abort game while waiting. An outline of a
+  complete player's guide (17 headings) exists from the check; the owner decides whether it is written.
+- [ ] Not specified - on the server: the limits that protect a connection (message size, the count of
+  invalid requests, allowed origins, the message at capacity); the expiry of a waiting room; what a clock
+  press and a draw claim are answered with during an arbiter pause; the fields of `gameEnded` and the names
+  of the result types; `/api/health` and `/api/version` beyond their names; what the server accepts for the
+  options of a game (the time control only has to be positive, the illegal-move limit is not held to 1-10).
+- [ ] Found on the way, from reading the code, not run - to be looked at:
+  - Losing for repeatedly offering a draw at the right time ends the game with the result type
+    `DRAW_AGREEMENT` and a winner (`GameSession`, the offer with a move); by the wrong-time path the same
+    ladder ends as `WRONG_TIME_OFFER_GAME_LOST`.
+  - The board listens to mouse events only (`board.js`): whether pieces can be moved on a phone or tablet
+    is not known and not said anywhere.
+  - The page still has handlers for message types the server never sends (`boardUpdate`,
+    `revert_opponent_piece`, `revert_restoration`), a confirmation panel nothing opens, and a tooltip on
+    "Explain the call" that the style sheet does not show.
+
 ## 0.5.1 — Quick Restart
 
 Branch `quick-restart` (2026-11-25), created from the released `main` (`06c4f8f`). The default branch of
