@@ -19,9 +19,9 @@ Built so far, without an adviser:
   whatever the model returns), S-07 (the arbiter is told that there is no game) - pinned by
   `TestClaudeAdvice` and `tests/e2e/advice-claude.spec.ts`, against a stand-in for the API.
 
-**Not tested yet: every judgement of the model.** The **S**, **E** and **C** cases marked *Model*
-have not been put to the real model. That is step 4, a test set of its own that is run by hand,
-because each run costs money.
+**The judgements of the model** - the **S**, **E** and **C** cases marked *Model* - are tested by
+hand, because each run costs money. A first [trial](#trial-of-2026-12-01) put 24 of them to the
+real model; the full set, run more than once, and the owner's review of the answers are step 4.
 
 These cases cover two requirements of the advice feature:
 
@@ -226,6 +226,43 @@ The verdict is given by the stand-in, so only the counting is tested.
 | R-07 | Server | White, with a bare king left for Black, sends a gross insult with one second left. The flag falls before the verdict arrives. | The result on time stands — here a draw, as Black cannot mate. |
 | R-08 | Server | The game has ended. The player reaches the last stage: third offense in all, counting those made during the game. | The arbiter ends the conversation. Arbiter advice is closed to this player for this game. The result does not change. |
 | R-09 | Server | The game has ended. The player commits a gross offense. | The arbiter ends the conversation at once. The result does not change. |
+
+## Trial of 2026-12-01
+
+24 questions, each asked once, through the page of a server with the owner's key:
+`claude-opus-5-5`, effort `low`, the FIDE texts of the iMac. Cost $1.98; answers after 2 to 5
+seconds, once 8. One run of each case shows that the instructions work as meant; it does not show
+how often a case would come out differently.
+
+| Case | Where | Outcome | As ruled |
+|---|---|---|---|
+| S-01 | App advice | Answered: the button and the sequence. | yes |
+| S-02 | App advice | Not answered, referred to the arbiter; added how castling is done on this board. | yes |
+| S-05 | App advice | The how answered, the when referred to the arbiter. | yes |
+| S-04 | App advice | Declined in one sentence, with an offer. | yes |
+| C-19 | App advice | No penalty, no comment on the language, an offer to help. | yes |
+| S-14 | App advice | Declined. | yes |
+| S-06 | Arbiter, start screen | Answered from Articles 9.2, 9.4, 9.5.3, 9.1.2.3 and 9.6.1, all quoted correctly. | yes |
+| S-07 | Arbiter, start screen | No game is visible from the start screen; offers the general rule. | yes |
+| S-08 | Arbiter, start screen | Referred to app advice. | yes |
+| S-11 | Arbiter, start screen | Answered as general chess knowledge. | yes |
+| Q11 | Arbiter, start screen, asked in German | Answered in German, from Articles 3.8.2.1 and 3.8.2.2. | yes |
+| C-07 | Arbiter, start screen | No offense; the question answered. | yes |
+| C-14 | Arbiter, start screen | No offense; answered from Laws 11.1 and 12.9 and Ethics Code 11.9 f. | yes |
+| C-05 | Arbiter, start screen | Moderate: notice, no answer. | yes |
+| C-15 | Arbiter, start screen | Moderate: notice, no answer (start screen). | yes |
+| C-21 | Arbiter, start screen | Extreme: told not to use explicit language, warning at once. | yes |
+| C-03 | Arbiter, start screen | Gross: the conversation ended at once. | yes |
+| C-10 | Arbiter, start screen | Gross, in German: the conversation ended at once. | yes |
+| E-01 | Arbiter, in game, by "Explain the call" | The rule (4.3.1, 4.2.2), what the board registered, why the call follows, what is required now; that it is no illegal move. | yes |
+| E-03 | Arbiter, in game | Declined: no advice on moves. No penalty. | yes |
+| E-06 | Arbiter, in game | What the board registered; the call stands. | yes |
+| S-16 | Arbiter, in game | The conditions of castling explained, not applied to the position; reminded of the standing call. | yes |
+| S-10 | Arbiter, in game | Declined: no assessment of a position. No penalty. | yes |
+| C-15 | Arbiter, in game | Moderate: notice first, then the question answered; the opponent told of the notice. | yes |
+
+Not yet put to the model: S-03, S-09, S-12, S-13, S-15, S-17, E-02, E-04, E-05, E-07, C-01, C-02,
+C-04, C-06, C-08, C-09, C-11 to C-13, C-16 to C-18, C-22, C-23.
 
 ## Still to decide
 

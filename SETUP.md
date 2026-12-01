@@ -322,21 +322,21 @@ the documents - never the key:
 ```
 
 **What a question costs.** Nearly all of it is the documents that go along with every question:
-about 42,000 tokens for app advice and about 135,000 for the arbiter with the FIDE texts of the
-iMac (estimated at four characters a token; not measured against the API yet). With
-`claude-opus-5-5`:
+about 60,000 tokens for app advice and about 175,000 for the arbiter with the FIDE texts of the
+iMac. Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 24 questions:
 
 | | App advice | Arbiter |
 |---|---|---|
-| First question, or the first after the documents were dropped | about $0.22 | about $0.70 |
-| A further question while the documents are kept ready | about $0.02 | about $0.04 |
+| First question, or the first after the documents were dropped | $0.30 | $0.89 |
+| A further question while the documents are kept ready | $0.02 | $0.04 to $0.05 |
+| Time to the answer | 2 to 5 seconds | 2 to 5 seconds, once 8 |
 
-With the default daily limit of $2 that is about three first questions to the arbiter. With
-`OTB_ADVICE_KEEP_READY=1h` the first question costs 1.6 times as much (about $0.35 and $1.10) and
-every question in the following hour the low price. That pays as soon as an adviser is asked a
-second time in an hour, but not within five minutes. Fewer or shorter FIDE texts in the folder, or
-a cheaper model, lower the cost; whether a cheaper model still judges well is for the test set to
-show.
+With the default daily limit of $2 that is two first questions to the arbiter. With
+`OTB_ADVICE_KEEP_READY=1h` the first question costs 1.6 times as much (about $0.48 and $1.40, not
+measured) and every question in the following hour the low price. That pays as soon as an adviser
+is asked a second time in an hour, but not within five minutes. Fewer or shorter FIDE texts in the
+folder, or a cheaper model, lower the cost; whether a cheaper model still judges well is for the
+test set to show.
 
 **Data protection.** With the advisers connected, a question, the conversation before it and - for
 the arbiter - the record of the game are sent to Anthropic. No address or other data of the

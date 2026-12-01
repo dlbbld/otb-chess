@@ -50,11 +50,14 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [ ] To go live on the iMac (the owner, see `SETUP.md`, section Advice): a key for otb-chess alone with a
   spending limit at Anthropic, in the key file of `chess-server`; `OTB_ADVICE`, `ANTHROPIC_API_KEY_FILE`,
   `OTB_ADVICE_FIDE_DIR`, `OTB_ADVICE_SPEND_FILE` and the daily limit in the installed plist; a deploy.
-- [ ] Step 4: the model's test set from the test cases (costs money - ask before running), the owner's review
-  of the answers and of the two instruction files, the manual test on the ThinkPad.
-- [ ] Measure with the real API what a question costs and how long an answer takes (now estimated: about
-  $0.70 for a first question to the arbiter and $0.04 for a further one within five minutes), and decide
-  with that on the model, the effort, `OTB_ADVICE_KEEP_READY` and how much of the FIDE texts the arbiter gets.
+- [x] A first trial with the real model (2026-12-01; the owner's key in `~/.config/otb-chess/anthropic-key` of
+  the account `claudecode`): 24 questions from the test cases, $1.98, every verdict and kind of answer as
+  ruled. Measured: a first question $0.30 (app advice) and $0.89 (arbiter), a further one within five minutes
+  $0.02 and $0.04 to $0.05, answers after 2 to 5 seconds. Results in `docs/e-006-advice-test-cases.md`.
+- [ ] Step 4: the rest of the model's test set and repeated runs (costs money - ask before running), the
+  owner's review of the answers and of the two instruction files, the manual test on the ThinkPad.
+- [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
+  arbiter), the model, `OTB_ADVICE_KEEP_READY` and how much of the FIDE texts the arbiter gets.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
   New under point 2: a call that stops the clocks is explained after the pause, not during it.
 - [ ] Nothing of the advisers was run on Windows.
