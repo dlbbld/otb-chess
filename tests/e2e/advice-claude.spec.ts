@@ -1,9 +1,9 @@
 import { test, expect, APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
-import { createGame, joinGame, expectGameStarted, clickRestore, expectGameResumed, claimThreefoldOnBoard }
+import { createGame, joinGame, expectGameStarted, clickRestore, expectGameResumed, claimThreefoldOnBoard, claimThreefoldWithMove, resign, expectGameResult }
   from './helpers/app';
 import { bothPlayersMove, clickSquare, dragPiece, pressClock } from './helpers/board';
 import { startIsolatedServer } from './helpers/isolated-server';
-import { startFakeAnthropic, messageOf } from './helpers/fake-anthropic';
+import { startFakeAnthropic, messageOf, TEST_API_KEY as KEY } from './helpers/fake-anthropic';
 
 /**
  * The advisers connected to Claude (E-006, step 3), from the page to the API and back: the server
@@ -13,7 +13,6 @@ import { startFakeAnthropic, messageOf } from './helpers/fake-anthropic';
  * Whether the model judges well is the paid test set, not this suite.
  */
 
-const KEY = 'test-key-not-a-real-one';
 const ONLY_ON_MOVE = 'You can only ask the arbiter while you have the move and your clock is running.';
 const LIMIT = 'Advice is closed for today: its daily limit has been reached. It opens again tomorrow.';
 
@@ -85,7 +84,7 @@ test('app advice is answered by the model from the documents of the application'
   expect(fake.calls).toHaveLength(1);
   const call = fake.last();
   expect(call.path).toBe('/v1/messages');
-  expect(call.key).toBe(KEY);
+  expect(call.usedTestKey).toBe(true);
   expect(call.model).toBe('claude-opus-5-5');
   expect(call.effort).toBe('low');
   expect(call.system[0]).toContain('You are the app advice of otb-chess.');
@@ -346,5 +345,165 @@ test('a chat has a limit of questions', async ({ browser }) => {
     expect(fake.calls).toHaveLength(2);
   } finally {
     await server.stop();
+  }
+});
+
+test('a reloaded result keeps both advisers, its game record and its conduct state', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  await resign(white);
+  await expectGameResult(black, '0-1');
+  await white.reload();
+  await expectGameResult(white, '0-1');
+  await expect(white.locator('#resignBtn')).toBeDisabled();
+  await expect(white.locator('#rematchBtn')).toBeHidden();
+  await white.locator('#arbiterAdviceBtn').click();
+  await ask(white, 'Why did I lose?');
+  await expect(messages(white).last()).toHaveText('Answer to: Why did I lose?');
+  expect(fake.last().user).toContain('Asked after the game has ended, by White');
+  expect(fake.last().user).toContain('White resigned');
+  fake.respond(() => ({ conduct: 'GROSS', scope: 'DECLINED', text: '' }));
+  await ask(white, 'Test verdict');
+  await expect(messages(white).last()).toContainText('ended the conversation');
+  await white.reload();
+  await expectGameResult(white, '0-1');
+  await white.locator('#arbiterAdviceBtn').click();
+  await expect(notice(white)).toContainText('ended the conversation with you');
+  await white.locator('#appAdviceBtn').click();
+  await expect(textBox(white)).toBeEditable();
+  await expect(black.locator('#opponentInfoPanel')).toBeHidden();
+});
+
+test('the restored move and ruling survive a reload until the next completed move', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  await claimThreefoldWithMove(white, 'mistyped move');
+  await dragPiece(white, 'g1', 'g3');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Illegal move');
+  await dragPiece(white, 'g3', 'g1');
+  await expectGameResumed(white);
+  await white.reload();
+  await expect(explain(white)).toBeEnabled();
+  await explain(white).click();
+  await expect(messages(white).last()).toContainText('Answer to:');
+  expect(fake.last().user).toContain('White moved the knight from g3 to g1');
+  expect(fake.last().user).toContain('No legal intended move was presented');
+  expect(fake.last().user).not.toContain('mistyped move');
+  await dragPiece(white, 'g1', 'f3');
+  await pressClock(white);
+  await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
+  await white.reload();
+  await expect(white.locator('#arbiterMessage')).toContainText('Reconnected');
+  await expect(explain(white)).toBeHidden();
+});
+
+function holdReply(conduct: 'NONE' | 'GROSS' = 'NONE') {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  fake.respond(async () => {
+    await gate;
+    return { conduct, scope: 'ANSWERED', text: 'Delayed answer.' };
+  });
+  return release;
+}
+
+test('a reconnect delivers the outstanding answer to the same chat', async ({ browser }) => {
+  const { white } = await startGame(browser);
+  const release = holdReply();
+  try {
+    await white.locator('#arbiterAdviceBtn').click();
+    await ask(white, 'What is promotion?');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await white.evaluate(() => (window as any).game.ws.ws.close());
+    await expect(white.locator('#arbiterMessage')).toHaveText('Reconnected.');
+    await expect(messages(white).last()).toHaveText('Waiting for the answer…');
+    release();
+    await expect(messages(white)).toHaveText(['What is promotion?', 'Delayed answer.']);
+    await white.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(white)).toBeEditable();
+  } finally { release(); }
+});
+
+test('a first pending question can be deleted immediately', async ({ browser }) => {
+  const page = await newPage(browser);
+  const release = holdReply();
+  try {
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'First question');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await page.locator('#adviceDeleteBtn').click();
+    await expect(messages(page)).toHaveCount(0);
+    release();
+    await page.reload();
+    await page.locator('#appAdviceBtn').click();
+    await expect(textBox(page)).toBeEditable();
+    await expect(messages(page)).toHaveCount(0);
+  } finally { release(); }
+});
+
+test('a late verdict stays with the finished game after a rematch', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  const release = holdReply('GROSS');
+  try {
+    await white.locator('#arbiterAdviceBtn').click();
+    await ask(white, 'Delayed verdict');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await resign(black);
+    await expectGameResult(white, '1-0');
+    await white.locator('#rematchBtn').click();
+    await black.locator('#rematchBtn').click();
+    await expect(white.locator('#gameResultPanel')).toBeHidden();
+    release();
+    await expect(messages(white).last()).toContainText('ended the conversation');
+    await expect(black.locator('#gameResultPanel')).toBeHidden();
+    await white.goto('/');
+    await white.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(white)).toBeEditable();
+  } finally { release(); }
+});
+
+test('a slow provider cannot extend the user-facing deadline with a retry', async ({ browser }) => {
+  const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_TIMEOUT_MS: '300' });
+  const release = holdReply('GROSS');
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#arbiterAdviceBtn').click();
+    await ask(page, 'Timed question');
+    await expect(messages(page).last()).toHaveText('No answer could be obtained. Please ask again.', { timeout: 1200 });
+    await expect(textBox(page)).toBeEditable();
+  } finally { release(); await server.stop(); }
+});
+
+test('an unusable spend-file path closes advice before a paid request', async ({ browser }) => {
+  const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_SPEND_FILE: 'target' });
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await expect(notice(page)).toHaveText(LIMIT);
+    expect(fake.calls).toHaveLength(0);
+  } finally { await server.stop(); }
+});
+
+test('an inherited key-file setting cannot override the isolated test credential', async ({ browser }) => {
+  const previous = process.env.ANTHROPIC_API_KEY_FILE;
+  process.env.ANTHROPIC_API_KEY_FILE = 'target/nonexistent-inherited-test-key';
+  let server: Awaited<ReturnType<typeof startIsolatedServer>> | undefined;
+  try {
+    server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+      ANTHROPIC_BASE_URL: fake.baseURL });
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'How do I flip the board?');
+    await expect(messages(page).last()).toHaveText('Answer to: How do I flip the board?');
+    expect(fake.last().usedTestKey).toBe(true);
+  } finally {
+    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY_FILE;
+    else process.env.ANTHROPIC_API_KEY_FILE = previous;
+    await server?.stop();
   }
 });

@@ -373,6 +373,7 @@ class Game {
     });
 
     this.ws.on('gameStarted', (data) => {
+      this.advice?.endArbiterGrant();
       this.gameActive = true;
       // The opponent has joined: clear the waiting actions (including Abort) and show Resign.
       document.getElementById('resignBtn').style.display = '';
@@ -394,6 +395,8 @@ class Game {
     // Reconnect: the server resent the authoritative state after our socket dropped and re-attached.
     // Rebuild the board/clock/turn from it so the game continues instead of staying frozen.
     this.ws.on('resync', (data) => {
+      this.advice?.endArbiterGrant();
+      this.offerExplanation(data.callToExplain);
       // A socket reconnect can reuse this page. Clear stale offers before the server
       // replays the current offer (if any) after the authoritative snapshot.
       document.getElementById('drawOfferPanel').style.display = 'none';
@@ -756,13 +759,17 @@ class Game {
     });
 
     this.ws.on('gameEnded', (data) => {
+      this.advice?.endArbiterGrant();
       this.showGameResult(data);
     });
 
     // The player came back to their finished game (a reload after the end, or the leaver of a game
     // adjudicated as abandoned): the server gives no seat back, but says how the game ended. Show
-    // the board as it stood, the final times and the result; nothing on the page acts any more.
+    // the board as it stood, the final times and the result. Advice uses the authenticated finished game.
     this.ws.on('resumeEnded', (data) => {
+      this.advice?.endArbiterGrant();
+      this.offerExplanation(data.callToExplain);
+      this.advice?.refresh();
       this.gameId = data.gameId;
       this.side = data.side;
       this.board.setMarks([]);
@@ -781,9 +788,10 @@ class Game {
       if (!this.showGameResult(data.result)) {
         this.showArbiterMessage(data.message || 'This game has already ended.');
       }
-      // No seat, so no rematch from here; and every other control is dead as well.
+      // This is a read-only board. The authenticated player may still use both advisers.
       document.getElementById('rematchBtn').style.display = 'none';
-      document.querySelectorAll('.game-layout button').forEach((btn) => { btn.disabled = true; });
+      document.querySelectorAll('.game-layout button:not([data-adviser]):not(#explainCallBtn)')
+        .forEach((btn) => { btn.disabled = true; });
       this.clearArbiterButtons();
       this.showArbiterButton('Back to lobby', () => { window.location.href = '/'; });
     });
@@ -811,6 +819,7 @@ class Game {
     // Rematch accepted: a fresh game in the same room — same time control and starting
     // position, colours swapped. Reset the whole client state as a combined created+started.
     this.ws.on('rematchStarted', (data) => {
+      this.advice?.endArbiterGrant();
       this.gameId = data.gameId;
       this.side = data.side;
       // The circles of the finished game do not belong on the new board.
@@ -1381,6 +1390,9 @@ class Game {
 
   updateClocks(data) {
     this._lastClockData = data;
+    if (this.gameActive && data.running !== this.side && this.clockRunning !== data.running) {
+      this.advice?.endArbiterGrant();
+    }
     this.clockRunning = data.running;
 
     const bottomColor = this.bottomClockColor || this.side || 'white';

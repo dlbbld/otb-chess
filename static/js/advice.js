@@ -5,9 +5,8 @@
 // the request, and only a granted request opens the text box. Who may ask and when is decided by
 // the server alone (see AdviceHandler); this page only shows what the server answered.
 //
-// The chat is kept in the server's memory for this browser tab. The tab holds the key to it
-// (sessionStorage), so a reload or the way from the start screen into a game keeps the chat, and
-// another tab - also the opponent's tab in the same browser - never sees it.
+// The server keeps each tab's chat in memory. Restoring it requires the key in sessionStorage
+// and the credential held by the same browsing context across reloads and navigation.
 class OtbAdvice {
   static SESSION_KEY = 'otb.advice.session';
   static TITLES = { arbiter: 'Arbiter advice', app: 'App advice' };
@@ -30,7 +29,32 @@ class OtbAdvice {
       config = null;
     }
     if (!config || !config.enabled) return null;
+    await OtbAdvice.claimTab();
     return new OtbAdvice(buttons, panelHost, connect, config);
+  }
+
+  // A window opened from this one can inherit sessionStorage. Keep the second half of the
+  // chat credential in the browsing context itself. A separate lock detects duplicated tabs.
+  static async claimTab() {
+    const identityKey = 'otb.advice.tab';
+    const nonce = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const fresh = () => {
+      sessionStorage.removeItem(OtbAdvice.SESSION_KEY);
+      window.name = 'otb-advice-' + nonce();
+      sessionStorage.setItem(identityKey, 'otb-chat-lock-' + nonce());
+    };
+    if (!window.name.startsWith('otb-advice-') || !sessionStorage.getItem(identityKey)) fresh();
+    if (!navigator.locks) return;
+    const hold = () => new Promise((resolve, reject) => {
+      navigator.locks.request(sessionStorage.getItem(identityKey), { ifAvailable: true }, lock => {
+        resolve(!!lock);
+        if (lock) return new Promise(release => window.addEventListener('pagehide', release, { once: true }));
+      }).catch(reject);
+    });
+    if (!await hold()) {
+      fresh();
+      await hold();
+    }
   }
 
   constructor(buttons, panelHost, connect, config) {
@@ -45,8 +69,11 @@ class OtbAdvice {
     // The question that was sent and is not answered yet.
     this.pending = { arbiter: null, app: null };
     this.notice = { arbiter: '', app: '' };
+    this.drafts = { arbiter: '', app: '' };
     // The question that is sent as soon as the request for the arbiter is granted (the Explain button).
     this.askOnGrant = null;
+    this.arbiterEpoch = 0;
+    this.arbiterRequests = [];
     this.shown = null;
     this.openedSocket = null;
     this.sessionWaiters = [];
@@ -150,12 +177,15 @@ class OtbAdvice {
     this.el('adviceForm').style.display = this.canWrite[adviser] ? '' : 'none';
     this.el('adviceText').disabled = waiting;
     this.el('adviceSendBtn').disabled = waiting;
-    this.el('adviceDeleteBtn').disabled = this.chats[adviser].length === 0;
+    this.el('adviceDeleteBtn').disabled = this.chats[adviser].length === 0 && !waiting;
   }
 
   // Closes the panel. An open text box closes with it: advice is then requested anew.
   close() {
-    if (this.shown) this.canWrite[this.shown] = false;
+    if (this.shown) {
+      this.drafts[this.shown] = this.el('adviceText').value;
+      this.canWrite[this.shown] = false;
+    }
     this.shown = null;
     this.render();
   }
@@ -191,11 +221,12 @@ class OtbAdvice {
       ws.on('adviceUnavailable', () => this.onUnavailable());
     }
     if (this.openedSocket !== ws.ws) {
+      this.arbiterRequests = [];
       this.openedSocket = ws.ws;
-      const opened = new Promise((resolve) => this.sessionWaiters.push(resolve));
-      ws.send({ type: 'adviceOpen', session: this.sessionKey() });
-      await opened;
+      this.opening = new Promise((resolve) => this.sessionWaiters.push(resolve));
+      ws.send({ type: 'adviceOpen', session: this.sessionKey(), tab: window.name });
     }
+    await this.opening;
     return ws;
   }
 
@@ -224,9 +255,8 @@ class OtbAdvice {
     for (const adviser of ['arbiter', 'app']) {
       this.chats[adviser] = (data.chats && data.chats[adviser]) || [];
       const last = this.chats[adviser][this.chats[adviser].length - 1];
-      if (this.pending[adviser] !== null && last && last.from === 'player'
-          && last.text === this.pending[adviser]) {
-        this.chats[adviser].pop();
+      if (data.waiting?.[adviser] && last?.from === 'player') {
+        this.pending[adviser] = this.chats[adviser].pop().text;
       } else {
         this.pending[adviser] = null;
       }
@@ -239,18 +269,26 @@ class OtbAdvice {
 
   async request(adviser, askOnGrant = null) {
     // The panel shows the earlier conversation at once; the text box waits for the server.
+    const epoch = this.arbiterEpoch;
     this.askOnGrant = askOnGrant;
+    if (this.shown) this.drafts[this.shown] = this.el('adviceText').value;
     this.shown = adviser;
+    this.el('adviceText').value = this.drafts[adviser];
     this.notice[adviser] = '';
     this.canWrite[adviser] = false;
     this.render();
     const ws = await this.socket().catch(() => null);
     if (!ws) return;
-    ws.send({ type: 'adviceRequest', session: this.sessionKey(), adviser });
+    if (adviser === 'arbiter') {
+      if (epoch !== this.arbiterEpoch) return;
+      this.arbiterRequests.push(epoch);
+    }
+    ws.send({ type: 'adviceRequest', session: this.sessionKey(), tab: window.name, adviser });
   }
 
   onRequestResult(data) {
     const adviser = data.adviser;
+    if (adviser === 'arbiter' && this.arbiterRequests.shift() !== this.arbiterEpoch) return;
     this.canWrite[adviser] = !!data.granted;
     this.notice[adviser] = data.granted ? '' : (data.message || '');
     const question = adviser === 'arbiter' ? this.askOnGrant : null;
@@ -275,12 +313,21 @@ class OtbAdvice {
     this.request('arbiter', ('Please explain this call: "' + text + '"').slice(0, this.maxChars));
   }
 
+  endArbiterGrant() {
+    this.arbiterEpoch++;
+    this.askOnGrant = null;
+    this.canWrite.arbiter = false;
+    this.render();
+  }
+
   // The player pressed their clock: the text box of the arbiter closes at once, and what was typed
   // is not sent. On the next move the advice must be requested again.
   onOwnClockPress() {
-    if (!this.canWrite.arbiter) return;
-    this.canWrite.arbiter = false;
+    this.drafts.arbiter = '';
+    const wasOpen = this.canWrite.arbiter;
+    this.endArbiterGrant();
     if (this.shown === 'arbiter') this.el('adviceText').value = '';
+    if (!wasOpen) return;
     this.notice.arbiter = 'You pressed the clock. Request arbiter advice again on your next move.';
     this.render();
   }
@@ -292,13 +339,14 @@ class OtbAdvice {
     if (!adviser || !this.canWrite[adviser] || this.pending[adviser] !== null) return;
     const text = this.el('adviceText').value.trim();
     if (!text) return;
+    this.drafts[adviser] = '';
     this.pending[adviser] = text;
     this.notice[adviser] = '';
     this.el('adviceText').value = '';
     this.render();
     const ws = await this.socket().catch(() => null);
     if (!ws) return;
-    ws.send({ type: 'adviceAsk', session: this.sessionKey(), adviser, text });
+    ws.send({ type: 'adviceAsk', session: this.sessionKey(), tab: window.name, adviser, text });
   }
 
   onAnswer(data) {
@@ -324,11 +372,13 @@ class OtbAdvice {
     const question = this.pending[adviser];
     this.pending[adviser] = null;
     this.notice[adviser] = data.message || '';
+    if (question !== null) {
+      this.drafts[adviser] = question;
+      if (this.shown === adviser) this.el('adviceText').value = question;
+    }
     if (data.closed) {
       // The question did not reach the adviser and the text box closes.
       this.canWrite[adviser] = false;
-    } else if (question !== null && this.shown === adviser) {
-      this.el('adviceText').value = question; // to be corrected and sent again
     }
     this.render();
   }
@@ -340,11 +390,13 @@ class OtbAdvice {
     if (!adviser) return;
     const ws = await this.socket().catch(() => null);
     if (!ws) return;
-    ws.send({ type: 'adviceDelete', session: this.sessionKey(), adviser });
+    ws.send({ type: 'adviceDelete', session: this.sessionKey(), tab: window.name, adviser });
   }
 
   onDeleted(data) {
     this.chats[data.adviser] = [];
+    this.drafts[data.adviser] = '';
+    if (this.shown === data.adviser) this.el('adviceText').value = '';
     this.pending[data.adviser] = null;
     this.notice[data.adviser] = 'The chat was deleted.';
     this.render();

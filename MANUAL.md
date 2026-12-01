@@ -283,7 +283,7 @@ The result appears under the arbiter's box: the score - `1-0`, `0-1`, or `½-½`
 - **Your opponent's connection is lost**: after a few seconds you read *"Your opponent has disconnected. The game will be ended in …s."* with a countdown, and a button **Claim victory**. If your opponent comes back in time you read *"Your opponent has reconnected."* and the game goes on. If not, the game ends when the countdown reaches zero, or at once if you click **Claim victory**: you win - or it is a draw, if you could not checkmate by any series of legal moves.
 - **The same game opened in a second window**: the older window stops and says *"This game is now open in another window."* Go on playing in the new one.
 - **A game that is gone**: *"This game is no longer available — it may have ended or expired."*, with **Back to lobby**. A game nobody joined is given up after a while, and a finished game is kept for a limited time.
-- **A finished game opened again**: you see the final position and the result, with **Back to lobby**. The buttons under the board are switched off there.
+- **A finished game opened again**: you see the final position and the result, with **Back to lobby**. The gameplay buttons are switched off there. If advice is enabled, you can still ask both advisers. The arbiter can explain the finished game.
 
 ## Advice
 

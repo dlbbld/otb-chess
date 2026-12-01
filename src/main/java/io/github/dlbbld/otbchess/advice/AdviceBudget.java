@@ -5,7 +5,9 @@ package io.github.dlbbld.otbchess.advice;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Locale;
@@ -72,6 +74,7 @@ public final class AdviceBudget {
   private final Path file;
   private LocalDate day;
   private double spentUsd;
+  private int pendingCalls;
 
   /**
    * @param dailyLimitUsd the limit of a day in US dollars; a value that is not positive stands for the default
@@ -102,6 +105,24 @@ public final class AdviceBudget {
     return spentUsd;
   }
 
+  /** Reserve the day on disk before contacting the provider. A crash leaves the day closed until usage is known. */
+  public synchronized boolean beginCall() {
+    if (isExhausted()) {
+      return false;
+    }
+    pendingCalls++;
+    if (store()) {
+      return true;
+    }
+    pendingCalls--;
+    return false;
+  }
+
+  public synchronized void finishCall(AdviceModel.Usage usage) {
+    pendingCalls--;
+    spend(usage);
+  }
+
   /** Counts what a call used. */
   public synchronized void spend(AdviceModel.Usage usage) {
     rollOver();
@@ -114,11 +135,12 @@ public final class AdviceBudget {
     if (!today.equals(day)) {
       day = today;
       spentUsd = 0;
+      store();
     }
   }
 
   private void load() {
-    if (file == null || !Files.isRegularFile(file)) {
+    if (file == null) {
       return;
     }
     try {
@@ -127,9 +149,15 @@ public final class AdviceBudget {
         throw new IllegalArgumentException("not a date and a sum");
       }
       final double sum = Double.parseDouble(parts[1]);
-      if (LocalDate.parse(parts[0]).equals(day)) {
-        spentUsd = Math.max(0, sum);
+      if (!Double.isFinite(sum) || sum < 0) {
+        throw new IllegalArgumentException("invalid daily sum");
       }
+      if (LocalDate.parse(parts[0]).equals(day)) {
+        spentUsd = sum;
+      }
+      store();
+    } catch (final NoSuchFileException e) {
+      store();
     } catch (final IOException | RuntimeException e) {
       // An unreadable file must not unlock the day: better no advice than no limit.
       System.err.println("[advice] the file of the daily sum cannot be read (" + e.getClass().getSimpleName()
@@ -138,18 +166,29 @@ public final class AdviceBudget {
     }
   }
 
-  private void store() {
+  private boolean store() {
     if (file == null) {
-      return;
+      return true;
     }
     try {
       if (file.getParent() != null) {
         Files.createDirectories(file.getParent());
       }
-      Files.writeString(file, day + " " + String.format(Locale.ROOT, "%.6f", spentUsd) + System.lineSeparator(),
-          StandardCharsets.UTF_8);
-    } catch (final IOException e) {
+      final Path ledger = file.toAbsolutePath();
+      final Path tmp = Files.createTempFile(ledger.getParent(), ".advice-spend-", ".tmp");
+      try {
+        final double amount = pendingCalls == 0 ? spentUsd : Math.max(dailyLimitUsd, spentUsd);
+        Files.writeString(tmp, day + " " + String.format(Locale.ROOT, "%.6f", amount) + System.lineSeparator(),
+            StandardCharsets.UTF_8);
+        Files.move(tmp, ledger, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } finally {
+        Files.deleteIfExists(tmp);
+      }
+      return true;
+    } catch (final IOException | SecurityException e) {
+      spentUsd = Math.max(dailyLimitUsd, spentUsd);
       System.err.println("[advice] the daily sum could not be written: " + e.getClass().getSimpleName());
+      return false;
     }
   }
 }

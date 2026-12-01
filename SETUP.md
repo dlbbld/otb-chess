@@ -307,12 +307,12 @@ Without it the arbiter answers from the model's own knowledge of the Laws, and t
 |---|---|---|
 | `OTB_ADVICE` | off | `on` offers advice. |
 | `OTB_ADVICE_DAILY_LIMIT_USD` | `2` | What the advisers may cost in a day. At the limit advice closes until the next day. |
-| `OTB_ADVICE_SPEND_FILE` | `logs/advice-spend.txt` | Where the sum of the day is kept (a date and an amount). On the iMac: `/Users/chess-server/Library/Logs/otb-chess/advice-spend.txt`. |
+| `OTB_ADVICE_SPEND_FILE` | `logs/advice-spend.txt` | Where the sum of the day is kept (a date and an amount). The server must be able to replace this file atomically. While calls are outstanding the stored amount reserves the daily limit, so a crash keeps advice closed for the day. On the iMac: `/Users/chess-server/Library/Logs/otb-chess/advice-spend.txt`. |
 | `OTB_ADVICE_MAX_QUESTIONS` | `50` | Questions one browser tab may ask in all. |
 | `OTB_ADVICE_MODEL` | `claude-opus-5-5` | The model. |
 | `OTB_ADVICE_EFFORT` | `low` | `low`, `medium` or `high`: how much the model reasons. More is slower and dearer, and a player's clock runs while they wait. |
 | `OTB_ADVICE_KEEP_READY` | `5m` | `5m` or `1h`: how long the API keeps the advisers' documents ready between questions (see the cost below). |
-| `OTB_ADVICE_TIMEOUT_MS` | `60000` | How long an answer is waited for. |
+| `OTB_ADVICE_TIMEOUT_MS` | `60000` | Total time a visitor waits for an answer, including time in the queue and provider retries. |
 | `OTB_ADVICE_PRICE_INPUT`, `_OUTPUT`, `_CACHE_READ`, `_CACHE_WRITE` | by model | US dollars per million tokens, for a model whose prices the application does not know (it knows `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2`). |
 | `OTB_ADVICE_MAX_QUESTION_CHARS` | `1000` | The longest question. |
 | `OTB_ADVICE_IDLE_MS` | `1800000` | After how long without use a chat is deleted. |

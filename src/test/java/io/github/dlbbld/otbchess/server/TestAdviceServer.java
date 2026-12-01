@@ -486,6 +486,61 @@ class TestAdviceServer {
     assertTrue(held.isEmpty());
   }
 
+  @Test
+  void aRestoredChatReceivesTheOutstandingReplyOnItsCurrentConnection() {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var original = new Client();
+    open(original);
+    request(original, "app");
+    ask(original, "app", "How do I resign?");
+    final var restored = new Client();
+    restored.session = original.session;
+    open(restored);
+    assertTrue(restored.last("adviceSession").getAsJsonObject("waiting").get("app").getAsBoolean());
+    held.remove().run();
+    assertEquals(1, restored.count("adviceAnswer"));
+    assertEquals(0, original.count("adviceAnswer"));
+  }
+
+  @Test
+  void aQuestionThatTimesOutInTheQueueNeverReachesTheProvider() throws Exception {
+    server = server(new AdviceSettings(true, 1000, 60000, 50, 100), source, held::add);
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    ask(visitor, "app", "How do I resign?");
+    final long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+    while (visitor.count("adviceAnswer") == 0 && System.nanoTime() < until) {
+      Thread.sleep(10);
+    }
+    assertEquals(AdviceHandler.NO_ANSWER, visitor.last("adviceAnswer").get("text").getAsString());
+    held.remove().run();
+    assertTrue(asked.isEmpty());
+    assertEquals(1, visitor.count("adviceAnswer"));
+  }
+
+  @Test
+  void reloadingTheResultAuthenticatesAdviceWithoutGivingBackTheSeat() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final String token = room(id).getToken(io.github.dlbbld.ashlarchess.board.enums.Side.WHITE);
+    server.onMessage(white.socket, "{\"type\":\"resign\"}");
+    final var viewer = new Client();
+    server.onMessage(viewer.socket, GSON.toJson(Map.of("type", "resume", "gameId", id, "token", token)));
+    assertEquals(1, viewer.count("resumeEnded"));
+    open(viewer);
+    assertTrue(request(viewer, "arbiter"));
+    ask(viewer, "arbiter", "Why did the game end?");
+    final var game = asked.get(0).game().orElseThrow();
+    assertFalse(game.running());
+    assertEquals("White", game.askedBy());
+    assertTrue(game.record().contains("White resigned"));
+    assertTrue(request(viewer, "app"));
+    server.onMessage(viewer.socket, "{\"type\":\"rematchOffer\"}");
+    assertEquals(0, black.count("rematchOffered"));
+  }
+
   /** G-09: asking never keeps a flag up. */
   @Test
   void aClockThatHasRunOutIsAdjudicatedBeforeARequestIsAnswered() throws Exception {

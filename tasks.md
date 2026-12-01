@@ -69,7 +69,14 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
   New under point 2: a call that stops the clocks is explained after the pause, not during it.
-- [ ] Nothing of the advisers was run on Windows.
+- [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
+
+- [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
+  the arbiter's record, record manual restoration movements, and restore the last explainable call. Deliver
+  pending replies across reconnects, keep late conduct verdicts with the original game, enforce the answer
+  deadline and persist a spending reservation before paid calls. Keep both advisers available on a reloaded
+  finished board with its original record and conduct state. Keep drafts separate, close stale grants, and
+  allow deletion of the first pending question.
 
 ### The specification, checked against the code (2026-12-01)
 

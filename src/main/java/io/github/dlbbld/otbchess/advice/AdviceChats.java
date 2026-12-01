@@ -17,8 +17,8 @@ import java.util.function.LongSupplier;
 import io.github.dlbbld.otbchess.game.ConductLadder;
 
 /**
- * The advice chats of the visitors. A chat belongs to one browser tab, which holds its key; whoever has the key can
- * read the chat, so the key is as long and as random as a seat token.
+ * The advice chats of the visitors. A browser tab restores its chat with the server key and its separate tab
+ * credential. Opening a window that inherits session storage does not transfer the tab credential.
  *
  * <p>
  * Data protection: the chats are kept in the memory of the server only - never in a file, a log or the usage log. A
@@ -59,6 +59,7 @@ public final class AdviceChats {
   /** The two conversations of one browser tab, and what its visitor may currently do in them. */
   public static final class Chat {
     private final String key;
+    private final String tab;
     private final Map<Adviser, List<Message>> messages = new EnumMap<>(Adviser.class);
     // Advice must be requested before it is asked for: what each request was granted for.
     private final Map<Adviser, Object> grants = new EnumMap<>(Adviser.class);
@@ -73,8 +74,9 @@ public final class AdviceChats {
     private int questions;
     private long lastUsedMs;
 
-    private Chat(String key, long nowMs) {
+    private Chat(String key, String tab, long nowMs) {
       this.key = key;
+      this.tab = tab;
       this.lastUsedMs = nowMs;
     }
 
@@ -168,6 +170,10 @@ public final class AdviceChats {
       return waiting.add(adviser);
     }
 
+    public synchronized boolean isWaiting(Adviser adviser) {
+      return waiting.contains(adviser);
+    }
+
     public synchronized void stopWaiting(Adviser adviser) {
       waiting.remove(adviser);
     }
@@ -199,9 +205,13 @@ public final class AdviceChats {
    * deleted for being idle, or the server was restarted). A key is never chosen by the visitor.
    */
   public Chat open(String key) {
+    return open(key, null);
+  }
+
+  public Chat open(String key, String tab) {
     final long now = clock.getAsLong();
     final Chat known = key == null ? null : chats.get(key);
-    if (known != null) {
+    if (known != null && Objects.equals(known.tab, tab)) {
       known.touch(now);
       return known;
     }
@@ -211,7 +221,7 @@ public final class AdviceChats {
     }
     Chat created;
     do {
-      created = new Chat(newKey(), now);
+      created = new Chat(newKey(), tab, now);
     } while (chats.putIfAbsent(created.key(), created) != null);
     return created;
   }

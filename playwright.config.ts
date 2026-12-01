@@ -59,6 +59,7 @@ export default defineConfig({
       // of their own, against a stand-in for the API.
       OTB_ADVICE: 'off',
       ANTHROPIC_API_KEY: '',
+      ANTHROPIC_API_KEY_FILE: '',
     },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

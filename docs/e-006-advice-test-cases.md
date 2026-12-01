@@ -161,6 +161,7 @@ Unless the row says otherwise, the player has requested arbiter advice while on 
 | G-10 | Server | The arbiter has answered and the player still has the move. | The text box stays open for a further question. On the next move the advice must be requested again. |
 | G-11 | Server | In a game, at any time, the player clicks the app advice icon. | The text box opens. App advice does not depend on the move or the clock. |
 | G-12 | Server | In a game, a player requests arbiter advice and the text box opens (G-03). | The opponent's board shows "Your opponent has asked the arbiter for advice." Nothing of the question or the answer is shown. A refused request (G-04, G-05) shows nothing to the opponent. |
+| G-13 | Server | A player reloads the result of a finished game and requests each adviser. | App advice answers as usual. The arbiter uses the finished game and the player’s side, including any conduct penalties or conversation closure. Gameplay controls stay disabled and the opponent receives no notice. |
 
 ## C — Is it an offense, and how serious
 

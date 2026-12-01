@@ -26,8 +26,8 @@ export async function startIsolatedServer(request: APIRequestContext, env: Recor
   // advisers is not passed on, so that no test can cost money. A test of the advisers names a
   // stand-in for the API in `env` (see fake-anthropic.ts).
   const inherited = {...process.env};
-  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OTB_ADVICE_FIDE_DIR', 'OTB_ADVICE_MODEL']) {
-    delete inherited[name];
+  for (const name of Object.keys(inherited)) {
+    if (/^(ANTHROPIC_|OTB_ADVICE(?:_|$))/i.test(name)) delete inherited[name];
   }
   const server = spawn('java', ['-jar', 'target/otb-chess.jar'], {
     windowsHide: true, stdio: 'ignore',

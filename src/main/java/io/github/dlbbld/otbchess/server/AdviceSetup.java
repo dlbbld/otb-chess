@@ -71,7 +71,7 @@ final class AdviceSetup {
     }
     final AnthropicModel.Settings model = new AnthropicModel.Settings(key, text(env, "ANTHROPIC_BASE_URL", null),
         text(env, "OTB_ADVICE_MODEL", null), text(env, "OTB_ADVICE_EFFORT", null), AnthropicModel.DEFAULT_MAX_TOKENS,
-        Duration.ofMillis((long) number(env, "OTB_ADVICE_TIMEOUT_MS", AnthropicModel.DEFAULT_TIMEOUT.toMillis())),
+        Duration.ofMillis(settings.timeoutMs()),
         "1h".equalsIgnoreCase(text(env, "OTB_ADVICE_KEEP_READY", "5m")));
 
     final AdviceBudget.Prices listed = AdviceBudget.Prices.of(model.model());

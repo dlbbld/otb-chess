@@ -988,9 +988,10 @@ public class GameSession {
       final boolean withMove = type == DrawClaimType.THREEFOLD_WITH_MOVE || type == DrawClaimType.FIFTY_MOVE_WITH_MOVE;
       record.add(moveNumber, toMove, GameRecord.Kind.DRAW,
           sideName(side) + " claimed a draw " + (threefold ? "by threefold repetition" : "under the 50-move rule")
-              + (withMove ? " with the move " + san + " they intend to make" : " on the position on the board")
+              + (withMove ? " with an intended move" : " on the position on the board")
               + ". The claim was " + (claim.accepted() ? "accepted" : "not accepted") + ". The board told "
-              + sideName(side) + ": \"" + claim.message() + "\"");
+              + sideName(side) + ": \"" + (claim.invalidMove() ? "No legal intended move was presented." : claim.message())
+              + "\"");
     }
     return claim;
   }
@@ -1034,7 +1035,7 @@ public class GameSession {
       clock.addPenaltyTime(side.getOppositeSide(), INCORRECT_CLAIM_PENALTY_MS);
       if (claimResult.moveToPerform().isPresent()) {
         mustExecuteMove = claimResult.moveToPerform().get();
-        mustExecuteMoveSan = san;
+        mustExecuteMoveSan = DrawClaimManager.canonicalSan(board, mustExecuteMove);
         clock.startClock(side);
       }
     }
@@ -1671,6 +1672,20 @@ public class GameSession {
   private void noteClockRestarted() {
     note(GameRecord.Kind.CLOCK,
         "The arbiter restarted the clock. " + sideName(board.getSideToMove()) + "'s clock is running.");
+  }
+
+  public synchronized void recordRestorationEvent(Side side, BoardEvent event) {
+    note(GameRecord.Kind.BOARD, GameRecord.describe(side, event));
+  }
+
+  private final Map<Side, String> callsToExplain = new EnumMap<>(Side.class);
+
+  public synchronized void setCallToExplain(Side side, String message) {
+    callsToExplain.put(side, message);
+  }
+
+  public synchronized String getCallToExplain(Side side) {
+    return callsToExplain.get(side);
   }
 
   /** @return what the board registered in this game, in the order it happened */

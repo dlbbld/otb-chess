@@ -57,6 +57,16 @@ class TestGameRecord {
     return session.getRecord().entries().stream().map(GameRecord.Entry::kind).toList();
   }
 
+  @Test
+  void invalidClaimTextStaysOutOfTheGameRecord() {
+    final var session = started();
+    final String invalidMove = "mistyped move";
+    final var result = session.claimDraw(Side.WHITE, DrawClaimType.THREEFOLD_WITH_MOVE, invalidMove);
+    assertTrue(result.invalidMove());
+    assertFalse(session.getRecord().toText().contains(invalidMove));
+    assertTrue(session.getRecord().toText().contains("No legal intended move was presented"));
+  }
+
   // ===== The record itself =====
 
   @Test
@@ -286,7 +296,7 @@ class TestGameRecord {
         + " accepted. The board told White: \"" + claim.message() + "\"", lines(session).get(1));
 
     final var wrongTime = session.claimDraw(Side.BLACK, DrawClaimType.FIFTY_MOVE_WITH_MOVE, "e5");
-    assertEquals("DRAW: Black claimed a draw under the 50-move rule with the move e5 they intend to make. The claim"
+    assertEquals("DRAW: Black claimed a draw under the 50-move rule with an intended move. The claim"
         + " was not accepted. The board told Black: \"" + wrongTime.message() + "\"", lines(session).get(2));
   }
 

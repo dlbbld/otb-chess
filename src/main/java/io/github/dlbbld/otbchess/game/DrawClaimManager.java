@@ -171,7 +171,7 @@ public class DrawClaimManager {
         moveSpec, drawCanBeAgreed);
   }
 
-  private static String canonicalSan(Board board, MoveSpecification moveSpec) {
+  static String canonicalSan(Board board, MoveSpecification moveSpec) {
     final List<LegalMove> legalMoves = board.getLegalMoves();
     final List<String> legalMovesAsSan = board.getLegalMovesAsSan();
     for (int i = 0; i < legalMoves.size(); i++) {

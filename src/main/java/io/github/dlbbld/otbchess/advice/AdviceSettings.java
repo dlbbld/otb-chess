@@ -15,8 +15,10 @@ import java.util.concurrent.TimeUnit;
  * @param idleMs           how long a chat is kept after it was last used
  * @param maxQuestions     how many questions one chat - one browser tab - may put to the advisers in all; deleting
  *                         the chat does not give them back
+ * @param timeoutMs        total time from submitting a question until the visitor receives an answer or a timeout
  */
-public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs, int maxQuestions) {
+public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs, int maxQuestions,
+    long timeoutMs) {
 
   public static final int DEFAULT_MAX_QUESTION_CHARS = 1000;
   public static final long DEFAULT_IDLE_MS = TimeUnit.MINUTES.toMillis(30);
@@ -29,9 +31,16 @@ public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs,
     if (idleMs < 1) {
       idleMs = DEFAULT_IDLE_MS;
     }
+    if (timeoutMs < 1) {
+      timeoutMs = AnthropicModel.DEFAULT_TIMEOUT.toMillis();
+    }
     if (maxQuestions < 1) {
       maxQuestions = DEFAULT_MAX_QUESTIONS;
     }
+  }
+
+  public AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs, int maxQuestions) {
+    this(enabled, maxQuestionChars, idleMs, maxQuestions, AnthropicModel.DEFAULT_TIMEOUT.toMillis());
   }
 
   public AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs) {

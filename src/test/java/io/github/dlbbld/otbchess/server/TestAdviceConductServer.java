@@ -396,6 +396,28 @@ class TestAdviceConductServer {
     assertEquals(1, room(id).getSession().getConductOffenses(Side.BLACK));
   }
 
+  @Test
+  void aVerdictAfterRematchCountsOnlyAgainstTheFinishedGame() throws Exception {
+    server = server(held::add);
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final var finished = room(id).getSession();
+    assertTrue(request(white));
+    advice(white, "adviceAsk", "arbiter", "[conduct:gross]");
+    server.onMessage(black.socket, "{\"type\":\"resign\"}");
+    server.onMessage(white.socket, "{\"type\":\"rematchOffer\"}");
+    server.onMessage(black.socket, "{\"type\":\"rematchOffer\"}");
+    room(id).stopClockTicker();
+    held.remove().run();
+    assertTrue(finished.hasArbiterEndedConversation(Side.WHITE));
+    assertEquals(0, room(id).getSession().getConductOffenses(Side.BLACK));
+    assertFalse(white.last("adviceAnswer").get("closed").getAsBoolean());
+    final var lobby = new Client();
+    lobby.session = white.session;
+    assertTrue(request(lobby));
+  }
+
   // ===== L-12, Q13: no offense in the opponent's time =====
 
   @Test

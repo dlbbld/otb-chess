@@ -169,6 +169,42 @@ test.describe('advice switched on', () => {
     await expect(messages(other)).toHaveCount(0);
   });
 
+  test('a second window opened from a chat starts with its own conversation', async ({ browser }) => {
+    const page = await newPage(browser);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'How do I flip the board?');
+    await expect(messages(page)).toHaveCount(2);
+    const popup = page.waitForEvent('popup');
+    await page.evaluate(() => { window.open('/', '_blank'); });
+    const other = await popup;
+    await other.locator('#appAdviceBtn').click();
+    await expect(textBox(other)).toBeEditable();
+    await expect(messages(other)).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(2);
+  });
+
+  test('a waiting creator loses the lobby grant and advisers keep separate drafts', async ({ browser }) => {
+    const black = await newPage(browser);
+    const white = await newPage(browser);
+    const id = await createGame(black, { side: 'black' });
+    await black.locator('#appAdviceBtn').click();
+    await textBox(black).fill('How do I flip the board?');
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(black)).toHaveValue('');
+    await textBox(black).fill('What is castling?');
+    await joinGame(white, id);
+    await expectGameStarted(black);
+    await expect(textBox(black)).toBeHidden();
+    await black.locator('#appAdviceBtn').click();
+    await expect(textBox(black)).toHaveValue('How do I flip the board?');
+    await dragPiece(white, 'e2', 'e4');
+    await pressClock(white);
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(black)).toBeEditable();
+    await expect(textBox(black)).toHaveValue('What is castling?');
+  });
+
   test('Delete chat removes the conversation, also for a later visit of the tab', async ({ browser }) => {
     const page = await newPage(browser);
     await page.goto('/');
@@ -264,7 +300,7 @@ test.describe('advice switched on', () => {
     const refusal = await black.evaluate(() => new Promise<any>((resolve) => {
       const ws = (window as any).game.ws;
       ws.on('adviceRefused', resolve);
-      ws.send({ type: 'adviceAsk', session: sessionStorage.getItem('otb.advice.session'), adviser: 'arbiter',
+      ws.send({ type: 'adviceAsk', session: sessionStorage.getItem('otb.advice.session'), tab: window.name, adviser: 'arbiter',
         text: 'What should I play?' });
     }));
     expect(refusal).toMatchObject({ adviser: 'arbiter', message: ONLY_ON_YOUR_MOVE, closed: true });

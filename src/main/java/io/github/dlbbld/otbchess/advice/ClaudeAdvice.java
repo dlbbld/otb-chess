@@ -97,13 +97,18 @@ public final class ClaudeAdvice implements AdviceSource {
    * @return the full judgement, for the tests of the model: the verdict, the scope and the answer
    */
   public AdviceModel.Completion judge(Question question) {
-    if (budget.isExhausted()) {
+    if (!budget.beginCall()) {
       throw new IllegalStateException("daily limit reached");
     }
-    final AdviceModel.Completion completion = model
-        .complete(new AdviceModel.Request(system.get(question.adviser()), request(question)));
-    budget.spend(completion.usage());
-    return completion;
+    AdviceModel.Usage usage = AdviceModel.Usage.NONE;
+    try {
+      final AdviceModel.Completion completion = model.complete(new AdviceModel.Request(system.get(question.adviser()),
+          request(question)));
+      usage = completion.usage();
+      return completion;
+    } finally {
+      budget.finishCall(usage);
+    }
   }
 
   /** @return the instructions and documents of an adviser, as the model gets them */

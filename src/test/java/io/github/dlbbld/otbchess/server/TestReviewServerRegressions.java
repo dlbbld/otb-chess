@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ class TestReviewServerRegressions {
   private final GameWebSocketServer server = new GameWebSocketServer("127.0.0.1", 0);
 
   private static class Client {
-    final List<JsonObject> messages = new ArrayList<>();
+    final List<JsonObject> messages = new CopyOnWriteArrayList<>();
     boolean open = true;
     final WebSocket socket = (WebSocket) Proxy.newProxyInstance(WebSocket.class.getClassLoader(),
         new Class<?>[] {WebSocket.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -267,7 +267,7 @@ class TestReviewServerRegressions {
     assertEquals(0, white.count("gameResumed"));
 
     final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-    while (room.getSession().getClock().getRunningFor() != Side.WHITE && System.nanoTime() < deadline) {
+    while (black.count("gameResumed") == 0 && System.nanoTime() < deadline) {
       Thread.sleep(5);
     }
     assertEquals(Side.WHITE, room.getSession().getClock().getRunningFor());

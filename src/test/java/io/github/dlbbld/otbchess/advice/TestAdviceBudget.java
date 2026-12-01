@@ -117,6 +117,27 @@ class TestAdviceBudget {
   }
 
   @Test
+  void aDirectoryOrUnusableParentKeepsAdviceClosedOverRestart() throws Exception {
+    final Path parentFile = Files.createFile(dir.resolve("not-a-directory"));
+    for (final Path invalid : java.util.List.of(dir, parentFile.resolve("spend"))) {
+      assertTrue(new AdviceBudget(2, OPUS, clock, invalid).isExhausted());
+      assertFalse(new AdviceBudget(2, OPUS, clock, invalid).beginCall());
+    }
+  }
+
+  @Test
+  void anInterruptedCallLeavesTheDayReservedUntilAllUsageIsRecorded() {
+    final Path file = dir.resolve("spend");
+    final AdviceBudget budget = new AdviceBudget(2, OPUS, clock, file);
+    assertTrue(budget.beginCall());
+    assertTrue(budget.beginCall());
+    budget.finishCall(AdviceModel.Usage.NONE);
+    assertTrue(new AdviceBudget(2, OPUS, clock, file).isExhausted());
+    budget.finishCall(new AdviceModel.Usage(5000, 0, 0, 500));
+    assertEquals(0.03, new AdviceBudget(2, OPUS, clock, file).spentTodayUsd(), 1e-9);
+  }
+
+  @Test
   void aSumOfAnEarlierDayIsNotCarriedOver() throws Exception {
     final Path file = dir.resolve("advice-spend.txt");
     Files.writeString(file, "2026-11-30 1.500000\n");

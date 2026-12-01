@@ -2,11 +2,13 @@ import { createServer, IncomingMessage } from 'node:http';
 import { once } from 'node:events';
 import { AddressInfo } from 'node:net';
 
+export const TEST_API_KEY = 'test-key-not-a-real-one';
+
 /** A request as the server of the application sent it to the API. */
 export interface ApiCall {
   path: string;
-  /** The key, as the SDK sends it. */
-  key: string;
+  /** Keep only the comparison so a test failure can never print a received credential. */
+  usedTestKey: boolean;
   model: string;
   effort: string;
   /** The adviser's instructions and its documents. */
@@ -22,7 +24,8 @@ export interface Judgement {
 }
 
 /** What the stand-in answers: a judgement, or an error of the API by its HTTP status. */
-export type Responder = (call: ApiCall) => Judgement | { error: number };
+type ApiReply = Judgement | { error: number };
+export type Responder = (call: ApiCall) => ApiReply | Promise<ApiReply>;
 
 /** The visitor's message of a request, without its block. */
 export function messageOf(call: ApiCall): string {
@@ -53,7 +56,8 @@ export async function startFakeAnthropic(tokens = 1000) {
     const body = JSON.parse(await bodyOf(request) || '{}');
     const call: ApiCall = {
       path: request.url ?? '',
-      key: String(request.headers.authorization ?? request.headers['x-api-key'] ?? '').replace(/^Bearer /, ''),
+      usedTestKey: String(request.headers.authorization ?? request.headers['x-api-key'] ?? '').replace(/^Bearer /, '')
+        === TEST_API_KEY,
       model: body.model,
       effort: body.output_config?.effort,
       system: (body.system ?? []).map((block: { text: string }) => block.text),
@@ -61,7 +65,7 @@ export async function startFakeAnthropic(tokens = 1000) {
         : JSON.stringify(body.messages?.[0]?.content ?? ''),
     };
     calls.push(call);
-    const answer = responder(call);
+    const answer = await responder(call);
     response.setHeader('Content-Type', 'application/json');
     if ('error' in answer) {
       response.statusCode = answer.error;

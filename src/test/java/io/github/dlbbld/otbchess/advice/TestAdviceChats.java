@@ -37,6 +37,15 @@ class TestAdviceChats {
   }
 
   @Test
+  void restoringABoundChatRequiresBothTheSessionKeyAndItsTab() {
+    final Chat original = chats.open(null, "first");
+    original.add(Adviser.APP, From.PLAYER, "first tab question");
+    assertSame(original, chats.open(original.key(), "first"));
+    assertTrue(chats.open(original.key(), "second").messages(Adviser.APP).isEmpty());
+    assertTrue(chats.open(original.key()).messages(Adviser.APP).isEmpty());
+  }
+
+  @Test
   void aChatThatIsNotUsedForTheIdleTimeIsDeleted() {
     final Chat used = chats.open(null);
     final Chat idle = chats.open(null);

@@ -35,6 +35,7 @@ import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.ashlarchess.board.MoveSpecification;
 import io.github.dlbbld.otbchess.advice.AdviceSettings;
 import io.github.dlbbld.otbchess.advice.AdviceSource;
+import io.github.dlbbld.otbchess.advice.AnthropicModel;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponse;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponseType;
 import io.github.dlbbld.otbchess.arbiter.BoardMark;
@@ -65,6 +66,8 @@ public class GameWebSocketServer extends WebSocketServer {
   private static final int SESSION_TOKEN_LENGTH = 20;
 
   private final Map<String, GameRoom> gameRooms = new ConcurrentHashMap<>();
+  // A finished board authenticates its original player for advice only. It never gets a gameplay seat.
+  private final Map<WebSocket, AdviceHandler.FinishedBoard> finishedBoards = new ConcurrentHashMap<>();
   private final Map<WebSocket, String> playerGameMap = new ConcurrentHashMap<>();
   private final ScheduledExecutorService clockExecutor = Executors.newScheduledThreadPool(2);
 
@@ -119,6 +122,11 @@ public class GameWebSocketServer extends WebSocketServer {
       }
 
       @Override
+      public AdviceHandler.FinishedBoard finishedBoardOf(WebSocket conn) {
+        return finishedBoards.get(conn);
+      }
+
+      @Override
       public void announceIfEnded(GameRoom room) {
         checkGameEnded(room);
       }
@@ -140,7 +148,8 @@ public class GameWebSocketServer extends WebSocketServer {
     return new AdviceSettings(AdviceSettings.isOn(OtbChessServer.envStr("OTB_ADVICE", "off")),
         OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTION_CHARS", AdviceSettings.DEFAULT_MAX_QUESTION_CHARS),
         OtbChessServer.envLong("OTB_ADVICE_IDLE_MS", AdviceSettings.DEFAULT_IDLE_MS),
-        OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTIONS", AdviceSettings.DEFAULT_MAX_QUESTIONS));
+        OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTIONS", AdviceSettings.DEFAULT_MAX_QUESTIONS),
+        OtbChessServer.envLong("OTB_ADVICE_TIMEOUT_MS", AnthropicModel.DEFAULT_TIMEOUT.toMillis()));
   }
 
   /** @return the owner's settings of the advice feature, for the pages ({@code /api/advice}) */
@@ -171,6 +180,7 @@ public class GameWebSocketServer extends WebSocketServer {
   @Override
   public void onClose(WebSocket conn, int code, String reason, boolean remote) {
     System.out.println("Connection closed: " + conn.getRemoteSocketAddress());
+    finishedBoards.remove(conn);
     final String gameId = playerGameMap.remove(conn);
     if (gameId == null) {
       return;
@@ -506,6 +516,7 @@ public class GameWebSocketServer extends WebSocketServer {
         room.setBlackPlayer(conn);
       }
     } while (gameRooms.putIfAbsent(gameId, room) != null);
+    finishedBoards.remove(conn);
     playerGameMap.put(conn, gameId);
     usageLog.record(UsageLog.EVENT_CREATE, gameId);
 
@@ -613,6 +624,7 @@ public class GameWebSocketServer extends WebSocketServer {
       side = "black";
     }
 
+    finishedBoards.remove(conn);
     playerGameMap.put(conn, gameId);
 
     // Reconnect token for the joiner's seat (see handleResume).
@@ -733,6 +745,7 @@ public class GameWebSocketServer extends WebSocketServer {
     }
 
     if (room.getSession().isWaitingForRestoration()) {
+      room.getSession().recordRestorationEvent(side, event);
       forwardBoardEventToOpponent(room, side, eventData);
 
       final BitboardPosition afterPosition = optionalBoardState(json);
@@ -948,6 +961,7 @@ public class GameWebSocketServer extends WebSocketServer {
           // The press came in the delay after a restoration, where both boards are locked and wait for the
           // resume: this restart is that resume. Otherwise only the last sentence of the ruling changes.
           msg.addProperty("type", boardsAreLocked ? "gameResumed" : "clockRestarted");
+          pausedSession.setCallToExplain(side, response.renderedPlayerMessage() + CLOCK_HAS_RESTARTED);
           msg.addProperty("message", response.renderedPlayerMessage() + CLOCK_HAS_RESTARTED);
           msg.addProperty("style", "error");
           if (boardsAreLocked) {
@@ -1270,6 +1284,9 @@ public class GameWebSocketServer extends WebSocketServer {
     response.addProperty("invalidMove", result.invalidMove());
     response.addProperty("wrongTime", result.wrongTime());
     response.addProperty("repeatClaim", result.repeatClaim());
+    if (result.invalidMove() || result.wrongTime() || result.repeatClaim()) {
+      room.getSession().setCallToExplain(side, result.message());
+    }
     if (result.moveToPerform().isPresent()) {
       response.addProperty("mustExecuteMove", result.moveToPerform().get().toString());
     }
@@ -1670,6 +1687,7 @@ public class GameWebSocketServer extends WebSocketServer {
     // sees what happened passively; the PAUSE shows on both clocks via the clock update.
     final JsonObject msg = new JsonObject();
     msg.addProperty("type", "opponentClockPressed");
+    pausedSession.setCallToExplain(side, outcome.message());
     msg.addProperty("message", outcome.message());
     send(conn, msg);
 
@@ -1711,6 +1729,7 @@ public class GameWebSocketServer extends WebSocketServer {
     msg.addProperty("type", "clockRestarted");
     msg.addProperty("message", outcome.restartMessage());
     if (outcome.warned()) {
+      room.getSession().setCallToExplain(offender, outcome.restartMessage());
       msg.addProperty("style", "error");
     }
     room.sendToSide(offender, GSON.toJson(msg));
@@ -1763,6 +1782,9 @@ public class GameWebSocketServer extends WebSocketServer {
       BitboardPosition restorePosition) {
     if (room.getSession().getState() == GameState.ENDED) {
       return; // the action that asked for the restore also ended the game: the result is the answer
+    }
+    if ("error".equals(style)) {
+      room.getSession().setCallToExplain(side, message);
     }
     room.getSession().enterWaitingForRestoration(restorePosition);
     final JsonObject msg = new JsonObject();
@@ -1851,6 +1873,7 @@ public class GameWebSocketServer extends WebSocketServer {
       if (room.getSession().getState() == GameState.ENDED) {
         // A finished game cannot be resumed: the seat is not given back. The returning player is
         // shown how the game ended instead.
+        finishedBoards.put(conn, new AdviceHandler.FinishedBoard(room.getSession(), side));
         sendEndedGame(conn, gameId, room, side);
         return;
       }
@@ -1882,6 +1905,7 @@ public class GameWebSocketServer extends WebSocketServer {
 
     final JsonObject msg = new JsonObject();
     msg.addProperty("type", "resumeEnded");
+    msg.addProperty("callToExplain", session.getCallToExplain(side));
     msg.addProperty("gameId", gameId);
     msg.addProperty("side", side.name().toLowerCase());
     msg.addProperty("message", "This game has already ended.");
@@ -1907,6 +1931,7 @@ public class GameWebSocketServer extends WebSocketServer {
     // Swap the dropped socket for the new one and resend current state.
     room.setSocket(side, conn);
     room.setDisconnectedAt(side, null);
+    finishedBoards.remove(conn);
     playerGameMap.put(conn, gameId);
 
     // Tell the opponent the player is back — clears their disconnect countdown / Claim-victory
@@ -1925,6 +1950,7 @@ public class GameWebSocketServer extends WebSocketServer {
 
     final JsonObject msg = new JsonObject();
     msg.addProperty("type", "resync");
+    msg.addProperty("callToExplain", session.getCallToExplain(side));
     msg.addProperty("gameId", gameId);
     msg.addProperty("side", side.name().toLowerCase());
     msg.addProperty("token", room.getToken(side));
@@ -2194,6 +2220,11 @@ public class GameWebSocketServer extends WebSocketServer {
   private void sendArbiterResponse(GameRoom room, Side side, ArbiterResponse response, String suffix) {
     final JsonObject msg = new JsonObject();
     msg.addProperty("type", response.type().name().toLowerCase());
+    if (response.type() == ArbiterResponseType.MOVE_ACCEPTED) {
+      room.getSession().setCallToExplain(side, null);
+    } else if ("error".equals(response.style())) {
+      room.getSession().setCallToExplain(side, response.renderedPlayerMessage() + suffix);
+    }
     msg.addProperty("message", response.renderedPlayerMessage() + suffix);
     msg.addProperty("style", response.style());
 
