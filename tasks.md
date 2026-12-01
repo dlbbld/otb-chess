@@ -83,12 +83,13 @@ specified? Three read-only checks of the whole document against the code.
   restarts after 1.5 seconds with other texts; an invalidated draw offer stays on the screen; the wordings
   of touch-move, illegal-move and claim messages; reconnecting exists (it was listed as future work); the
   rulings during play; the lists of WebSocket messages; the colours of the arbiter panel; two test names.
-- [ ] Not specified, or only in technical terms - what a player sees and does: moving a piece with the
-  mouse and that a click is a touch; capturing, castling, en passant and promotion step by step in the
-  manual; which half of the clock is whose; where the arbiter's messages and the info window are and what
-  their colours mean; answering a draw offer; the result panel, Rematch and New Game; connection lost,
-  reload, opponent disconnected; the game code, Copy code and Abort game while waiting. An outline of a
-  complete player's guide (17 headings) exists from the check; the owner decides whether it is written.
+- [x] What a player sees and does is written down as a complete player's guide in `MANUAL.md` (2026-12-01),
+  from the start page to the end of a game: every setting with its default, joining and its failures, the
+  game page at a glance, moving, capturing, castling, en passant and promotion step by step, the clock and
+  which half is whose, the arbiter's messages and their colours, putting the position back, the buttons,
+  offering, answering and claiming a draw, the PGN, the result and the rematch, lost connections and coming
+  back, the advice chat. Every statement was checked against the code of the pages; nothing was run in a
+  browser for it, and the advisers have not been asked with it yet.
 - [ ] Not specified - on the server: the limits that protect a connection (message size, the count of
   invalid requests, allowed origins, the message at capacity); the expiry of a waiting room; what a clock
   press and a draw claim are answered with during an arbiter pause; the fields of `gameEnded` and the names
