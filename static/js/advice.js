@@ -37,12 +37,16 @@ class OtbAdvice {
     this.connect = connect;
     this.maxChars = config.maxQuestionChars || 1000;
     this.idleMinutes = config.idleMinutes || 30;
+    // To whom the questions are sent to be answered; empty while no adviser is connected.
+    this.provider = config.provider || '';
     this.chats = { arbiter: [], app: [] };
     // Whether the text box of an adviser is open: a request was granted and still holds.
     this.canWrite = { arbiter: false, app: false };
     // The question that was sent and is not answered yet.
     this.pending = { arbiter: null, app: null };
     this.notice = { arbiter: '', app: '' };
+    // The question that is sent as soon as the request for the arbiter is granted (the Explain button).
+    this.askOnGrant = null;
     this.shown = null;
     this.openedSocket = null;
     this.sessionWaiters = [];
@@ -78,9 +82,22 @@ class OtbAdvice {
     this.panel = panel;
     this.el = (id) => panel.querySelector('#' + id);
     this.el('adviceText').maxLength = this.maxChars;
-    this.el('adviceHint').textContent = 'Do not enter personal data. The chat is kept only in the'
-      + ' memory of the server, for this browser tab. It is deleted when you delete it, and after '
-      + this.idleMinutes + ' minutes without use.';
+    // The note on data protection. With an adviser connected, what is written leaves this server.
+    const hint = this.el('adviceHint');
+    if (this.provider) {
+      hint.append('Your questions are answered by Claude, an AI model of ' + this.provider + '. What you'
+        + ' write here - and for the arbiter the record of your game - is sent to ' + this.provider
+        + ' for that, without your address or any other data about you. ');
+      const link = document.createElement('a');
+      link.href = 'https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'How ' + this.provider + ' handles it.';
+      hint.append(link, ' ');
+    }
+    hint.append('Do not enter personal data. On this server the chat is kept only in memory, for this'
+      + ' browser tab. It is deleted when you delete it, and after ' + this.idleMinutes
+      + ' minutes without use.');
 
     this.el('adviceForm').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -220,8 +237,9 @@ class OtbAdvice {
 
   // === Requesting ===
 
-  async request(adviser) {
+  async request(adviser, askOnGrant = null) {
     // The panel shows the earlier conversation at once; the text box waits for the server.
+    this.askOnGrant = askOnGrant;
     this.shown = adviser;
     this.notice[adviser] = '';
     this.canWrite[adviser] = false;
@@ -235,8 +253,26 @@ class OtbAdvice {
     const adviser = data.adviser;
     this.canWrite[adviser] = !!data.granted;
     this.notice[adviser] = data.granted ? '' : (data.message || '');
+    const question = adviser === 'arbiter' ? this.askOnGrant : null;
+    if (adviser === 'arbiter') this.askOnGrant = null;
     this.render();
-    if (data.granted && this.shown === adviser) this.el('adviceText').focus();
+    if (!data.granted || this.shown !== adviser) return;
+    if (question && this.pending[adviser] === null) {
+      this.el('adviceText').value = question;
+      this.ask();
+    } else {
+      this.el('adviceText').focus();
+    }
+  }
+
+  // The player's right to have a call explained: one click on "Explain" beside the arbiter's call
+  // requests arbiter advice and asks for the explanation. The same condition holds as for any
+  // question to the arbiter - the server refuses the request while the player is not on move - and
+  // the arbiter explains from the record of the game, not from the text sent here.
+  explain(call) {
+    const text = String(call || '').trim();
+    if (!text) return;
+    this.request('arbiter', ('Please explain this call: "' + text + '"').slice(0, this.maxChars));
   }
 
   // The player pressed their clock: the text box of the arbiter closes at once, and what was typed

@@ -116,6 +116,8 @@ test.describe('advice switched on', () => {
     await expect(textBox(page)).toBeFocused();
     await expect(page.locator('#adviceHint')).toContainText('Do not enter personal data.');
     await expect(page.locator('#adviceHint')).toContainText('after 30 minutes without use');
+    // No adviser is connected on this server: nothing leaves it, and the note says nothing else.
+    await expect(page.locator('#adviceHint')).not.toContainText('Anthropic');
     await ask(page, 'How do I flip the board?');
     await expect(messages(page)).toHaveText(['How do I flip the board?', APP_STAND_IN]);
     await expect(messages(page).nth(0)).toHaveClass(/from-player/);

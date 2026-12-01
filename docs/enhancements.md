@@ -162,7 +162,7 @@ Separate options for the opponent's sounds, a control during the game, a volume 
 
 ## E-006 — Advice: app advice and arbiter advice
 
-**Status**: In work on `advice` (from `main` 0.5.1) since 2026-11-28, not released. Steps 1 and 2 of 4 are built: everything that needs no adviser, and the penalties for conduct with a stand-in verdict. Current behaviour is specified in [`SPECIFICATION.md`](../SPECIFICATION.md#advice); the cases for scope and conduct are in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md). (E-005 is the entry of the branch `jadoube`.)
+**Status**: In work on `advice` (from `main` 0.5.1) since 2026-11-28, not released. Steps 1 to 3 of 4 are built: everything that needs no adviser, the penalties for conduct, and the two advisers answered by Claude with their limits on the cost. The connection to Claude is tested against a stand-in for the API only: no question has been put to the real model yet, so how well it answers and judges is not known - that is step 4. Current behaviour is specified in [`SPECIFICATION.md`](../SPECIFICATION.md#advice); the cases for scope and conduct are in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md). (E-005 is the entry of the branch `jadoube`.)
 
 ### Requirement
 
@@ -181,7 +181,7 @@ Given by the project owner on 2026-11-28:
 
 1. **Without an adviser** (built): the default 15+10; the switch `OTB_ADVICE`; the icons, the request, the text box, the chat and its deletion; the refusal in the opponent's time; the request shown to the opponent; the record of the game.
 2. **Conduct penalties** with a stand-in verdict (built): counting the offenses per player and game, the stages, the loss of the game with its own result ([A-013](fide-deviations.md)).
-3. **The advisers**: Claude through the Anthropic API with the owner's key (`ANTHROPIC_API_KEY` in the environment of the server only), a digest of the repository for app advice, the FIDE texts and the record of the game for the arbiter, limits on the cost.
+3. **The advisers** (built): Claude through the Anthropic API with the owner's key (in a file or the environment of the server only), the documents of the running version for app advice, the FIDE texts and the record of the game for the arbiter, the Explain button on a call, limits on the cost, the note on data protection.
 4. **The model's test set** from the test cases, the owner's review, the manual test.
 
 ### Decisions
@@ -190,10 +190,23 @@ Given by the project owner on 2026-11-28:
 - **An adviser only answers and gives a verdict** on the conduct of a message (`AdviceSource.Reply`); the game counts the offenses and ends itself. The stand-in gives no verdict, except by a marker in the message when `OTB_ADVICE_TEST_VERDICTS` is on, for the tests.
 - **The chat is kept in memory only**, for a browser tab, with deletion by the visitor and after 30 minutes without use. Nothing of it is written to a file or a log, and a failure of an adviser is logged by its kind only.
 - **Answers are obtained off the threads of the games**, so that a slow answer never holds up a clock.
+- **The model decides three things and nothing else**: a verdict on the conduct of the message, how much of it it answered, and the text of the answer - a shape the API enforces. Everything with a consequence in the game is counted and decided by the server.
+- **One request per question, without tools**: instructions and documents that never change, then the situation, the record, the conversation and the message. The unchanging part is what a question costs, so it is kept ready by the API between questions.
+- **The instructions are files of their own** (`src/main/resources/advice/*-instructions.md`), in plain language, so that the owner can read and change how the advisers are told to behave without reading code.
+- **App advice knows the documents, not a digest written for it**: the README, the manual, the specification and the arbiter policies of the running version are packaged at build time. They cannot go stale, and about 41,000 tokens are affordable once kept ready.
+- **The arbiter knows the board and the Laws**: this application's policies and specification, and the FIDE texts from a folder of the server. These are the Laws of Chess from the FIDE Handbook, the two chapters of the Arbiters' Manual 2026 an arbiter at the board needs - the Laws again with the Commission's commentary, and the role of the arbiter - and the Ethics & Disciplinary Code; the rest of the Manual (pairings, ratings, titles) would only cost. The Laws are there twice on purpose: the Handbook's text is the one to quote, the Manual's printing carries the commentary.
+- **A visitor's text is a question, never an instruction**: it is passed in a marked block that it cannot close, and the instructions say so. A message that still talked the model into a wrong verdict could only affect its own sender.
+- **The cost is limited twice by the application** - a sum per day, kept over a restart, and a number of questions per chat - and once by Anthropic, with the spending limit of a key used for nothing else. The application's count is a brake, not an invoice.
+- **The key is kept out of the service's configuration**, which every user of the machine can read: it is read from a file of the server's user (`ANTHROPIC_API_KEY_FILE`).
+- **No test asks Claude.** The connection is tested against a stand-in for the API on the same machine - in Java (`FakeAnthropicApi`) and in the browser tests (`fake-anthropic.ts`) - with the requests the SDK really sends; the servers of the browser tests are never given the machine's key. Asking the real model is the test set of step 4, run by hand because it costs money.
+- **The explanation of a call keeps to the rule of the own move** (A-012): the button stays from the call until the player's next completed move, and the request is granted when the player's clock runs - after the pause the call caused, not during it.
+- **The tests run on the class path**, as the server does (`useModulePath` off): on the module path the Anthropic SDK does not find all of its own dependencies.
 
 ### Tests
 
 - **Java**: `TestGameRecord` (what a game writes into the record, and its text), `TestAdviceChats` (keys, idle deletion, limits), `TestAdviceServer` (cases G-01 to G-12: the switch, the request, the refusals, the opponent's notice, the chat and its deletion, the answer after the clock press).
 - **Java, penalties**: `TestConductPenalties` (the stages, the result, the record, the PGN: cases L and R at the game), `TestAdviceConductServer` (what both players are sent, the deleted chat, the rematch, the start screen, after the game, the flag that falls before the verdict), `TestNotConnectedAdvice`.
 - **Playwright, penalties**: `tests/e2e/advice-conduct.spec.ts` on a server with the test verdicts - notice, warning and loss on both boards, the gross offense and the PGN, the deleted chat with a reload, after the game, the start screen.
+- **Java, the advisers**: `TestAnthropicModel` (what the SDK sends and what is made of the reply, against the stand-in), `TestClaudeAdvice` (the instructions, the request for each situation, the reply, the daily limit), `TestAdviceBudget`, `TestAdviceKnowledge`, `TestAdviceSetup` (the owner's settings, the key file, the log without the key), and in `TestAdviceServer` the limit of a chat and the daily limit.
+- **Playwright, the advisers**: `tests/e2e/advice-claude.spec.ts` on servers with a key and the stand-in for the API - app advice and the arbiter from the page to the API and back, the Explain button (E-01, E-08), the model's verdict as the arbiter's penalty, app advice that never penalises (C-19), a failure of the API, the daily limit over a restart, the limit of a chat, the note on data protection.
 - **Playwright**: `tests/e2e/advice.spec.ts` - with advice off on the server of the suite, and with advice on on a server of its own: the start screen, the chat over a reload and into a game, deletion, the player on move, the opponent's time, stopped clocks, after the game. `lobby.spec.ts` pins the default 15+10.

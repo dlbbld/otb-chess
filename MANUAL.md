@@ -83,3 +83,22 @@ The arbiter intervenes when a supported rule requires it. If the position must b
 **Touch-move comes first.** You have to move the piece you touched first, if it can move - also after an illegal move was taken back. If you move another piece instead, the arbiter rules a touch-move violation, whether or not that move would have been legal, and asks for the touched piece. This is not counted as an illegal move. An illegal move with the touched piece itself is an illegal move.
 
 **Circles on the board** show what the arbiter's ruling is about, on both boards: green for what you have to play - the piece you have to move or capture, or the start and end square of a move you had already made when you changed the position again - and red for the start and end square of an illegal move.
+
+## Advice
+
+If the host has switched advice on, two advisers can be asked, each by its own icon - on the start page in the section **Advice**, in a game in the row of buttons under the board:
+
+- **Arbiter advice** (a chessboard with a question mark): the rules of chess and the arbiter's calls in your game.
+- **App advice** (a window with a question mark): how to use this application.
+
+Advice is requested first, as you would raise your hand at a board: click the icon, and a text box opens beside the board. Write your question and press Enter. Each adviser answers only its own subject, and each has its own conversation.
+
+**The arbiter in a game** can be asked only while you have the move and your clock is running. The clock is not stopped: asking costs your own time. Your opponent sees that you have asked the arbiter, but nothing of what is said. When you press your clock the text box closes; on your next move you request advice again. Before and after the game the arbiter can be asked at any time. App advice can always be asked.
+
+**The arbiter explains, it does not advise on the game.** It explains a rule but does not apply it to your position - it tells you how castling works, not whether you may castle now - and it never says what to play or who stands better.
+
+**Explain the call.** When the arbiter has made a call against you - for example a touch-move violation - the button **Explain the call** appears below the arbiter's message. One click asks the arbiter to explain that call in more detail. If the clocks are stopped, restore the position first: the arbiter answers as soon as your clock runs again. The button stays until you have completed your move.
+
+**Offensive language** towards the arbiter or about your opponent is penalised by the arbiter: a notice, then a warning, then the loss of the game; a gross insult loses the game at once.
+
+**Your data.** The questions are answered by an AI model (Claude, by Anthropic): what you write, and for the arbiter the record of your game, is sent there for the answer, without your address or other data about you. Do not enter personal data. The chat is kept only in the memory of the server, for your browser tab; **Delete chat** deletes it at once, and it is deleted after 30 minutes without use. Advice may be closed when the host's daily limit is reached.

@@ -258,19 +258,102 @@ every file under the grantee's own ownership and does not need `delete_child` ag
 - **Roll back**: check out the previous tag and repeat the rebuild and restart. The game state is
   in memory only, so a restart ends running games — deploy when the site is idle.
 
+## Advice (E-006)
+
+Advice is **off** unless the owner switches it on, and every answer costs money. Everything is set
+in the `EnvironmentVariables` of the **installed** app plist
+(`/Library/LaunchDaemons/io.github.dlbbld.otbchess.app.plist`); the plist in the repository leaves
+advice out. After a change, restart the app (which ends running games).
+
+**1. The key.** Create a key for otb-chess alone in the Claude Console, with a spending limit of
+its own - that limit is the hard stop, whatever this application counts. The installed plist can be
+read by every user of the machine, so the key does not go into it. Put it into a file that only the
+user of the server can read, and name the file in the plist:
+
+```sh
+sudo -u chess-server sh -c 'umask 077; mkdir -p ~/.config/otb-chess; cat > ~/.config/otb-chess/anthropic-key'
+# paste the key, press Return, then Ctrl-D
+```
+
+```xml
+<key>ANTHROPIC_API_KEY_FILE</key>
+<string>/Users/chess-server/.config/otb-chess/anthropic-key</string>
+```
+
+The key is never written into the repository, a log or a chat. (`ANTHROPIC_API_KEY`, the key itself
+in the environment, also works, for a machine where the environment is private.) The server warns
+at the start if other users can read the key file.
+
+**2. The FIDE texts** for the arbiter are not part of the repository. On the iMac they are in
+`/Users/Shared/fide-documents` (see its `README.md`): `pdf/` holds FIDE's documents as downloaded,
+`arbiter/` the text files the arbiter answers from - the Laws of Chess from the FIDE Handbook,
+chapters 1 and 2 of the Arbiters' Manual 2026 and the Ethics & Disciplinary Code 2022 - built from
+the PDFs by `build-arbiter-texts.py`. The server reads every `.txt` and `.md` file of the
+folder named here when it starts, in the order of the file names:
+
+```xml
+<key>OTB_ADVICE_FIDE_DIR</key>
+<string>/Users/Shared/fide-documents/arbiter</string>
+```
+
+Without it the arbiter answers from the model's own knowledge of the Laws, and the log says so.
+
+**3. The switch and the limits.**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTB_ADVICE` | off | `on` offers advice. |
+| `OTB_ADVICE_DAILY_LIMIT_USD` | `2` | What the advisers may cost in a day. At the limit advice closes until the next day. |
+| `OTB_ADVICE_SPEND_FILE` | `logs/advice-spend.txt` | Where the sum of the day is kept (a date and an amount). On the iMac: `/Users/chess-server/Library/Logs/otb-chess/advice-spend.txt`. |
+| `OTB_ADVICE_MAX_QUESTIONS` | `50` | Questions one browser tab may ask in all. |
+| `OTB_ADVICE_MODEL` | `claude-opus-5-5` | The model. |
+| `OTB_ADVICE_EFFORT` | `low` | `low`, `medium` or `high`: how much the model reasons. More is slower and dearer, and a player's clock runs while they wait. |
+| `OTB_ADVICE_KEEP_READY` | `5m` | `5m` or `1h`: how long the API keeps the advisers' documents ready between questions (see the cost below). |
+| `OTB_ADVICE_TIMEOUT_MS` | `60000` | How long an answer is waited for. |
+| `OTB_ADVICE_PRICE_INPUT`, `_OUTPUT`, `_CACHE_READ`, `_CACHE_WRITE` | by model | US dollars per million tokens, for a model whose prices the application does not know (it knows `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2`). |
+| `OTB_ADVICE_MAX_QUESTION_CHARS` | `1000` | The longest question. |
+| `OTB_ADVICE_IDLE_MS` | `1800000` | After how long without use a chat is deleted. |
+
+At the start the log (`app.log`) names the model, the limit, what was spent today and the size of
+the documents - never the key:
+
+```text
+[advice] connected: model claude-opus-5-5, effort low, documents kept ready for five minutes, daily limit $2.00 (spent today $0.00); app advice knows 4 documents (169,000 characters), the arbiter 6 (539,000 characters, 4 of them FIDE texts)
+```
+
+**What a question costs.** Nearly all of it is the documents that go along with every question:
+about 42,000 tokens for app advice and about 135,000 for the arbiter with the FIDE texts of the
+iMac (estimated at four characters a token; not measured against the API yet). With
+`claude-opus-5-5`:
+
+| | App advice | Arbiter |
+|---|---|---|
+| First question, or the first after the documents were dropped | about $0.22 | about $0.70 |
+| A further question while the documents are kept ready | about $0.02 | about $0.04 |
+
+With the default daily limit of $2 that is about three first questions to the arbiter. With
+`OTB_ADVICE_KEEP_READY=1h` the first question costs 1.6 times as much (about $0.35 and $1.10) and
+every question in the following hour the low price. That pays as soon as an adviser is asked a
+second time in an hour, but not within five minutes. Fewer or shorter FIDE texts in the folder, or
+a cheaper model, lower the cost; whether a cheaper model still judges well is for the test set to
+show.
+
+**Data protection.** With the advisers connected, a question, the conversation before it and - for
+the arbiter - the record of the game are sent to Anthropic. No address or other data of the
+visitor is sent. Anthropic's statements on how long it keeps API data and that it does not train on
+it by default: <https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data>,
+<https://platform.claude.com/docs/en/manage-claude/api-and-data-retention>. The note under the
+text box tells the visitor.
+
 ## Reference
 
 - Logs: `~/Library/Logs/otb-chess/{app,caddy,cloudflared,usage}.log`
 - Tunnel config + creds: `~/.cloudflared/config.yml`, `~/.cloudflared/<TUNNEL_ID>.json`, `cert.pem`
 - App env: `OTB_BIND_HOST`, `OTB_HTTP_PORT`, `OTB_WS_PORT`, `OTB_CADDY_LISTEN`, `OTB_MAX_GAMES`,
   `OTB_ROOM_TTL_MS`, `OTB_ENDED_ROOM_TTL_MS`, `OTB_MAX_MSG_CHARS`, `OTB_MAX_VIOLATIONS`, `OTB_WS_ALLOWED_ORIGINS`,
-  `OTB_USAGE_LOG`, `OTB_USAGE_RETENTION_DAYS`, `OTB_DISCONNECT_GRACE_MS`, `OTB_ADVICE`,
-  `OTB_ADVICE_MAX_QUESTION_CHARS`, `OTB_ADVICE_IDLE_MS`. (`OTB_ADVICE_TEST_VERDICTS` is for the
-  automated tests of the penalties only and is never set on the site.)
-- Advice (E-006) is **off** unless `OTB_ADVICE` is `on`: add the key with the string `on` to the
-  `EnvironmentVariables` of the installed app plist and restart the app; remove it, or set `off`,
-  to switch advice off again. The plist in the repository leaves it out. The advisers are not
-  connected yet: with advice on, a question is answered by a stand-in that says so.
+  `OTB_USAGE_LOG`, `OTB_USAGE_RETENTION_DAYS`, `OTB_DISCONNECT_GRACE_MS`, and for advice the
+  variables of the next section. (`OTB_ADVICE_TEST_VERDICTS` is for the automated tests of the
+  penalties only and is never set on the site.)
 - Finished rooms are retained for at least 30 minutes after the result
   (`OTB_ENDED_ROOM_TTL_MS`, milliseconds). After that, a room is reclaimed only when
   both players are disconnected. Cleanup runs periodically and before new game creation;

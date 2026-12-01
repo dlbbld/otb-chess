@@ -27,14 +27,37 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   every stage, a flag that fell first stands, the stages after the game and on the start screen ending in the
   arbiter ending the conversation. Policy A-013. `TestConductPenalties`, `TestAdviceConductServer`,
   `TestNotConnectedAdvice`, `advice-conduct.spec.ts`. No message gets a verdict until an adviser is connected.
-- [ ] Step 3: the advisers - Claude through the API with the owner's key in the environment of the server,
-  a digest of the repository for app advice, the FIDE texts (kept outside the repository) and the record of
-  the game for the arbiter, limits on the cost, the "Explain" button on a call. Needs from the owner: a key
-  for otb-chess, the FIDE documents, a daily spending limit.
-- [ ] Step 4: the model's test set from the test cases, the owner's review, the manual test on the ThinkPad.
+- [x] Policy A-012 and A-013: the article numbers checked against the FIDE texts (Laws of Chess 2023 in the
+  FIDE Handbook, Ethics & Disciplinary Code 2022) on 2026-12-01.
+- [x] **The advisers** (step 3): Claude through the Anthropic API (official Java SDK 3.3.0; model, effort,
+  timeout and how long the documents are kept ready are settings), the key from a file of the server's user
+  (`ANTHROPIC_API_KEY_FILE`) or the environment. One request per question: instructions
+  (`src/main/resources/advice/*-instructions.md`) and documents that never change, then the situation, the
+  record, the conversation and the message; the reply is a verdict, a scope and a text, enforced by the API.
+  App advice knows the README, the manual, the specification and the arbiter policies of the running version;
+  the arbiter the policies, the specification and the FIDE texts of `OTB_ADVICE_FIDE_DIR`. The button
+  **Explain the call** on a call against the player. Limits: a sum per day kept over a restart
+  (`OTB_ADVICE_DAILY_LIMIT_USD`, default 2), questions per chat (`OTB_ADVICE_MAX_QUESTIONS`, 50). The note on
+  data protection under the text box. `TestAnthropicModel`, `TestClaudeAdvice`, `TestAdviceBudget`,
+  `TestAdviceKnowledge`, `TestAdviceSetup`, `TestAdviceServer`, `advice-claude.spec.ts` - all against a
+  stand-in for the API: **no question has been put to the real model yet.**
+- [x] The FIDE documents of the owner (from `~/Downloads/2026`) are in `/Users/Shared/fide-documents` on the
+  iMac, readable by the server's user: `pdf/`, `text/` (all converted) and `arbiter/` (what the arbiter is
+  given: the Laws of Chess from the FIDE Handbook, chapters 1 and 2 of the Arbiters' Manual 2026 - the role
+  of the arbiter, the Laws with the commentary - and the Ethics & Disciplinary Code 2022). The PDF of the
+  Laws has no extractable text: it was read with the text recognition of macOS and compared line by line
+  with the Manual's printing (`ocr/laws-from-pdf.py`, see the README of the folder).
+- [ ] To go live on the iMac (the owner, see `SETUP.md`, section Advice): a key for otb-chess alone with a
+  spending limit at Anthropic, in the key file of `chess-server`; `OTB_ADVICE`, `ANTHROPIC_API_KEY_FILE`,
+  `OTB_ADVICE_FIDE_DIR`, `OTB_ADVICE_SPEND_FILE` and the daily limit in the installed plist; a deploy.
+- [ ] Step 4: the model's test set from the test cases (costs money - ask before running), the owner's review
+  of the answers and of the two instruction files, the manual test on the ThinkPad.
+- [ ] Measure with the real API what a question costs and how long an answer takes (now estimated: about
+  $0.70 for a first question to the arbiter and $0.04 for a further one within five minutes), and decide
+  with that on the model, the effort, `OTB_ADVICE_KEEP_READY` and how much of the FIDE texts the arbiter gets.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
-- [ ] Privacy notice: say what is sent to Anthropic and how long it is kept there, once the advisers are
-  connected.
+  New under point 2: a call that stops the clocks is explained after the pause, not during it.
+- [ ] Nothing of the advisers was run on Windows.
 
 ## 0.5.1 — Quick Restart
 

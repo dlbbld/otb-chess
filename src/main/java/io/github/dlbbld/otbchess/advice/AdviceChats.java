@@ -69,6 +69,8 @@ public final class AdviceChats {
     // opponent). Kept apart from the messages: deleting the chat does not erase them.
     private final ConductLadder conduct = new ConductLadder();
     private boolean arbiterEndedConversation;
+    // The questions put to the advisers in all. Kept apart from the messages: deleting the chat does not reset it.
+    private int questions;
     private long lastUsedMs;
 
     private Chat(String key, long nowMs) {
@@ -121,6 +123,16 @@ public final class AdviceChats {
 
     public synchronized boolean hasArbiterEndedConversation() {
       return arbiterEndedConversation;
+    }
+
+    /** Counts a question that is passed to an adviser. */
+    public synchronized void countQuestion() {
+      questions++;
+    }
+
+    /** @return how many questions this chat has put to the advisers, deleted ones included */
+    public synchronized int questions() {
+      return questions;
     }
 
     /** Deletes one conversation. */

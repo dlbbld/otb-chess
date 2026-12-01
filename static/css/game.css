@@ -459,6 +459,25 @@ body:has(.game-layout) {
   color: #ffd93d;
 }
 
+/* Advice (E-006): asks the arbiter to explain the call above. */
+.explain-call-btn {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border: 1px solid #8a8178;
+  border-radius: 4px;
+  background: transparent;
+  color: #e8e0d4;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.explain-call-btn:hover {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+
 .arbiter-buttons {
   display: flex;
   gap: 6px;
@@ -1064,4 +1083,9 @@ body:has(.game-layout) {
   color: #8a8178;
   font-size: 11px;
   line-height: 1.35;
+}
+
+.advice-hint a {
+  color: inherit;
+  text-decoration: underline;
 }

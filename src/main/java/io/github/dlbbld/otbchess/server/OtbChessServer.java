@@ -80,7 +80,7 @@ public class OtbChessServer {
       // Tells the pages whether the owner has switched advice on (E-006), so that they show its
       // buttons only then, and how long a question may be.
       httpServer.createContext("/api/advice", exchange -> {
-        final byte[] body = adviceJson(wsServer.adviceSettings());
+        final byte[] body = adviceJson(wsServer.adviceSettings(), wsServer.adviceProvider());
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.sendResponseHeaders(200, body.length);
@@ -185,12 +185,16 @@ public class OtbChessServer {
   }
 
   // Package-private for TestOtbChessServer.
-  static byte[] adviceJson(io.github.dlbbld.otbchess.advice.AdviceSettings settings) {
+  static byte[] adviceJson(io.github.dlbbld.otbchess.advice.AdviceSettings settings,
+      java.util.Optional<String> provider) {
     final JsonObject obj = new JsonObject();
     obj.addProperty("enabled", settings.enabled());
     obj.addProperty("maxQuestionChars", settings.maxQuestionChars());
-    // For the note under the text box: how long an unused chat is kept.
+    // For the note under the text box: how long an unused chat is kept, and to whom the questions are sent.
     obj.addProperty("idleMinutes", Math.max(1, settings.idleMs() / 60000));
+    if (settings.enabled()) {
+      provider.ifPresent(name -> obj.addProperty("provider", name));
+    }
     return GSON.toJson(obj).getBytes(StandardCharsets.UTF_8);
   }
 

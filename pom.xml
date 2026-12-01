@@ -41,6 +41,11 @@
 			<version>2.13.1</version>
 		</dependency>
 		<dependency>
+			<groupId>com.anthropic</groupId>
+			<artifactId>anthropic-java</artifactId>
+			<version>3.3.0</version>
+		</dependency>
+		<dependency>
 			<groupId>org.apache.logging.log4j</groupId>
 			<artifactId>log4j-api</artifactId>
 			<version>2.25.3</version>
@@ -81,8 +86,36 @@
 				</includes>
 				<filtering>true</filtering>
 			</resource>
+			<!-- What app advice answers from, and what the arbiter knows of this board (E-006): the
+			     documents of this very version go into the application as advice/app/*.md. -->
+			<resource>
+				<directory>${project.basedir}</directory>
+				<targetPath>advice/app</targetPath>
+				<includes>
+					<include>README.md</include>
+					<include>MANUAL.md</include>
+					<include>SPECIFICATION.md</include>
+				</includes>
+			</resource>
+			<resource>
+				<directory>${project.basedir}/docs</directory>
+				<targetPath>advice/app</targetPath>
+				<includes>
+					<include>fide-deviations.md</include>
+				</includes>
+			</resource>
 		</resources>
 		<plugins>
+			<!-- The tests run on the class path, as the server itself does (java -jar, mvn exec:java).
+			     On the module path the Anthropic SDK does not find all of its own dependencies. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<version>3.2.5</version>
+				<configuration>
+					<useModulePath>false</useModulePath>
+				</configuration>
+			</plugin>
 			<!-- Runnable jar: Main-Class plus a classpath pointing at the dependency jars copied
 			     into target/lib (see maven-dependency-plugin below). Lets
 			     `java -jar target/otb-chess.jar` launch the server directly, which the

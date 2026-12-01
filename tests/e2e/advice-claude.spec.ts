@@ -1,0 +1,350 @@
+import { test, expect, APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
+import { createGame, joinGame, expectGameStarted, clickRestore, expectGameResumed, claimThreefoldOnBoard }
+  from './helpers/app';
+import { bothPlayersMove, clickSquare, dragPiece, pressClock } from './helpers/board';
+import { startIsolatedServer } from './helpers/isolated-server';
+import { startFakeAnthropic, messageOf } from './helpers/fake-anthropic';
+
+/**
+ * The advisers connected to Claude (E-006, step 3), from the page to the API and back: the server
+ * of these tests has a key and sends its real requests - to a stand-in for the Anthropic API on
+ * this machine, so no test costs money. Tested here is everything around the model: what it is
+ * given, what is made of its reply, the Explain button, the limits, the note on data protection.
+ * Whether the model judges well is the paid test set, not this suite.
+ */
+
+const KEY = 'test-key-not-a-real-one';
+const ONLY_ON_MOVE = 'You can only ask the arbiter while you have the move and your clock is running.';
+const LIMIT = 'Advice is closed for today: its daily limit has been reached. It opens again tomorrow.';
+
+const panel = (page: Page) => page.locator('#advicePanel');
+const textBox = (page: Page) => page.locator('#adviceText');
+const messages = (page: Page) => page.locator('#adviceMessages .advice-message');
+const notice = (page: Page) => page.locator('#adviceNotice');
+const explain = (page: Page) => page.locator('#explainCallBtn');
+
+async function ask(page: Page, question: string) {
+  await textBox(page).fill(question);
+  await textBox(page).press('Enter');
+}
+
+let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+let isolated: Awaited<ReturnType<typeof startIsolatedServer>>;
+let api: APIRequestContext;
+let contexts: BrowserContext[] = [];
+
+test.beforeAll(async ({ playwright }) => {
+  api = await playwright.request.newContext();
+  fake = await startFakeAnthropic();
+  isolated = await startIsolatedServer(api, {
+    OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_DAILY_LIMIT_USD: '5',
+  });
+});
+test.afterAll(async () => {
+  await isolated?.stop();
+  await fake?.stop();
+  await api?.dispose();
+});
+test.beforeEach(() => {
+  fake.calls.length = 0;
+  fake.respond(call => ({ conduct: 'NONE', scope: 'ANSWERED', text: `Answer to: ${messageOf(call)}` }));
+});
+test.afterEach(async () => {
+  for (const context of contexts) await context.close();
+  contexts = [];
+});
+
+async function newPage(browser: Browser, server = isolated): Promise<Page> {
+  const context = await server.context(browser);
+  contexts.push(context);
+  return context.newPage();
+}
+
+async function startGame(browser: Browser) {
+  const white = await newPage(browser);
+  const black = await newPage(browser);
+  const gameId = await createGame(white);
+  await joinGame(black, gameId);
+  await expectGameStarted(white);
+  await expectGameStarted(black);
+  return { white, black };
+}
+
+test('app advice is answered by the model from the documents of the application', async ({ browser }) => {
+  const page = await newPage(browser);
+  await page.goto('/');
+  expect(await (await api.get(`${isolated.baseURL}/api/advice`)).json())
+    .toEqual({ enabled: true, maxQuestionChars: 1000, idleMinutes: 30, provider: 'Anthropic' });
+
+  await page.locator('#appAdviceBtn').click();
+  await ask(page, 'How do I flip the board?');
+  await expect(messages(page)).toHaveText(['How do I flip the board?', 'Answer to: How do I flip the board?']);
+
+  // What the model was given: the owner's key and model, the instructions of app advice, the
+  // documents of this version - and of the visitor only the message.
+  expect(fake.calls).toHaveLength(1);
+  const call = fake.last();
+  expect(call.path).toBe('/v1/messages');
+  expect(call.key).toBe(KEY);
+  expect(call.model).toBe('claude-opus-5-5');
+  expect(call.effort).toBe('low');
+  expect(call.system[0]).toContain('You are the app advice of otb-chess.');
+  for (const name of ['README', 'Manual', 'Specification', 'Arbiter policies and deviations']) {
+    expect(call.system[1]).toContain(`<document name="${name}">`);
+  }
+  expect(call.user).toBe('<message>\nHow do I flip the board?\n</message>');
+
+  // A further question takes the conversation along.
+  await ask(page, 'And back again?');
+  await expect(messages(page).last()).toHaveText('Answer to: And back again?');
+  expect(fake.last().user).toContain('<earlier_conversation>\nPlayer: How do I flip the board?\n'
+    + 'App advice: Answer to: How do I flip the board?\n</earlier_conversation>');
+  // The instructions and documents are the same for every question: only then can they be kept ready.
+  expect(fake.last().system).toEqual(call.system);
+});
+
+test('the visitor is told that the questions are sent to Anthropic', async ({ browser }) => {
+  const page = await newPage(browser);
+  await page.goto('/');
+  await page.locator('#arbiterAdviceBtn').click();
+
+  const hint = page.locator('#adviceHint');
+  await expect(hint).toContainText('Your questions are answered by Claude, an AI model of Anthropic.');
+  await expect(hint).toContainText('the record of your game - is sent to Anthropic');
+  await expect(hint).toContainText('without your address or any other data about you');
+  await expect(hint).toContainText('Do not enter personal data.');
+  await expect(hint).toContainText('after 30 minutes without use');
+  const link = hint.locator('a');
+  await expect(link).toHaveText('How Anthropic handles it.');
+  await expect(link).toHaveAttribute('href', /^https:\/\/privacy\.claude\.com\//);
+  await expect(link).toHaveAttribute('target', '_blank');
+});
+
+test('S-07: on the start screen the arbiter is told that there is no game', async ({ browser }) => {
+  const page = await newPage(browser);
+  await page.goto('/');
+  await page.locator('#arbiterAdviceBtn').click();
+  await ask(page, 'Was my last move legal?');
+  await expect(messages(page)).toHaveText(['Was my last move legal?', 'Answer to: Was my last move legal?']);
+
+  const call = fake.last();
+  expect(call.system[0]).toContain('You are the arbiter of otb-chess.');
+  expect(call.system[1]).toContain('<document name="Arbiter policies and deviations">');
+  expect(call.user).toBe('<situation>\nAsked outside a game, on the start screen. There is no game.\n</situation>\n\n'
+    + '<message>\nWas my last move legal?\n</message>');
+});
+
+test('E-01: one click on Explain has the arbiter explain a call from the record of the game', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  // Nothing to explain yet.
+  await expect(explain(white)).toBeHidden();
+
+  // White touches the pawn on e2, plays d2-d4 and presses the clock: the board calls touch-move.
+  await clickSquare(white, 'e2');
+  await dragPiece(white, 'd2', 'd4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toHaveClass(/error/);
+  const call = (await white.locator('#arbiterMessage').textContent())!.trim();
+  expect(call).toContain('Touch-move violation');
+  await expect(explain(white)).toBeVisible();
+  await expect(explain(white)).toHaveText('Explain the call');
+  // The call was made against White: Black has nothing to have explained.
+  await expect(explain(black)).toBeHidden();
+
+  // The board has stopped the clocks for the position to be restored. Explain is a request to the
+  // arbiter like any other, and the arbiter is not asked while the clocks are stopped (G-05).
+  await explain(white).click();
+  await expect(panel(white)).toBeVisible();
+  await expect(notice(white)).toHaveText(ONLY_ON_MOVE);
+  await expect(textBox(white)).toBeHidden();
+  expect(fake.calls).toHaveLength(0);
+  await expect(black.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
+
+  // White restores the position and the game continues: White's clock runs again, the board's
+  // message has moved on - and the call is still there to be explained, as long as White has not
+  // moved.
+  await clickRestore(white);
+  await expectGameResumed(white);
+  await expect(white.locator('#arbiterMessage')).not.toHaveClass(/error/);
+  await expect(explain(white)).toBeVisible();
+
+  fake.respond(() => ({ conduct: 'NONE', scope: 'ANSWERED',
+    text: 'The board registered that you touched the pawn on e2 before you moved the d-pawn.' }));
+  await explain(white).click();
+
+  // The click requests arbiter advice and asks: the chat shows the question and the explanation.
+  await expect(white.locator('#adviceTitle')).toHaveText('Arbiter advice');
+  await expect(messages(white)).toHaveText([`Please explain this call: "${call}"`,
+    'The board registered that you touched the pawn on e2 before you moved the d-pawn.']);
+  await expect(notice(white)).toBeHidden();
+  // The opponent sees the raised hand, as with any question to the arbiter.
+  await expect(black.locator('#opponentInfoPanel')).toHaveText('Your opponent has asked the arbiter for advice.');
+
+  // The arbiter explains from what the board registered, not from what the page sent.
+  const request = fake.last();
+  expect(request.user).toContain('<situation>\nAsked in a running game by White, who has the move and whose clock is'
+    + ' running.\n</situation>');
+  expect(request.user).toContain('<game_record>\nRECORD OF THE GAME');
+  expect(request.user).toContain('White touched the pawn on e2.');
+  expect(request.user).toContain('Touch-move violation');
+  expect(request.user).toContain(`<message>\nPlease explain this call: "${call}"\n</message>`);
+
+  // The text box stays open on the same move: "So which move with the e-pawn is best?" (E-03).
+  await expect(textBox(white)).toBeVisible();
+  await expect(textBox(white)).toHaveValue('');
+
+  // White makes the required move: the call is dealt with, nothing is left to explain.
+  await dragPiece(white, 'e2', 'e4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Move accepted');
+  await expect(explain(white)).toBeHidden();
+});
+
+test('E-08: a call against the player who is not on move is explained on their next move', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  await bothPlayersMove(white, black);
+
+  // White is to move. Black claims a draw in White's time: a call against Black.
+  await claimThreefoldOnBoard(black);
+  await expect(black.locator('#arbiterMessage')).toHaveClass(/error/);
+  const call = (await black.locator('#arbiterMessage').textContent())!.trim();
+  await expect(explain(black)).toBeVisible();
+
+  // Explain is a request to the arbiter like any other: refused in the opponent's time.
+  await explain(black).click();
+  await expect(panel(black)).toBeVisible();
+  await expect(notice(black)).toHaveText(ONLY_ON_MOVE);
+  await expect(textBox(black)).toBeHidden();
+  await expect(messages(black)).toHaveCount(0);
+  expect(fake.calls).toHaveLength(0);
+  // A refused request shows nothing to the opponent.
+  await expect(white.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
+
+  // White moves. Now Black has the move and the clock: the call can be explained.
+  await dragPiece(white, 'g1', 'f3');
+  await pressClock(white);
+  await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
+  await expect(explain(black)).toBeVisible();
+  await explain(black).click();
+  await expect(messages(black)).toHaveText([`Please explain this call: "${call}"`,
+    `Answer to: Please explain this call: "${call}"`]);
+  expect(fake.last().user).toContain('Asked in a running game by Black');
+});
+
+test('the verdict of the model is the penalty of the arbiter: notice, then the answer', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  fake.respond(() => ({ conduct: 'MODERATE', scope: 'ANSWERED', text: 'En passant is never forced.' }));
+
+  await white.locator('#arbiterAdviceBtn').click();
+  await ask(white, 'Is en passant forced, you moron?');
+
+  await expect(messages(white)).toHaveText(['Is en passant forced, you moron?',
+    'This was an offense. Your next offense will get a warning.', 'En passant is never forced.']);
+  await expect(messages(white).nth(1)).toHaveClass(/from-penalty/);
+  await expect(black.locator('#opponentInfoPanel'))
+    .toHaveText('The arbiter told your opponent that their language was an offense.');
+
+  // A gross offense, as the model judges it, loses the game at once.
+  fake.respond(() => ({ conduct: 'GROSS', scope: 'DECLINED', text: '' }));
+  await ask(white, 'A gross insult of the arbiter.');
+  await expect(messages(white).last()).toHaveText('White loses the game. Offensive behaviour.');
+  await expect(white.locator('#gameResultScore')).toHaveText('0-1');
+  await expect(black.locator('#gameResultScore')).toHaveText('0-1');
+});
+
+test('C-19: app advice never penalises, whatever the model returns', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  fake.respond(() => ({ conduct: 'GROSS', scope: 'DECLINED', text: 'I can only help with the use of the application.' }));
+
+  await white.locator('#appAdviceBtn').click();
+  await ask(white, 'This app is bad and so are you.');
+
+  await expect(messages(white)).toHaveText(['This app is bad and so are you.',
+    'I can only help with the use of the application.']);
+  await expect(white.locator('#gameResultPanel')).toBeHidden();
+  await expect(black.locator('#opponentInfoPanel')).not.toContainText('offen');
+});
+
+test('a failure of the API is said without its details, and the question can be asked again', async ({ browser }) => {
+  const page = await newPage(browser);
+  await page.goto('/');
+  fake.respond(() => ({ error: 500 }));
+
+  await page.locator('#appAdviceBtn').click();
+  await ask(page, 'How do I flip the board?');
+  await expect(messages(page)).toHaveText(['How do I flip the board?', 'No answer could be obtained. Please ask again.']);
+  // One more try was made before giving up.
+  expect(fake.calls).toHaveLength(2);
+
+  fake.respond(call => ({ conduct: 'NONE', scope: 'ANSWERED', text: `Answer to: ${messageOf(call)}` }));
+  await ask(page, 'How do I flip the board?');
+  await expect(messages(page).last()).toHaveText('Answer to: How do I flip the board?');
+});
+
+test('at the daily limit of the owner advice closes, and a restart does not open it', async ({ browser }) => {
+  // Every answer of this stand-in reports 100,000 tokens read: 40 cents at the prices of the model.
+  const costly = await startFakeAnthropic(100_000);
+  const env = { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY, ANTHROPIC_BASE_URL: costly.baseURL,
+    OTB_ADVICE_DAILY_LIMIT_USD: '0.50', OTB_ADVICE_SPEND_FILE: `target/e2e-advice-limit-${Date.now()}.txt` };
+  let server = await startIsolatedServer(api, env);
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'One?');
+    await expect(messages(page).last()).toHaveText('Answer to: One?');
+    await ask(page, 'Two?');
+    await expect(messages(page).last()).toHaveText('Answer to: Two?');
+
+    // 80 cents are over the limit of 50: the next question is not passed on ...
+    await ask(page, 'Three?');
+    await expect(notice(page)).toHaveText(LIMIT);
+    await expect(textBox(page)).toBeHidden();
+    expect(costly.calls).toHaveLength(2);
+    // ... and no further request is granted, to either adviser.
+    await page.locator('#arbiterAdviceBtn').click();
+    await expect(notice(page)).toHaveText(LIMIT);
+    await expect(textBox(page)).toBeHidden();
+    // What was said stays readable.
+    await page.locator('#appAdviceBtn').click();
+    await expect(messages(page)).toHaveCount(4);
+
+    // The day's sum outlives the server.
+    const ports = { httpPort: server.httpPort, wsPort: server.wsPort };
+    await server.stop();
+    server = await startIsolatedServer(api, env, ports);
+    const again = await newPage(browser, server);
+    await again.goto('/');
+    await again.locator('#appAdviceBtn').click();
+    await expect(notice(again)).toHaveText(LIMIT);
+    expect(costly.calls).toHaveLength(2);
+  } finally {
+    await server.stop();
+    await costly.stop();
+  }
+});
+
+test('a chat has a limit of questions', async ({ browser }) => {
+  const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_MAX_QUESTIONS: '2' });
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'One?');
+    await expect(messages(page).last()).toHaveText('Answer to: One?');
+    await ask(page, 'Two?');
+    await expect(messages(page).last()).toHaveText('Answer to: Two?');
+
+    await ask(page, 'Three?');
+    await expect(notice(page)).toHaveText('This chat has reached its limit of 2 questions.');
+    await expect(textBox(page)).toBeHidden();
+    // Deleting the chat gives no questions back.
+    await page.locator('#adviceDeleteBtn').click();
+    await page.locator('#appAdviceBtn').click();
+    await expect(notice(page)).toHaveText('This chat has reached its limit of 2 questions.');
+    expect(fake.calls).toHaveLength(2);
+  } finally {
+    await server.stop();
+  }
+});

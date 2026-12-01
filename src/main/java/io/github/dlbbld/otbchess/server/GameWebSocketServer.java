@@ -35,7 +35,6 @@ import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.ashlarchess.board.MoveSpecification;
 import io.github.dlbbld.otbchess.advice.AdviceSettings;
 import io.github.dlbbld.otbchess.advice.AdviceSource;
-import io.github.dlbbld.otbchess.advice.NotConnectedAdvice;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponse;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponseType;
 import io.github.dlbbld.otbchess.arbiter.BoardMark;
@@ -97,10 +96,11 @@ public class GameWebSocketServer extends WebSocketServer {
   private final AdviceHandler advice;
 
   public GameWebSocketServer(String host, int port) {
-    // OTB_ADVICE_TEST_VERDICTS is for the tests of the penalties only: it lets a message name its own verdict.
-    this(host, port, adviceSettingsFromEnvironment(),
-        new NotConnectedAdvice(AdviceSettings.isOn(OtbChessServer.envStr("OTB_ADVICE_TEST_VERDICTS", "off"))),
-        Executors.newFixedThreadPool(2, daemon("otb-advice")));
+    this(host, port, adviceSettingsFromEnvironment(), Executors.newFixedThreadPool(2, daemon("otb-advice")));
+  }
+
+  private GameWebSocketServer(String host, int port, AdviceSettings adviceSettings, Executor adviceExecutor) {
+    this(host, port, adviceSettings, AdviceSetup.fromEnvironment(adviceSettings), adviceExecutor);
   }
 
   /**
@@ -139,12 +139,18 @@ public class GameWebSocketServer extends WebSocketServer {
   static AdviceSettings adviceSettingsFromEnvironment() {
     return new AdviceSettings(AdviceSettings.isOn(OtbChessServer.envStr("OTB_ADVICE", "off")),
         OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTION_CHARS", AdviceSettings.DEFAULT_MAX_QUESTION_CHARS),
-        OtbChessServer.envLong("OTB_ADVICE_IDLE_MS", AdviceSettings.DEFAULT_IDLE_MS));
+        OtbChessServer.envLong("OTB_ADVICE_IDLE_MS", AdviceSettings.DEFAULT_IDLE_MS),
+        OtbChessServer.envInt("OTB_ADVICE_MAX_QUESTIONS", AdviceSettings.DEFAULT_MAX_QUESTIONS));
   }
 
   /** @return the owner's settings of the advice feature, for the pages ({@code /api/advice}) */
   public AdviceSettings adviceSettings() {
     return advice.settings();
+  }
+
+  /** @return the company the questions to the advisers are sent to, or empty while none is connected */
+  public java.util.Optional<String> adviceProvider() {
+    return advice.provider();
   }
 
   @Override

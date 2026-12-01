@@ -54,6 +54,11 @@ export default defineConfig({
       OTB_ABANDON_MS: '6000',
       // Short arbiter admonishment pause after a wrong clock press (production default: 5 s).
       OTB_WRONG_CLOCK_PAUSE_MS: '1000',
+      // Advice (E-006) is off on the server of the suite, whatever the machine's environment says,
+      // and no key reaches it: a test never asks Claude. The tests of the advisers start servers
+      // of their own, against a stand-in for the API.
+      OTB_ADVICE: 'off',
+      ANTHROPIC_API_KEY: '',
     },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

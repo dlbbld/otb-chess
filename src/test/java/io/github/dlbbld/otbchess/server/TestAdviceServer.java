@@ -223,10 +223,15 @@ class TestAdviceServer {
     for (final String value : new String[] { null, "", "off", "false", "0", "no", "enabled", "onn" }) {
       assertFalse(AdviceSettings.isOn(value), String.valueOf(value));
     }
-    assertEquals("{\"enabled\":false,\"maxQuestionChars\":1000,\"idleMinutes\":30}",
-        new String(OtbChessServer.adviceJson(AdviceSettings.off()), StandardCharsets.UTF_8));
-    assertEquals("{\"enabled\":true,\"maxQuestionChars\":1000,\"idleMinutes\":30}",
-        new String(OtbChessServer.adviceJson(AdviceSettings.on()), StandardCharsets.UTF_8));
+    assertEquals("{\"enabled\":false,\"maxQuestionChars\":1000,\"idleMinutes\":30}", new String(
+        OtbChessServer.adviceJson(AdviceSettings.off(), java.util.Optional.of("Anthropic")), StandardCharsets.UTF_8));
+    assertEquals("{\"enabled\":true,\"maxQuestionChars\":1000,\"idleMinutes\":30}", new String(
+        OtbChessServer.adviceJson(AdviceSettings.on(), java.util.Optional.empty()), StandardCharsets.UTF_8));
+    // With an adviser connected the pages are told to whom the questions are sent, for the note to the visitor.
+    assertEquals("{\"enabled\":true,\"maxQuestionChars\":1000,\"idleMinutes\":30,\"provider\":\"Anthropic\"}",
+        new String(OtbChessServer.adviceJson(AdviceSettings.on(), java.util.Optional.of("Anthropic")),
+            StandardCharsets.UTF_8));
+    assertEquals(java.util.Optional.empty(), server.adviceProvider());
   }
 
   @Test
@@ -264,7 +269,7 @@ class TestAdviceServer {
 
     assertEquals(List.of(Adviser.APP, Adviser.ARBITER), asked.stream().map(AdviceSource.Question::adviser).toList());
     // No game: the arbiter gets no record of one, and answers in general.
-    assertTrue(asked.get(1).gameRecord().isEmpty());
+    assertTrue(asked.get(1).game().isEmpty());
     assertEquals(List.of(), asked.get(1).earlier());
 
     // The chat is kept for the browser tab and comes back with its key.
@@ -350,7 +355,7 @@ class TestAdviceServer {
     // Nothing of the question or the answer reaches the opponent.
     assertEquals(before + 1, black.messages.size());
     // The arbiter is fully informed about the game.
-    final String record = asked.get(0).gameRecord().orElseThrow();
+    final String record = asked.get(0).game().orElseThrow().record();
     assertTrue(record.startsWith("RECORD OF THE GAME"), record);
     assertTrue(record.contains("Game: The game started. Time control 15+10 • Rapid."), record);
   }
@@ -409,7 +414,7 @@ class TestAdviceServer {
     ask(black, "app", "How do I claim a draw?");
     assertEquals("Answer to: How do I claim a draw?", black.last("adviceAnswer").get("text").getAsString());
     // The app adviser is told nothing of the game, and the opponent nothing of the request.
-    assertTrue(asked.get(0).gameRecord().isEmpty());
+    assertTrue(asked.get(0).game().isEmpty());
     assertEquals(before, white.messages.size());
   }
 
@@ -517,7 +522,7 @@ class TestAdviceServer {
     open(white);
     assertTrue(request(white, "arbiter"));
     ask(white, "arbiter", "What is the touch-move rule?");
-    assertTrue(asked.get(0).gameRecord().isEmpty());
+    assertTrue(asked.get(0).game().isEmpty());
   }
 
   @Test
@@ -539,7 +544,7 @@ class TestAdviceServer {
 
     assertEquals(2, asked.size());
     for (final AdviceSource.Question question : asked) {
-      final String record = question.gameRecord().orElseThrow();
+      final String record = question.game().orElseThrow().record();
       assertTrue(record.contains("Move: White's move 1. e4 was accepted."), record);
       assertTrue(record.contains("Result: Black resigns. White wins the game. (1-0, White wins.)"), record);
     }
@@ -621,6 +626,122 @@ class TestAdviceServer {
     // The adviser is free for the next question.
     ask(visitor, "app", "How do I flip the board?");
     assertEquals(2, visitor.count("adviceAnswer"));
+  }
+
+  // ===== The owner's limits on the cost =====
+
+  @Test
+  void aChatHasALimitOfQuestionsThatDeletingDoesNotReset() {
+    server = server(new AdviceSettings(true, 1000, AdviceSettings.DEFAULT_IDLE_MS, 2), source, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "app", "One?");
+    assertTrue(request(visitor, "arbiter"));
+    ask(visitor, "arbiter", "Two?");
+    assertEquals(2, asked.size());
+
+    // The limit counts both advisers together. No further request is granted ...
+    assertFalse(request(visitor, "app"));
+    assertEquals("This chat has reached its limit of 2 questions.",
+        visitor.last("adviceRequestResult").get("message").getAsString());
+    // ... a question on the request that still stands is not taken ...
+    ask(visitor, "arbiter", "Three?");
+    assertRefused(visitor, "This chat has reached its limit of 2 questions.", true);
+    // ... and deleting the chat gives nothing back.
+    advice(visitor, "adviceDelete", "app", null);
+    advice(visitor, "adviceDelete", "arbiter", null);
+    assertFalse(request(visitor, "app"));
+    assertEquals(2, asked.size());
+
+    // Another visitor has a chat of their own.
+    final var other = new Client();
+    open(other);
+    assertTrue(request(other, "app"));
+  }
+
+  @Test
+  void aQuestionThatWasRefusedDoesNotCountAgainstTheLimit() {
+    server = server(new AdviceSettings(true, 1000, AdviceSettings.DEFAULT_IDLE_MS, 1), source, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "app", "   ");
+    ask(visitor, "app", "x".repeat(1001));
+
+    ask(visitor, "app", "One?");
+    assertEquals("Answer to: One?", visitor.last("adviceAnswer").get("text").getAsString());
+  }
+
+  /** A source of answers that reports the daily limit as reached when the test says so. */
+  private final class Limited implements AdviceSource {
+    boolean closed;
+
+    @Override
+    public Reply answer(Question question) {
+      return source.answer(question);
+    }
+
+    @Override
+    public java.util.Optional<String> unavailable() {
+      return closed ? java.util.Optional.of("Advice is closed for today.") : java.util.Optional.empty();
+    }
+  }
+
+  @Test
+  void whenTheDailyLimitIsReachedNobodyRaisesAHand() throws Exception {
+    final Limited limited = new Limited();
+    server = server(AdviceSettings.on(), limited, Runnable::run);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    limited.closed = true;
+    final int before = black.messages.size();
+
+    assertFalse(request(white, "arbiter"));
+    assertEquals("Advice is closed for today.", white.last("adviceRequestResult").get("message").getAsString());
+    assertFalse(request(white, "app"));
+    // The opponent is not told of a request that was not granted.
+    assertEquals(before, black.messages.size());
+    assertTrue(asked.isEmpty());
+  }
+
+  @Test
+  void aQuestionAfterTheDailyLimitWasReachedIsNotPassedOn() {
+    final Limited limited = new Limited();
+    server = server(AdviceSettings.on(), limited, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "app", "One?");
+
+    limited.closed = true;
+    ask(visitor, "app", "Two?");
+    assertRefused(visitor, "Advice is closed for today.", true);
+    assertEquals(1, asked.size());
+
+    // The next day it opens again.
+    limited.closed = false;
+    assertTrue(request(visitor, "app"));
+    ask(visitor, "app", "Two?");
+    assertEquals(2, asked.size());
+  }
+
+  @Test
+  void whoMayAskComesBeforeTheLimits() throws Exception {
+    final Limited limited = new Limited();
+    server = server(AdviceSettings.on(), limited, Runnable::run);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(black);
+    limited.closed = true;
+
+    // Not on move: the reason is the move, as always.
+    assertFalse(request(black, "arbiter"));
+    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
+        black.last("adviceRequestResult").get("message").getAsString());
   }
 
   @Test

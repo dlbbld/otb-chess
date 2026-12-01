@@ -64,7 +64,13 @@ class Game {
       connect: async () => this.ws,
     }).then((advice) => {
       this.advice = advice;
-      if (advice) advice.restore();
+      if (!advice) return;
+      advice.restore();
+      // The player's right to have a call explained: "Explain" beside a call against them.
+      document.getElementById('explainCallBtn').addEventListener('click', () => {
+        if (this.callToExplain) advice.explain(this.callToExplain);
+      });
+      this.offerExplanation(this.callToExplain);
     });
 
     // With a seat the page takes it again (the server answers with the state of the game, or with
@@ -379,6 +385,7 @@ class Game {
       // The event itself is a transient banner (Lichess-style); the arbiter message keeps only
       // the two short facts: who joined, whose clock runs.
       this.showGameBanner('Game started');
+      this.offerExplanation(null);
       this.showArbiterMessage(Game.gameStartedMessage(this.isCreator, this.isMyTurn,
         this.side === 'white' ? 'Black' : 'White'));
       this.clearArbiterButtons();
@@ -490,6 +497,8 @@ class Game {
       this.updateButtons();
       this.recomputeSideArea();
       this.showArbiterMessage("Move accepted. Opponent's turn.");
+      // The move is made: an earlier call against this player is dealt with.
+      this.offerExplanation(null);
       document.getElementById('drawOfferPanel').style.display = 'none';
       this.clearArbiterButtons();
       // The move closes the episode the passive info reported on.
@@ -834,6 +843,7 @@ class Game {
       this.updateButtons();
       this.stopDisconnectCountdown();
       this.showGameBanner('Rematch started');
+      this.offerExplanation(null);
       this.showArbiterMessage(data.message);
       this.clearArbiterButtons();
     });
@@ -1480,6 +1490,11 @@ class Game {
     el.textContent = message;
     el.className = 'arbiter-message';
     if (style) el.classList.add(style);
+    // A call against this player ('error') can be explained by the arbiter (E-006). It stays to
+    // be explained while later messages replace it - the clocks are often stopped right after a
+    // call, and the arbiter is asked on the own move with the clock running - until this player
+    // has completed a move (see moveAccepted) or a new game starts.
+    if (style === 'error') this.offerExplanation(message);
   }
 
   clearArbiterMessage() {
@@ -1487,6 +1502,15 @@ class Game {
     if (!el) return;
     el.textContent = '';
     el.className = 'arbiter-message';
+  }
+
+  // Shows "Explain" below the arbiter's message for the latest call against this player, or hides
+  // it (null). Without advice there is no button.
+  offerExplanation(call) {
+    const button = document.getElementById('explainCallBtn');
+    if (!button) return;
+    this.callToExplain = call || null;
+    button.style.display = this.advice && this.callToExplain ? '' : 'none';
   }
 
   // Transient Lichess-style banner over the board for game-level events ("Game started",

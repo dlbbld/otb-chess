@@ -11,13 +11,16 @@
  * {@code requires static transitive org.eclipse.jdt.annotation}, so no JDT dependency is needed here. It no longer
  * leaks Guava in its public API, so this module no longer reads Guava.</li>
  * <li>{@code org.java_websocket}, {@code com.google.gson} -- real modules.</li>
+ * <li>{@code com.anthropic.core}, {@code com.anthropic.client.okhttp} -- the Anthropic SDK, through which the advisers
+ * (E-006) ask Claude.</li>
  * <li>{@code jdk.httpserver} -- JDK module providing {@code com.sun.net.httpserver}, used for static-file serving and
  * the small REST endpoints.</li>
  * </ul>
  *
  * <p>
- * No {@code opens} directive is needed: all JSON (de)serialization goes through the gson tree API
- * ({@code JsonObject} / {@code Map}), so gson never reflects over this module's own types.
+ * The game's own JSON (de)serialization goes through the gson tree API ({@code JsonObject} / {@code Map}), so gson
+ * never reflects over this module's types. The one {@code opens} is for the advisers: the Anthropic SDK derives the
+ * shape of a reply from a record of the {@code advice} package and fills it by reflection.
  *
  * <p>
  * log4j is a runtime logging backend only and is not referenced anywhere in this module's code, so it is intentionally
@@ -32,4 +35,8 @@ module io.github.dlbbld.otbchess {
   requires org.java_websocket;
   requires com.google.gson;
   requires jdk.httpserver;
+  requires com.anthropic.core;
+  requires com.anthropic.client.okhttp;
+
+  opens io.github.dlbbld.otbchess.advice;
 }

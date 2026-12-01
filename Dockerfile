@@ -15,6 +15,9 @@ WORKDIR /build
 COPY pom.xml .
 RUN mvn -B -DskipTests dependency:go-offline
 COPY src ./src
+# The documents the advisers answer from are packaged into the jar (see the resources in pom.xml).
+COPY README.md MANUAL.md SPECIFICATION.md ./
+COPY docs/fide-deviations.md ./docs/
 RUN mvn -B -DskipTests package
 
 # --- runtime stage ---

@@ -13,11 +13,14 @@ import java.util.concurrent.TimeUnit;
  *                         costs money
  * @param maxQuestionChars the longest question that is taken
  * @param idleMs           how long a chat is kept after it was last used
+ * @param maxQuestions     how many questions one chat - one browser tab - may put to the advisers in all; deleting
+ *                         the chat does not give them back
  */
-public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs) {
+public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs, int maxQuestions) {
 
   public static final int DEFAULT_MAX_QUESTION_CHARS = 1000;
   public static final long DEFAULT_IDLE_MS = TimeUnit.MINUTES.toMillis(30);
+  public static final int DEFAULT_MAX_QUESTIONS = 50;
 
   public AdviceSettings {
     if (maxQuestionChars < 1) {
@@ -26,6 +29,13 @@ public record AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs)
     if (idleMs < 1) {
       idleMs = DEFAULT_IDLE_MS;
     }
+    if (maxQuestions < 1) {
+      maxQuestions = DEFAULT_MAX_QUESTIONS;
+    }
+  }
+
+  public AdviceSettings(boolean enabled, int maxQuestionChars, long idleMs) {
+    this(enabled, maxQuestionChars, idleMs, DEFAULT_MAX_QUESTIONS);
   }
 
   public static AdviceSettings off() {

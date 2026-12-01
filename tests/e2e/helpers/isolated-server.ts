@@ -22,9 +22,17 @@ export async function startIsolatedServer(request: APIRequestContext, env: Recor
   const httpPort = ports?.httpPort ?? await freePort(); let wsPort = ports?.wsPort ?? await freePort();
   while (wsPort === httpPort) wsPort = await freePort();
   const baseURL = `http://127.0.0.1:${httpPort}`;
+  // A test never reaches Claude: whatever key, address or FIDE folder the machine has for the real
+  // advisers is not passed on, so that no test can cost money. A test of the advisers names a
+  // stand-in for the API in `env` (see fake-anthropic.ts).
+  const inherited = {...process.env};
+  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OTB_ADVICE_FIDE_DIR', 'OTB_ADVICE_MODEL']) {
+    delete inherited[name];
+  }
   const server = spawn('java', ['-jar', 'target/otb-chess.jar'], {
     windowsHide: true, stdio: 'ignore',
-    env: {...process.env, ...env, OTB_BIND_HOST:'127.0.0.1', OTB_HTTP_PORT:String(httpPort), OTB_WS_PORT:String(wsPort),
+    env: {...inherited, OTB_ADVICE_SPEND_FILE:`target/e2e-advice-spend-${httpPort}.txt`, ...env,
+      OTB_BIND_HOST:'127.0.0.1', OTB_HTTP_PORT:String(httpPort), OTB_WS_PORT:String(wsPort),
       OTB_USAGE_LOG:'target/second-pass-usage.log'},
   });
   async function stop() {

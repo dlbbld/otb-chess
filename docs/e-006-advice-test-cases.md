@@ -12,7 +12,16 @@ Built so far, without an adviser:
   `TestAdviceConductServer` and `tests/e2e/advice-conduct.spec.ts`. The verdict is named by the
   test; the wording of the stages is as proposed in [The stages](#the-stages).
 
-The **S**, **E** and **C** cases that are a judgement of the model are not built yet.
+- Step 3: the advisers are connected to Claude, and the instructions they are given hold the
+  rulings below (`src/main/resources/advice/arbiter-instructions.md`, `app-instructions.md`). Built
+  and tested without the model: E-01 and E-08 as far as the server and the page decide them (the
+  Explain button, when it is granted, what the arbiter is given), C-19 (app advice never penalises,
+  whatever the model returns), S-07 (the arbiter is told that there is no game) - pinned by
+  `TestClaudeAdvice` and `tests/e2e/advice-claude.spec.ts`, against a stand-in for the API.
+
+**Not tested yet: every judgement of the model.** The **S**, **E** and **C** cases marked *Model*
+have not been put to the real model. That is step 4, a test set of its own that is run by hand,
+because each run costs money.
 
 These cases cover two requirements of the advice feature:
 
@@ -223,9 +232,15 @@ The verdict is given by the stand-in, so only the counting is tested.
 1. **A call against a player who does not have the move** (E-08) — proposed: no exception to the
    rule of the own move; the explanation waits until the player's next move. The alternative is
    that a call against a player opens arbiter advice for that one explanation at once.
-2. **How an explanation is requested** — proposed: besides typing the question, the board's message
-   carries an "Explain" button that requests arbiter advice and asks for the explanation in one
-   click, under the same condition of the own move.
+2. **How an explanation is requested** — built as proposed: besides typing the question, the
+   board's message carries the button "Explain the call", which requests arbiter advice and asks
+   for the explanation in one click, under the same condition of the own move. One consequence
+   needs the owner's eye: many calls - also E-01, the touch-move call - stop the clocks until the
+   position is restored, and while the clocks are stopped the arbiter is not asked (G-05). The
+   explanation is therefore given after the player has restored the position and the clock runs
+   again, in the player's own time; the button stays until the player's next completed move. The
+   alternative: a call may be explained during the pause it caused, as an arbiter at a real board
+   explains a ruling while the clocks are stopped.
 3. **After an extreme offense** — the ruling says that "any next use of explicit language" loses the
    game. The cases above take that as *any next offense*, so an insult without an explicit word
    ("you are an idiot") also loses the game at that point.
@@ -244,5 +259,7 @@ The stages are this application's own reading, to be recorded with the other arb
 into disrepute and annoying the opponent (Article 11), list the warning and the loss of the game
 among the arbiter's penalties (Article 12.9), and leave the opponent's score to the arbiter when a
 game is declared lost. That last point is what allows a win for the opponent who could not mate.
-These references are from memory and must be checked against the texts when the FIDE documents are
-added to the project.
+These references were checked on 2026-12-01 against the FIDE Laws of Chess of 1 January 2023 in the
+FIDE Handbook: Article 11.1 (disrepute), 11.5 (distracting or annoying the opponent),
+11.9 (the right to an explanation), 12.9.1 (warning) and 12.9.6 (the game declared lost, the
+arbiter deciding the opponent's score).

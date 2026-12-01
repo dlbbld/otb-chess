@@ -260,7 +260,7 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 
 ### A-012 — When a player may ask the arbiter
 
-**FIDE**: a player has the right to ask the arbiter to explain particular points of the Laws (Article 11.9), must not distract or annoy the opponent (Article 11.5), and may stop the chessclock only to seek the arbiter's assistance (Article 6.11.2). The article numbers are quoted from memory and are to be checked against the FIDE texts when the arbiter's documents are added. The Laws do not say at which moment a question may be put.
+**FIDE**: a player has the right to ask the arbiter to explain particular points of the Laws (Article 11.9), must not distract or annoy the opponent (Article 11.5), and may pause the chessclock only to seek the arbiter's assistance (Article 6.11.2). The Laws do not say at which moment a question may be put. On Article 11.9 the Arbiters' Manual 2026 notes that players often ask whether they can castle or capture en passant in the position on their board, and that an arbiter "must not answer 'yes' or 'no'" but explains the meaning of the Law - which is what the arbiter adviser is held to (ruling Q10). (Articles checked on 2026-12-01 against the FIDE Laws of Chess of 1 January 2023 in the FIDE Handbook; the commentary is that of the Arbiters' Manual 2026.)
 
 **Our policy** (decided by the project owner on 2026-11-28, as a subjective interpretation): in a running game a player may ask the arbiter **only while having the move, with the own clock running, and the clock is not stopped**.
 
@@ -270,11 +270,13 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 
 Before the game, while waiting for an opponent, and after the game the arbiter can be asked at any time. A call against a player who does not have the move is explained on that player's next move.
 
-**Where in code**: `AdviceHandler.situationOf`. Pinned by `TestAdviceServer` and `tests/e2e/advice.spec.ts`. Requirement and plan: [E-006](enhancements.md#e-006).
+**The explanation of a call follows the same rule.** A call the board makes is the arbiter's own, and the player may have it explained with one click on **Explain the call**. Many calls stop the clocks until the position is restored. During that pause the arbiter is not asked - no clock runs - so the explanation is given once the game continues and the player's clock runs, in the player's own time; the button stays until that player has completed a move. An arbiter at a real board would explain the call while the clocks are stopped; granting the explanation of a call during the pause that the call caused is the alternative the owner may choose (open point 1 of the test cases).
+
+**Where in code**: `AdviceHandler.situationOf`; `Game.offerExplanation` and `OtbAdvice.explain` on the page. Pinned by `TestAdviceServer`, `tests/e2e/advice.spec.ts` and `tests/e2e/advice-claude.spec.ts` (E-01, E-08). Requirement and plan: [E-006](enhancements.md#e-006).
 
 ### A-013 — Offensive behaviour towards the arbiter or the opponent
 
-**FIDE**: the players shall take no action that brings the game into disrepute (Article 11.1) and must not distract or annoy the opponent (Article 11.5); the arbiter may apply penalties from a warning up to the loss of the game (Article 12.9), and the FIDE rules on ethics forbid insults, threats and discrimination. The article numbers are quoted from memory and are to be checked against the FIDE texts when the arbiter's documents are added. The Laws name the penalties, not how many offenses lead to which.
+**FIDE**: the players shall take no action that brings the game into disrepute (Article 11.1) and must not distract or annoy the opponent (Article 11.5); the arbiter may apply penalties from a warning (Article 12.9.1) up to declaring the game lost by the offending player, in which case the arbiter also decides the opponent's score (Article 12.9.6). The FIDE Ethics & Disciplinary Code 2022 names respect for human dignity, non-discrimination and non-violence among its values (Article 6, A to C). The Laws name the penalties, not how many offenses lead to which. (Articles checked on 2026-12-01 against the FIDE Laws of Chess of 1 January 2023 in the FIDE Handbook, and against the Code.)
 
 **Our policy** (decided by the project owner on 2026-11-28; rulings Q1-Q16 in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md)): what a player writes to the arbiter is heard by the opponent, as at a board, so offensive talk about the opponent is an insult of the opponent.
 

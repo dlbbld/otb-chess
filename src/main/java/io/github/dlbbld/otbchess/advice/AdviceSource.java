@@ -14,14 +14,22 @@ import io.github.dlbbld.otbchess.game.model.Conduct;
 public interface AdviceSource {
 
   /**
-   * @param adviser    who is asked
-   * @param text       the question
-   * @param earlier    the conversation with this adviser before the question, oldest first
-   * @param gameRecord for the arbiter in a game: what the board registered, as text ({@link
-   *                   io.github.dlbbld.otbchess.game.GameRecord#toText()}); empty on the start screen and for the app
-   *                   adviser
+   * The game a question to the arbiter belongs to.
+   *
+   * @param record  what the board registered, as text ({@link io.github.dlbbld.otbchess.game.GameRecord#toText()})
+   * @param askedBy the player who asks, as the record names them: "White" or "Black"
+   * @param running whether the game is running; otherwise it has ended
    */
-  record Question(Adviser adviser, String text, List<AdviceChats.Message> earlier, Optional<String> gameRecord) {
+  record Game(String record, String askedBy, boolean running) {
+  }
+
+  /**
+   * @param adviser who is asked
+   * @param text    the question
+   * @param earlier the conversation with this adviser before the question, oldest first
+   * @param game    for the arbiter in or after a game: the game; empty on the start screen and for the app adviser
+   */
+  record Question(Adviser adviser, String text, List<AdviceChats.Message> earlier, Optional<Game> game) {
 
     public Question {
       earlier = List.copyOf(earlier);
@@ -47,4 +55,20 @@ public interface AdviceSource {
 
   /** @return the answer and the verdict; may take seconds, and is never called on a thread of the game */
   Reply answer(Question question);
+
+  /**
+   * @return why no question can be answered at the moment - then none is taken and nobody raises a hand for nothing
+   *         - or empty. Asked on a thread of the game: it must not take time
+   */
+  default Optional<String> unavailable() {
+    return Optional.empty();
+  }
+
+  /**
+   * @return the company the questions are sent to to be answered, for the note to the visitor; empty when nothing
+   *         leaves the server
+   */
+  default Optional<String> provider() {
+    return Optional.empty();
+  }
 }

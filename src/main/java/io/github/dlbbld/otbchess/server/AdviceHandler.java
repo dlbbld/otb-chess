@@ -88,6 +88,11 @@ final class AdviceHandler {
     return settings;
   }
 
+  /** @return the company the questions are sent to, or empty while no adviser is connected */
+  Optional<String> provider() {
+    return source.provider();
+  }
+
   static boolean isAdviceMessage(String type) {
     return type.startsWith("advice");
   }
@@ -140,12 +145,15 @@ final class AdviceHandler {
 
   private void request(WebSocket conn, Chat chat, Adviser adviser) {
     final Situation situation = situationOf(conn, chat, adviser);
+    // Who may ask comes first; then whether anything can be answered. Without an answer to come nobody raises a
+    // hand, and the opponent is not told of one.
+    final String refusal = situation.mayAsk() ? limitReached(chat) : situation.refusal();
     final JsonObject msg = message("adviceRequestResult");
     msg.addProperty("adviser", adviser.wireName());
-    msg.addProperty("granted", situation.mayAsk());
-    if (!situation.mayAsk()) {
+    msg.addProperty("granted", refusal == null);
+    if (refusal != null) {
       chat.withdraw(adviser);
-      msg.addProperty("message", situation.refusal());
+      msg.addProperty("message", refusal);
       send(conn, msg);
       return;
     }
@@ -188,21 +196,46 @@ final class AdviceHandler {
       refuse(conn, adviser, REQUEST_FIRST, true);
       return;
     }
+    final String limit = limitReached(chat);
+    if (limit != null) {
+      chat.withdraw(adviser);
+      refuse(conn, adviser, limit, true);
+      return;
+    }
     if (!chat.startWaiting(adviser)) {
       refuse(conn, adviser, WAIT_FOR_ANSWER, false);
       return;
     }
+    chat.countQuestion();
     final List<AdviceChats.Message> earlier = chat.messages(adviser);
     final int generation = chat.generation(adviser);
     chat.add(adviser, AdviceChats.From.PLAYER, text);
     final AdviceSource.Question question = new AdviceSource.Question(adviser, text, earlier,
-        Optional.ofNullable(situation.gameRecord()));
+        situation.gameRecord() == null ? Optional.empty()
+            : Optional.of(new AdviceSource.Game(situation.gameRecord(), sideName(situation.side()),
+                situation.running())));
     try {
       executor.execute(() -> answer(conn, chat, generation, question, situation));
     } catch (final RuntimeException e) {
       chat.stopWaiting(adviser);
       throw e;
     }
+  }
+
+  /**
+   * The owner's limits on the cost: the questions of one chat, and what the source itself reports - its daily limit.
+   *
+   * @return why no further question is taken, or {@code null}
+   */
+  private String limitReached(Chat chat) {
+    if (chat.questions() >= settings.maxQuestions()) {
+      return questionLimit(settings.maxQuestions());
+    }
+    return source.unavailable().orElse(null);
+  }
+
+  static String questionLimit(int maxQuestions) {
+    return "This chat has reached its limit of " + maxQuestions + " questions.";
   }
 
   /** Runs on the advice executor: obtaining an answer can take seconds and must not hold up a game. */
@@ -420,6 +453,10 @@ final class AdviceHandler {
   }
 
   // ===== Helpers =====
+
+  private static String sideName(Side side) {
+    return side == Side.WHITE ? "White" : "Black";
+  }
 
   private static JsonObject message(String type) {
     final JsonObject msg = new JsonObject();
