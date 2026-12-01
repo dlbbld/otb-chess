@@ -683,6 +683,77 @@ class TestAdviceServer {
     assertEquals(2, visitor.count("adviceAnswer"));
   }
 
+  /** What the server writes to its log (standard error) while {@code action} runs. */
+  private static String logged(Runnable action) {
+    final java.io.PrintStream err = System.err;
+    final java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+    System.setErr(new java.io.PrintStream(captured, true, StandardCharsets.UTF_8));
+    try {
+      action.run();
+    } finally {
+      System.setErr(err);
+    }
+    return captured.toString(StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void theLogNamesWhatWentWrongAndNeverTheQuestion() {
+    server = server(AdviceSettings.on(), question -> {
+      throw new IllegalStateException("could not answer: " + question.text());
+    }, Runnable::run);
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+
+    final String log = logged(() -> ask(visitor, "app", "How do I flip the board?"));
+
+    // The owner finds the cause by its name - a rejected key, a timeout - not a wrapper around it.
+    assertTrue(log.contains("[advice] no answer: java.lang.IllegalStateException"), log);
+    assertFalse(log.contains("CompletionException"), log);
+    assertFalse(log.contains("flip the board"), log);
+  }
+
+  @Test
+  void anAnswerThatCannotBeDeliveredIsLoggedAndTheChatDoesNotStayWaiting() {
+    final var visitor = new Client();
+    open(visitor);
+    request(visitor, "app");
+    // The connection breaks in the middle of sending the answer.
+    final var breaks = new java.util.concurrent.atomic.AtomicBoolean(true);
+    final WebSocket broken = (WebSocket) Proxy.newProxyInstance(WebSocket.class.getClassLoader(),
+        new Class<?>[] { WebSocket.class }, (proxy, method, args) -> switch (method.getName()) {
+          case "send" -> {
+            if (breaks.get() && ((String) args[0]).contains("\"adviceAnswer\"")) {
+              throw new IllegalStateException("the connection broke: " + args[0]);
+            }
+            yield method.invoke(visitor.socket, args);
+          }
+          case "isOpen" -> true;
+          case "hashCode" -> System.identityHashCode(proxy);
+          case "equals" -> proxy == args[0];
+          default -> null;
+        });
+    final JsonObject reopen = new JsonObject();
+    reopen.addProperty("type", "adviceOpen");
+    reopen.addProperty("session", visitor.session);
+    server.onMessage(broken, reopen.toString());
+    final JsonObject question = new JsonObject();
+    question.addProperty("type", "adviceAsk");
+    question.addProperty("session", visitor.session);
+    question.addProperty("adviser", "app");
+    question.addProperty("text", "How do I flip the board?");
+
+    final String log = logged(() -> server.onMessage(broken, question.toString()));
+
+    assertTrue(log.contains("[advice] the answer could not be delivered: java.lang.IllegalStateException"), log);
+    assertFalse(log.contains("flip the board"), log);
+    // The chat is not left waiting: the next question is taken and answered.
+    breaks.set(false);
+    question.addProperty("text", "And back again?");
+    server.onMessage(broken, question.toString());
+    assertEquals("Answer to: And back again?", visitor.last("adviceAnswer").get("text").getAsString());
+  }
+
   // ===== The owner's limits on the cost =====
 
   @Test

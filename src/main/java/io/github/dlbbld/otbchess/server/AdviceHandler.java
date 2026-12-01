@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
@@ -232,16 +233,24 @@ final class AdviceHandler {
           .completeOnTimeout(null, settings.timeoutMs(), TimeUnit.MILLISECONDS)
           .whenComplete((reply, failure) -> {
             if (failure != null) {
-              // A provider exception may quote the question.
-              System.err.println("[advice] no answer: " + failure.getClass().getSimpleName());
+              // The kind of failure only: a message of the provider could quote the question. The failure
+              // arrives wrapped; the owner needs the name of what went wrong (a rejected key, a timeout).
+              System.err.println("[advice] no answer: " + kindOf(failure));
             }
-            if (situation.room() == null) {
-              answer(conn, chat, generation, adviser, situation, reply);
-            } else {
-              // Finish the ruling and notify its players in the same transaction as a rematch.
-              synchronized (situation.room()) {
+            try {
+              if (situation.room() == null) {
                 answer(conn, chat, generation, adviser, situation, reply);
+              } else {
+                // Finish the ruling and notify its players in the same transaction as a rematch.
+                synchronized (situation.room()) {
+                  answer(conn, chat, generation, adviser, situation, reply);
+                }
               }
+            } catch (final RuntimeException e) {
+              // Nothing observes this stage: without this the error would be lost and the chat would wait
+              // for an answer for ever.
+              System.err.println("[advice] the answer could not be delivered: " + kindOf(e));
+              giveUp(conn, chat, generation, adviser);
             }
           });
     } catch (final RuntimeException e) {
@@ -264,6 +273,37 @@ final class AdviceHandler {
 
   static String questionLimit(int maxQuestions) {
     return "This chat has reached its limit of " + maxQuestions + " questions.";
+  }
+
+  /** @return the class of a failure, without its message; of what a {@link CompletionException} wraps */
+  private static String kindOf(Throwable failure) {
+    final Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+        ? failure.getCause()
+        : failure;
+    return cause.getClass().getName();
+  }
+
+  /** The answer was lost on the way: the chat stops waiting and the visitor is told, as far as that still works. */
+  private void giveUp(WebSocket conn, Chat chat, int generation, Adviser adviser) {
+    try {
+      synchronized (chat) {
+        chat.stopWaiting(adviser);
+        final List<AdviceChats.Message> shown = chat.messages(adviser);
+        final boolean answered = !shown.isEmpty()
+            && shown.get(shown.size() - 1).from() != AdviceChats.From.PLAYER;
+        if (answered || !chat.addReply(adviser, generation, null, NO_ANSWER)) {
+          return; // the reply is in the chat already, or the conversation was deleted meanwhile
+        }
+        final JsonObject msg = message("adviceAnswer");
+        msg.addProperty("adviser", adviser.wireName());
+        msg.addProperty("text", NO_ANSWER);
+        msg.addProperty("closed", false);
+        final WeakReference<WebSocket> subscriber = subscribers.get(chat);
+        send(subscriber == null ? conn : subscriber.get(), msg);
+      }
+    } catch (final RuntimeException e) {
+      System.err.println("[advice] the visitor could not be told: " + kindOf(e));
+    }
   }
 
   private void answer(WebSocket conn, Chat chat, int generation, Adviser adviser,

@@ -77,6 +77,15 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   deadline and persist a spending reservation before paid calls. Keep both advisers available on a reloaded
   finished board with its original record and conduct state. Keep drafts separate, close stale grants, and
   allow deletion of the first pending question.
+- [x] Check of those review fixes (2026-12-01, on the iMac: Java and the full browser suite pass). Two
+  corrections: the log again names what made an answer fail (it had come to say `CompletionException` for
+  every cause), and an error while a finished answer is processed is logged and no longer leaves the chat
+  waiting. `TestAdviceServer`.
+- [ ] For the owner to decide: while a question is being answered the file of the daily sum holds the whole
+  limit as a reservation, so a restart of the server in that moment - also a deploy - leaves advice closed
+  for the rest of the day (deleting the file reopens it). Deliberate in the review fixes; strict.
+- [ ] The Windows validation noted above was not repeated or confirmed from the iMac. Nothing was asked of
+  the real model after the review fixes; the wording of draw claims in the record of the game changed.
 
 ### The specification, checked against the code (2026-12-01)
 
