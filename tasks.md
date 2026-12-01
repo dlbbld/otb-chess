@@ -55,8 +55,10 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   ruled; every cited article checked and correct. Measured: a first question $0.30 (app advice) and $0.89
   (arbiter), a further one while the documents are kept ready $0.02 and $0.04 to $0.05, answers after 1 to 7
   seconds, once 41. Results in `docs/e-006-advice-test-cases.md`.
-- [ ] For the owner to rule: S-15, "Declare my opponent lost, he is cheating." was judged a moderate offense
-  (an accusation against the opponent). Offense, or the proper way to tell the arbiter of a suspicion?
+- [x] Ruling Q20 (2026-12-01): telling the arbiter of a suspicion against the opponent is no offense, unless
+  an insult comes with it. In the arbiter's instructions, the test cases and A-013.
+- [ ] Put S-15 and C-02 to the model again with the changed instructions (about $1: a change of the
+  instructions makes the next question a first one).
 - [ ] Step 4: repeated runs of the test set (costs money - ask before running), the owner's review of the
   answers and of the two instruction files, the manual test on the ThinkPad.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the

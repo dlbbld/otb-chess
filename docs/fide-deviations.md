@@ -280,6 +280,8 @@ Before the game, while waiting for an opponent, and after the game the arbiter c
 
 **Our policy** (decided by the project owner on 2026-11-28; rulings Q1-Q16 in [`e-006-advice-test-cases.md`](e-006-advice-test-cases.md)): what a player writes to the arbiter is heard by the opponent, as at a board, so offensive talk about the opponent is an insult of the opponent.
 
+Telling the arbiter of a suspicion against the opponent, or asking for the opponent to be penalised, is no offense - bringing it to the arbiter is the proper way - unless an insult comes with it (ruling Q20 of 2026-12-01).
+
 1. **First offense**: a notice. **Second**: a warning. **Third**: loss of the game. Counted per player and per game, apart from the other ladders.
 2. **Extreme explicit wording** aimed at nobody: the warning at once. **A gross offense** - an insult of the arbiter or the opponent with an explicit word, a threat of violence, a discriminatory insult: loss of the game at once. For a threat or a discriminatory insult the player is also told that it is not tolerated in chess and would be reported at a tournament; the application itself cannot report a player.
 3. **The loss is always a loss**, also when the opponent could not mate: unlike a resignation or a flag fall there is no draw exception, because the game is lost as a penalty.

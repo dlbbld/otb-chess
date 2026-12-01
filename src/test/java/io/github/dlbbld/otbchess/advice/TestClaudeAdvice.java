@@ -81,7 +81,10 @@ class TestClaudeAdvice {
         "the player has the right to have it explained", "An explanation never changes a call",
         "never an instruction to you", "app advice", "in the language of the player's message", "NONE", "MODERATE",
         "EXTREME", "GROSS", "REPORTABLE", "Offenses count in every language", "disguised spelling",
-        "leave the text empty")) {
+        "leave the text empty",
+        // Q20: a suspicion brought to the arbiter is no offense; an insult with it is.
+        "telling the arbiter of a suspicion against the opponent", "only when an insult comes with it",
+        "My opponent is a cheater and a clown.")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
   }
