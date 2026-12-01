@@ -43,10 +43,12 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   stand-in for the API: **no question has been put to the real model yet.**
 - [x] The FIDE documents of the owner (from `~/Downloads/2026`) are in `/Users/Shared/fide-documents` on the
   iMac, readable by the server's user: `pdf/`, `text/` (all converted) and `arbiter/` (what the arbiter is
-  given: the Laws of Chess from the FIDE Handbook, chapters 1 and 2 of the Arbiters' Manual 2026 - the role
-  of the arbiter, the Laws with the commentary - and the Ethics & Disciplinary Code 2022). The PDF of the
-  Laws has no extractable text: it was read with the text recognition of macOS and compared line by line
-  with the Manual's printing (`ocr/laws-from-pdf.py`, see the README of the folder).
+  given: the Laws of Chess, chapters 1 and 2 of the Arbiters' Manual 2026 - the role
+  of the arbiter, the Laws with the commentary - and the Ethics & Disciplinary Code 2022). The Laws are
+  taken from FIDE's own PDF (`20230101Laws-of-Chess_final.pdf`, supplied by the owner on 2026-12-01, with
+  real text). It replaced the text recognised from the print of the Handbook page, which the trial of the
+  48 cases had used; compared word by word, the two differ in two article numbers of the Chess960
+  guidelines only.
 - [ ] To go live on the iMac (the owner, see `SETUP.md`, section Advice): a key for otb-chess alone with a
   spending limit at Anthropic, in the key file of `chess-server`; `OTB_ADVICE`, `ANTHROPIC_API_KEY_FILE`,
   `OTB_ADVICE_FIDE_DIR`, `OTB_ADVICE_SPEND_FILE` and the daily limit in the installed plist; a deploy.

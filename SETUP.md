@@ -286,7 +286,7 @@ at the start if other users can read the key file.
 
 **2. The FIDE texts** for the arbiter are not part of the repository. On the iMac they are in
 `/Users/Shared/fide-documents` (see its `README.md`): `pdf/` holds FIDE's documents as downloaded,
-`arbiter/` the text files the arbiter answers from - the Laws of Chess from the FIDE Handbook,
+`arbiter/` the text files the arbiter answers from - the Laws of Chess (FIDE's own PDF),
 chapters 1 and 2 of the Arbiters' Manual 2026 and the Ethics & Disciplinary Code 2022 - built from
 the PDFs by `build-arbiter-texts.py`. The server reads every `.txt` and `.md` file of the
 folder named here when it starts, in the order of the file names:
