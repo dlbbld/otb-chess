@@ -78,11 +78,16 @@ merged `fixes-and-improvements`.
   release; a binding only to moves that end with the piece on the square.
 - [x] Investigate free-placement seed 26325 (“Your pawn was released on d4”). Replaying the same position in
   a different recovery order completed …exd4. The fuzzer moved the pawn away after placing it on d4.
-- [ ] Correct the recovery order in `RuleFuzzer.plan` and rerun seed 26325.
-- [ ] Update the plan and specification for the rulings refined by the fuzzer at `af95fa7`.
+- [x] Correct the recovery order in `RuleFuzzer.plan` and rerun seed 26325 (2026-12-01): a square just repaired
+  is no longer taken for another one. The seed is clean; the free mode ran 30,000 games without a finding.
+- [x] Update the plan and specification for the rulings refined by the fuzzer at `af95fa7` (2026-12-01):
+  section 8 and 2.3 of the plan, the sections on the binding, the opponent's piece, the clock press and J'adoube
+  in the specification, one line each in the manual and in A-013.
 - [x] Review the implementation at `af95fa7` on Windows, including the full Java and browser suites and both
   long fuzzer runs. The [implementation review](docs/e-005-implementation-review.md) records results and reproductions.
-- [ ] Address the six player-visible findings in the implementation review.
+- [x] Address the six player-visible findings in the implementation review (2026-12-01). All six were confirmed
+  and fixed, each with a Java test and a browser journey; the review has a *Resolution* section with the
+  outcome per finding and the verification.
 
 ## 0.5.1 — Quick Restart
 

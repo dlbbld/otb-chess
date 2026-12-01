@@ -1,8 +1,8 @@
 import { test, expect, Page } from '@playwright/test';
-import { startTwoPlayerGame, TwoPlayerGame, expectGameResult } from './helpers/app';
+import { startTwoPlayerGame, TwoPlayerGame, expectGameResult, SCORE_DRAW } from './helpers/app';
 import { pressClock } from './helpers/board';
 import {
-  freePiece, pointOn, releaseAt, dragFree, placements, expectSamePlacements,
+  freePiece, pointOn, carry, releaseAt, dragFree, placements, expectSamePlacements,
 } from './helpers/free';
 
 // J'adoube (E-005; FIDE 4.2.1), in a game with free placement of the pieces: the button announces
@@ -217,3 +217,90 @@ test('a game with centred pieces has no J\'adoube button', async ({ browser }) =
   await expect(jadoube(game.white)).toBeHidden();
   await expect(jadoube(game.black)).toBeHidden();
 });
+
+// The next three journeys were found by the review of the implementation
+// (docs/e-005-implementation-review.md).
+
+test('J\'adoube pressed with the piece already in the hand comes too late: the piece is touched and moved',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    // The button has the keyboard focus; the knight is picked up and carried to f3.
+    await jadoube(white).focus();
+    await carry(white, freePiece(white, 'g1'), await pointOn(white, 'f3'));
+    expect(await white.evaluate(() => document.activeElement?.id)).toBe('jadoubeBtn');
+    await white.keyboard.press('Space'); // J'adoube, with the knight in the hand
+    await white.mouse.up();
+
+    // The knight is not put back: it stands on f3 on both boards, and nobody read "J'adoube".
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'f3')).toHaveAttribute('data-piece', 'WHITE_KNIGHT');
+      await expect(freePiece(page, 'g1')).toHaveCount(0);
+      await expect(jadoube(page)).toBeEnabled();
+    }
+    await expect(arbiter(white)).not.toContainText('adjustment is undone');
+    await expect(info(black)).not.toContainText("J'adoube");
+
+    // Nf3 is the move that was made.
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText("Move accepted. Opponent's turn.");
+    await expect(arbiter(black)).toHaveText('Your turn.');
+  });
+
+test('a piece adjusted before the answer to J\'adoube arrives is not taken as touched: the claim asks for the move',
+  async ({ browser }) => {
+    // One move short of the fifty-move rule.
+    game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/3R4/8/8/4K3 w - - 99 51' });
+    const { white } = game;
+    // Everything the server sends White arrives 650 ms late.
+    await white.evaluate(() => {
+      const socket = (window as any).game.ws.ws;
+      const deliver = socket.onmessage;
+      socket.onmessage = (event: MessageEvent) => setTimeout(() => deliver(event), 650);
+    });
+
+    await jadoube(white).click();
+    await dragFree(white, 'd4', 'd4', { dx: 0.15, dy: -0.1 }); // straightened before any answer
+    await expect(arbiter(white)).toHaveText("White: J'adoube."); // the answer has arrived ...
+    await expect(jadoube(white)).toBeEnabled(); // ... and the word that it was used
+    expect(await white.evaluate(() => (window as any).game.jadoubeSaid)).toBe(false);
+
+    // The rook was adjusted, not touched: the claim with a move asks for the move.
+    await white.locator('#claimFiftyMoveWithMoveBtn').click();
+    await expect(white.locator('#sanInputPanel')).toBeVisible();
+    await white.locator('#sanInput').fill('Rd1');
+    await white.locator('#submitClaimMoveBtn').click();
+    await expectGameResult(white, SCORE_DRAW);
+  });
+
+test('a page that lost its connection while J\'adoube was said has its button back after it was used',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await jadoube(white).click();
+    await expect(info(black)).toHaveText("White: J'adoube.");
+    await expect(jadoube(black)).toBeDisabled();
+
+    // Black's connection breaks; the page stays open.
+    await black.evaluate(() => {
+      const ws = (window as any).game.ws;
+      ws.shouldReconnect = false;
+      ws.ws.close();
+    });
+    await dragFree(white, 'g1', 'g1', { dx: 0.15 }); // White adjusts the knight meanwhile
+    await expect(jadoube(white)).toBeEnabled();
+
+    // Black is back.
+    await black.evaluate(() => {
+      const ws = (window as any).game.ws;
+      ws.shouldReconnect = true;
+      ws._open(null, null, true);
+    });
+    await expect(jadoube(black)).toBeEnabled();
+
+    await dragFree(white, 'e2', 'e4');
+    await pressClock(white);
+    await expect(arbiter(black)).toHaveText('Your turn.');
+    await expect(jadoube(black)).toBeEnabled();
+    await expectSamePlacements(white, black);
+  });

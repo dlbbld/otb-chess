@@ -47,6 +47,9 @@ public class GameRoom {
   private int halfRemovedPieceId;
   // Whether both pages were last told that the player to move has said J'adoube and not yet adjusted a piece.
   private boolean announcedJadoubeArmed;
+  // The piece of the board the player to move has in hand, and whether it was picked up with J'adoube said.
+  private int heldPieceId;
+  private boolean heldForAdjustment;
   // Wall-clock creation time, used to reap rooms that were created but never joined.
   private final long createdAtMs = System.currentTimeMillis();
 
@@ -355,6 +358,8 @@ public class GameRoom {
       placements.reset(physicalPosition);
     }
     halfRemovedPieceId = 0;
+    heldPieceId = 0;
+    heldForAdjustment = false;
     announcedJadoubeArmed = false;
     gameEndAnnounced = false;
     announcedBoardMarks = List.of();
@@ -365,6 +370,30 @@ public class GameRoom {
    * @return whether J'adoube is armed, when that differs from what both pages were last told - it is then
    *         remembered as told; empty when nothing changed
    */
+  /**
+   * The player to move took a piece of the board in hand (free placement). Whether this is an adjustment is
+   * decided here, when the piece is picked up: J'adoube has to be said before the piece is touched (FIDE 4.2.1).
+   */
+  public synchronized void pickUp(int id, boolean forAdjustment) {
+    heldPieceId = id;
+    heldForAdjustment = forAdjustment;
+  }
+
+  /** The piece in the hand was let go, or the hand is known to be empty (a page that came back, a new turn). */
+  public synchronized void putDown() {
+    heldPieceId = 0;
+    heldForAdjustment = false;
+  }
+
+  /** @return the number of the piece the player to move holds, or 0 */
+  public synchronized int getHeldPieceId() {
+    return heldPieceId;
+  }
+
+  public synchronized boolean isHeldForAdjustment() {
+    return heldForAdjustment;
+  }
+
   public synchronized Optional<Boolean> takeChangedJadoubeArmed() {
     final boolean armed = session.isJadoubeArmed();
     if (armed == announcedJadoubeArmed) {

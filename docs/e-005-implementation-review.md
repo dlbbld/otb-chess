@@ -42,3 +42,31 @@ The free-placement fuzzer reproduced its reported recovery loop. During recovery
 | Touch-move oracle | 33,793 cases, zero differences |
 | Centred versus clear free-placement comparison | 10,000 games and 4,186,395 messages, zero differences |
 | Free-placement fuzzer | 30,000 games, with seed 26325 the sole finding |
+
+## Resolution
+
+Checked and addressed on 2026-12-01, on `jadoube` after `095280f`. Every finding was confirmed against the code. Each fix has a Java test and a browser journey that replays the reproduction above.
+
+| Finding | Outcome | Pinned by |
+|---|---|---|
+| P1 — A late J'adoube cancels a touch | Fixed. The server decides at the pickup (`DRAG_START`) whether a piece is adjusted (`GameRoom.pickUp`). J'adoube with a piece in the hand arms nothing and is not announced. The page ignores the button while a piece is held. | `TestFreePlacementServer.jadoubeSaidWithThePieceAlreadyInTheHandComesTooLate`, `jadoube.spec.ts` |
+| P2 — The arbiter offers a square it will reject | Fixed. With a move owed, `GameSession.bindingInForce` keeps only that move and its square. The call and the blue circle name d1 alone. A rook set on d2 all the same gets the existing ruling for a move that is not the owed one, with Revert. | `TestUnclearBindingRulings.withAMoveOwedTheCallNamesOnlyTheSquareOfThatMove`, `free-placement.spec.ts` |
+| P2 — A half-removed victim carried farther | Fixed. `PlacementBoard.settle` judges such a piece by the square it stood on: carried off it, the release is a moved opponent's piece, ruled on at once. The capture was made when the capturing piece was set down, so the Revert leaves the board as the capture does and the clock press accepts it. | `TestPlacementBoard`, `TestFreePlacementServer.theVictimCarriedFartherAfterTheCapturerStandsOnItsSquareIsAMovedOpponentPiece`, `free-placement.spec.ts` |
+| P2 — A delayed acknowledgement prevents a valid draw claim | Fixed. The page takes a piece picked up between the press and the answer as adjusted and settles it when the answer arrives (`Game.settleUnconfirmedAdjustment`). The server answers every press, also one that arms nothing. | `TestFreePlacementServer.aJadoubeThatIsNotTakenIsAnsweredAllTheSame`, `jadoube.spec.ts` (answers delayed by 650 ms) |
+| P2 — A reconnect leaves the J'adoube button disabled | Fixed. Every free-placement resync carries the state, also when nothing is said. | `TestFreePlacementServer.aPageThatOnlyLostItsConnectionIsToldThatJadoubeIsOver`, `jadoube.spec.ts` |
+| P3 — The loss message misstates what the player did | Fixed. The three texts say that the number of unclear placements that loses the game was reached; none speaks of a repetition or of the clock. | `TestUnclearBindingRulings.theLossForUnclearPlacementsSaysThatTheLimitWasReached`, `free-placement.spec.ts` |
+| Fuzzer seed 26325 | Confirmed as a fault of the fuzzer. `RuleFuzzer.plan` kept a square it had just repaired among the squares to take pieces from. Corrected; the seed is clean. | the run below |
+
+The fuzzer now also plays what the review found by hand: J'adoube said with a piece in the hand, and a page that lost only its connection and kept what it showed.
+
+### Verification after the fixes (macOS)
+
+| Check | Result |
+|---|---|
+| Java suite | 673 run, 0 failures, 4 skipped (the Windows-only launcher tests) |
+| Touch-move oracle | 33,793 cases, zero differences |
+| Fuzzer, centred pieces | 20,000 games, no finding |
+| Fuzzer, centred versus clear free placement | 10,000 games, 4,189,065 messages, zero differences |
+| Fuzzer, free placement | 30,000 games, no finding |
+| Playwright against the rebuilt server, both projects | 347 passed, 1 skipped (the Windows launcher spec), no retries |
+

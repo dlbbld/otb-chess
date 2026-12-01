@@ -255,6 +255,11 @@ class ChessBoard {
     return { offBoard: false, capturedId: capturedId, changed: !before || before.x !== x || before.y !== y };
   }
 
+  /** Whether this player has a piece in the hand: from the press of the mouse button to its release. */
+  isHolding() {
+    return !!this.dragging;
+  }
+
   /** The pieces on the board, also one that lies across a border or is in a hand. */
   getOnBoardPieces() {
     if (this.free) return this.placements.map((p) => p.piece);

@@ -118,6 +118,7 @@ class RuleFuzzer {
     int radius;
     boolean jadoubeSaid;
     int otherRulings;
+    long adjustmentsUndone;
     // What a call about a placement told the player: the piece, and the squares it has to go to (none named: empty).
     String toldPlacePiece;
     List<String> toldPlaceSquares;
@@ -281,6 +282,7 @@ class RuleFuzzer {
           jadoubeSaid = false;
         }
         case "placementsSync" -> setBoard(m);
+        case "adjustmentUndone" -> adjustmentsUndone++;
         case "jadoube" -> jadoubeSaid = m.get("armed").getAsBoolean();
         case "unclear_placement" -> {
           // game.js locks the board for the call; gameResumed or the Ready handshake unlocks it.
@@ -460,6 +462,7 @@ class RuleFuzzer {
   long namedSquaresFollowed;
   long callsWithoutSquareFollowed;
   long adjustmentsCalled;
+  long lateJadoubes;
   final Map<String, Integer> endings = new TreeMap<>();
 
   GameSession session() {
@@ -676,11 +679,53 @@ class RuleFuzzer {
       send(m, "jadoube");
     } else if (r < 15) {
       send(o, "jadoube");
-    } else {
+    } else if (r < 18) {
       send(m, "jadoube");
       if (m.enabled) {
         wildRelease(m);
       }
+    } else if (m.enabled) {
+      lateJadoube();
+    }
+  }
+
+  /**
+   * A piece is taken in hand and J'adoube is said only then: too late. The piece is handled as in every game -
+   * nothing is armed, and the release is no adjustment that could be undone.
+   */
+  void lateJadoube() {
+    final var s = session();
+    final Client m = mover();
+    if (m.placements.isEmpty() || s.isJadoubeArmed() || s.getClock().getRunningFor() != s.getHavingMove()) {
+      return;
+    }
+    final Placed held = pick(m.placements);
+    final JsonObject e = new JsonObject();
+    e.addProperty("eventType", "DRAG_START");
+    e.addProperty("id", held.id());
+    e.addProperty("piece", held.piece());
+    final JsonObject msg = new JsonObject();
+    msg.addProperty("type", "boardEvent");
+    msg.add("event", e);
+    send(m, msg);
+    send(m, "jadoube");
+    if (s.getState() != GameState.IN_PROGRESS) {
+      return;
+    }
+    if (s.isJadoubeArmed()) {
+      fail("JADOUBE_SAID_WITH_A_PIECE_IN_THE_HAND_IS_ARMED");
+      return;
+    }
+    final long undone = m.adjustmentsUndone;
+    final int[] to = { spot(centreX("e4")), spot(centreY("e4")) };
+    final String captured = release(m, held.id(), held.piece(), to[0], to[1], false);
+    if (captured != null) {
+      sideArea.add(captured);
+    }
+    if (m.adjustmentsUndone != undone) {
+      fail("PIECE_PICKED_UP_BEFORE_JADOUBE_WAS_TREATED_AS_ADJUSTED");
+    } else {
+      lateJadoubes++;
     }
   }
 
@@ -1030,6 +1075,9 @@ class RuleFuzzer {
         continue;
       }
       sources.remove(from);
+      // The square is right from now on: the piece just set there must not be taken for another square later
+      // (seed 26325 of the free mode: a pawn was put on d4 and carried on while another square was repaired).
+      sources.remove(sink);
       final String there = cur.get(sink);
       events.add(new String[] { there.equals("NONE") ? "DRAG_MOVE" : "DRAG_CAPTURE", from, sink, need, there });
       cur.put(from, "NONE");
@@ -1077,6 +1125,11 @@ class RuleFuzzer {
     fresh.side = old.side;
     fresh.token = old.token;
     fresh.gameId = old.gameId;
+    // Half the time only the connection was lost and the page stayed open: what it showed, it still shows, until
+    // the server says otherwise. (In the game with centred pieces a resync says everything.)
+    if (wild && rnd.nextBoolean()) {
+      fresh.jadoubeSaid = old.jadoubeSaid;
+    }
     if (first) {
       a = fresh;
     } else {
@@ -1644,7 +1697,7 @@ class RuleFuzzer {
             + " calls=" + placementCalls + (mode.equals("compare") ? " comparedMessages=" + comparedMessages
                 : " sloppyMovesAccepted=" + sloppyMovesAccepted + " namedSquaresFollowed=" + namedSquaresFollowed
                     + " callsWithoutSquareFollowed=" + callsWithoutSquareFollowed + " adjustmentsCalled="
-                    + adjustmentsCalled)));
+                    + adjustmentsCalled + " lateJadoubes=" + lateJadoubes)));
     if (mode.equals("free")) {
       out.println("FUZZ endings " + endings);
     }

@@ -119,5 +119,6 @@ Only with free placement. Without J'adoube, a piece you pick up is touched and h
 - **To adjust a piece**, select **J'adoube** in your own time. Both players read *"White: J'adoube."* Then pick up the piece - your own or one of your opponent's - and set it down again on its square. It is not touched.
 - **One J'adoube, one piece.** For the next piece select J'adoube again.
 - **The piece stays on its square.** If you let go of it anywhere else, it is put back where it was, without penalty. You cannot make a move this way, and you cannot adjust a piece that lies across a border.
+- **Say it first.** J'adoube counts for a piece you pick up afterwards. If you already hold the piece, it is too late: the piece is touched.
 - **Only in your own time.** In your opponent's time the arbiter says *"You can only adjust pieces in your own time."* The second time comes with a warning, the third time loses the game.
 - **Not after your move without saying it.** Once you have made your move and only the clock press is left, shifting a piece on its square without J'adoube is not allowed: *"You cannot adjust pieces without saying J'adoube."* The game is paused for a moment. The second time comes with a warning, the third time loses the game.

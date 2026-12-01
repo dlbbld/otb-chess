@@ -273,6 +273,28 @@ class TestPlacementBoard {
     assertEquals(knight, board.pieces().get(board.pieces().size() - 1).id());
   }
 
+  @Test
+  void aVictimThatCountsOnNoSquareAnyMoreIsStillMovedWhenItIsCarriedOffItsSquare() {
+    // The pawn from d5 lies across d5 and e5; the capturing pawn is set on d5; the victim is carried on.
+    final int victim = idOn("d5");
+    releaseOnLeftBorderOf(victim, "e5");
+    releaseOn(idOn("e4"), "d5");
+    assertEquals(Square.NONE, piece(victim).square());
+    assertEquals(Square.D5, piece(victim).origin());
+
+    final Release across = board.release(Side.WHITE, victim, x("g5") - 512, y("g5"));
+    assertEvent(across, BoardEventType.DRAG_MOVE, "d5", "g5", Piece.BLACK_PAWN, Piece.NONE);
+  }
+
+  @Test
+  void aVictimSetDownClearlyOnAnotherSquareCameFromItsSquareNotFromTheSide() {
+    final int victim = idOn("d5");
+    releaseOnLeftBorderOf(victim, "e5");
+    releaseOn(idOn("e4"), "d5");
+    final Release clear = board.release(Side.WHITE, victim, x("f5"), y("f5"));
+    assertEvent(clear, BoardEventType.DRAG_MOVE, "d5", "f5", Piece.BLACK_PAWN, Piece.NONE);
+  }
+
   // ===== A position the arbiter restores: only the pieces that are put back are centred =====
 
   @Test

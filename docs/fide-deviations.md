@@ -284,7 +284,7 @@ While the admonishment pause lasts nothing is adjudicated, as in a restoration p
 **Our policy** (decided by the project owner on 2026-11-25):
 
 1. **J'adoube in the opponent's time**: nothing is adjusted and the game is not paused. A ladder of three, per player for the whole game: *"You can only adjust pieces in your own time."*, the same with *"Warning: the next time you lose the game."*, the loss of the game (`JADOUBE_WRONG_TIME_GAME_LOST`).
-2. **A piece handled without J'adoube before the move is made** is touched (4.3), however badly it stood. Nothing is new here.
+2. **A piece handled without J'adoube before the move is made** is touched (4.3), however badly it stood. Nothing is new here. This includes J'adoube said with the piece already in the hand: 4.2.1 asks the player to *first* express the intention, so nothing is armed and the piece is touched.
 3. **A piece shifted on its square without J'adoube after the move is made** - the piece that was moved, another own one or one of the opponent: the arbiter intervenes at once, *"You cannot adjust pieces without saying J'adoube."* The game is paused for the call; the move stands and the piece stays where it was shifted to. A ladder of three of its own: admonition, warning, loss of the game (`ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`).
 
 "After the move is made" means: a legal move is completed on the board and only the clock press is left (the latched final move of the released-piece rule). This is FIDE's *made*, which [D-001](#d-001--clock-press-as-the-move-boundary) otherwise folds into the clock press.

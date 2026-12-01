@@ -111,7 +111,7 @@ With the option off, none of this is reached: no new event occurs and the server
 1. **Two event types** in `BoardEventType`. Most `switch` statements over the type have no default branch, so the compiler names each one that must handle them (in `ArbiterEngine`, `TouchMoveEvaluator`, `FirstTouchInvariant` and `GameWebSocketServer`). The compiler does not find the two in `ArbiterEngine` that have a default branch (where a touched piece stands now, and the squares of an illegal move), nor the places that compare with one type by `if`: `MidPlayValidator`, `CastlingAttemptDetector`, `GameSession.recordEvent` and `MessageConverter`. These have to be read by hand.
 2. **The binding of an unclear release** (`ArbiterEngine.ReleaseReplay`). *(proposal)* It is the union of what a clear release on each of the squares would have bound the player to at that moment, by the rules of today. This settles the special moves without rules of their own:
    - A king let go across f1 and g1 is bound to Kf1 and to castling, if both are legal.
-   - A pawn let go across squares of the last rank is bound to nothing, because a pawn on the last rank is half a promotion today. The same holds for the square of an en passant capture.
+   - A pawn let go across squares of the last rank is bound to nothing, because a pawn on the last rank is half a promotion today. ~~The same holds for the square of an en passant capture.~~ *Changed on 2026-12-01 after the fuzzer: the square of an en passant capture binds like any other. Left out, a pawn let go across d6 and e6 was bound to e6 alone and lost the capture, against E-005.*
    - A release that breaks the touch-move obligation in force, or the move owed after a rejected claim, binds to nothing, as today.
    - No square gives a legal move: bound to nothing (decided in E-005).
    - The first binding of the turn stands (Q3). The square the piece came from among the squares: bound to nothing (Q2).
@@ -340,4 +340,15 @@ As in E-005: playing by touch on a phone, and any change to the rulings that exi
 
 **The documents of section 5** were written on 2026-12-01: the section *Free Placement of the Pieces and J'adoube* in `SPECIFICATION.md` with the amendments to the sections it touches, two chapters in `MANUAL.md`, the entry of the version in development in `CHANGELOG.md`, and in `fide-deviations.md` D-004 as the path taken with what remains, A-012 (a piece that is not clearly on a square) and A-013 (J'adoube at the wrong time, adjusting without J'adoube). `design-principles.md` has the line on P-003.
 
-**Not built**: the free-placement mode of `RuleFuzzer`.
+**The fuzzer's modes for free placement** (2026-12-01): `RuleFuzzer -Dfuzz.mode=free` and `-Dfuzz.mode=compare`, as section 4 asks. What they and the review of the implementation ([`e-005-implementation-review.md`](e-005-implementation-review.md)) changed in the rulings:
+
+- An en passant capture binds like any other move (see 2.3); a binding holds only moves that end with the piece on the square.
+- A touch after the unclear release and a move owed after a rejected claim narrow the binding to the moves that honour them, with their squares.
+- A piece of the bound kind on the bound square counts as the bound piece when the board shows a bound move.
+- The call for a piece that was released clearly before names that square also when the piece was set down elsewhere in between - unless another move is owed.
+- An adjusted piece lies on top on both boards, also when the adjustment is undone.
+- J'adoube is decided when the piece is picked up; said with the piece in the hand it comes too late. Every press is answered, and every resync carries the state.
+- A half-removed victim carried on after the capturing piece stands on its square is a moved opponent's piece.
+- The loss for unclear placements says that the limit was reached.
+
+Nothing of section 4 is left unbuilt.

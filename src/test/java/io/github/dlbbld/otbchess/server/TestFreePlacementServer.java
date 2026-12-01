@@ -982,6 +982,112 @@ class TestFreePlacementServer {
     assertEquals("white", back.last("jadoube").get("by").getAsString());
   }
 
+  // ===== Found by the review of the implementation (docs/e-005-implementation-review.md) =====
+
+  private void pickUp(Client client, int id) {
+    final JsonObject event = new JsonObject();
+    event.addProperty("eventType", "DRAG_START");
+    event.addProperty("id", id);
+    event.addProperty("piece", piece(id).piece().name());
+    final JsonObject message = new JsonObject();
+    message.addProperty("type", "boardEvent");
+    message.add("event", event);
+    server.onMessage(client.socket, message.toString());
+  }
+
+  @Test
+  void jadoubeSaidWithThePieceAlreadyInTheHandComesTooLate() throws Exception {
+    // P1: the knight is picked up, then J'adoube is pressed with the keyboard, then the knight is let go on f3.
+    start(createMessage());
+    final int knight = idOn("g1");
+    pickUp(white, knight);
+    send(white, "jadoube");
+    assertFalse(room.getSession().isJadoubeArmed(), "nothing is armed");
+    assertFalse(armed(white), "the page is answered: J'adoube is not said");
+    assertEquals(0, black.count("jadoube"), "the opponent is told nothing");
+
+    release(white, knight, x("f3"), y("f3"));
+    assertEquals(0, white.count("adjustmentUndone"));
+    assertEquals(x("f3"), piece(knight).x(), "the knight is moved, not put back");
+    assertEquals(Square.F3, piece(knight).square());
+
+    // The knight was touched and moved: Nf3 is the move, and a pawn move instead breaks touch-move.
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+    assertEquals("Nf3", room.getSession().getBoard().getPerformedMovesAsSan().get(0));
+  }
+
+  @Test
+  void jadoubeSaidBeforeThePieceIsPickedUpAdjustsIt() throws Exception {
+    start(createMessage());
+    send(white, "jadoube");
+    final int knight = idOn("g1");
+    pickUp(white, knight);
+    release(white, knight, x("g1") + 150, y("g1"));
+    assertTrue(lastMirror(black).get("adjusted").getAsBoolean());
+    assertEquals(x("g1") + 150, piece(knight).x());
+    assertFalse(room.getSession().isJadoubeArmed());
+    // The next piece is picked up without J'adoube: it is touched.
+    pickUp(white, idOn("e2"));
+    send(white, "jadoube");
+    assertFalse(room.getSession().isJadoubeArmed(), "too late for the pawn in the hand");
+  }
+
+  @Test
+  void aJadoubeThatIsNotTakenIsAnsweredAllTheSame() throws Exception {
+    // P2: the page waits for the answer to know whether the next piece it picks up is adjusted.
+    start(createMessage());
+    send(white, "jadoube");
+    send(white, "jadoube");
+    assertEquals(2, white.count("jadoube"));
+    assertTrue(armed(white));
+    assertEquals("white", white.last("jadoube").get("by").getAsString(), "still said, by White");
+    assertEquals(1, black.count("jadoube"), "the opponent is told once");
+  }
+
+  @Test
+  void aPageThatOnlyLostItsConnectionIsToldThatJadoubeIsOver() throws Exception {
+    // P2: Black saw White say J'adoube, lost the connection, and White adjusted meanwhile.
+    start(createMessage());
+    send(white, "jadoube");
+    assertTrue(armed(black));
+    release(white, idOn("g1"), x("g1") + 100, y("g1"));
+    assertFalse(room.getSession().isJadoubeArmed());
+
+    final Client back = new Client();
+    final JsonObject resume = new JsonObject();
+    resume.addProperty("type", "resume");
+    resume.addProperty("gameId", room.getGameId());
+    resume.addProperty("token", room.getToken(Side.BLACK));
+    server.onMessage(back.socket, resume.toString());
+    assertEquals(1, back.count("jadoube"), "the state is sent with every resync, also when nothing is said");
+    assertFalse(armed(back));
+  }
+
+  @Test
+  void theVictimCarriedFartherAfterTheCapturerStandsOnItsSquareIsAMovedOpponentPiece() throws Exception {
+    // P2: the pawn from d5 lies across d5 and e5, White's pawn is set on d5, and the black pawn is carried on.
+    startAfterE4D5();
+    final int victim = leaveVictimOnTheLine();
+    releaseOn(white, "e4", "d5");
+    assertEquals(0, white.count("restoreRequired"));
+
+    release(white, victim, x("g5") - 512, y("g5")); // across f5 and g5
+    assertTrue(white.lastMessage("restoreRequired").contains("You moved an opponent's piece."),
+        white.types().toString());
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent moved one of your pieces."));
+    assertTrue(room.getSession().isWaitingForRestoration());
+
+    // For the rules exd5 was made when White's pawn was set on d5, and a move that is made stands: the Revert
+    // puts the board as that move leaves it. The black pawn, which only still lay there, is off the board.
+    send(white, "restorePosition");
+    assertFalse(room.getPlacements().hasUnclearPiece());
+    assertEquals(31, room.getPlacements().pieces().size());
+    assertEquals(Piece.WHITE_PAWN, room.getPlacements().countedPosition().get(Square.D5));
+    assertEquals(Piece.NONE, room.getPlacements().countedPosition().get(Square.E4));
+    assertFalse(room.getPlacements().isOnBoard(victim));
+  }
+
   // ===== The frames =====
 
   @Test

@@ -1,7 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { startTwoPlayerGame, TwoPlayerGame, clickRestore, expectGameResult } from './helpers/app';
+import {
+  startTwoPlayerGame, TwoPlayerGame, clickRestore, expectGameResult, claimFiftyMoveWithMove, offerDraw,
+} from './helpers/app';
 import { dragPiece, pressClock, removePiece, expectPiece, expectEmpty, dragFromSideArea } from './helpers/board';
 import {
   freePiece, unclearPiece, pointOn, carry, releaseAt, dragFree, takeOff, placements,
@@ -579,6 +581,77 @@ test('the bound queen taken off and a second queen played to the bound square: t
       await expect(freePiece(page, 'd4')).toHaveAttribute('data-piece', 'WHITE_QUEEN');
       await expect(page.locator('#board .free-piece[data-piece="WHITE_QUEEN"]')).toHaveCount(1);
     }
+  });
+
+// The next three journeys were found by the review of the implementation
+// (docs/e-005-implementation-review.md).
+
+test('with a move owed after a rejected claim the call names only the square of that move',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/3R4/8/8/4K3 w - - 0 1' });
+    const { white, black } = game;
+    await claimFiftyMoveWithMove(white, 'Rd1'); // rejected: Rd1 is owed
+    await expect(white.locator('#arbiterMessage')).toContainText('rejected');
+
+    // The rook is let go across d1 and d2. Both are legal rook moves, but only Rd1 is owed.
+    await releaseAt(white, freePiece(white, 'd4'), await between(white, 'd1', 'd2'));
+    const call = 'It is not clear on which square your rook is. Place it on d1, and place your pieces more'
+      + ' carefully.';
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + PAUSED);
+    await expectBlueCircles(white, black, ['d1']);
+    await expect(white.locator('#arbiterMessage')).toHaveText(call + RESTARTED, { timeout: 15_000 });
+
+    await releaseAt(white, unclearPiece(white, 'd1 d2'), await pointOn(white, 'd1'));
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
+    await expect(freePiece(black, 'd1')).toHaveAttribute('data-piece', 'WHITE_ROOK');
+  });
+
+test('capture-first: the victim carried farther after the capturer stands on its square is a moved opponent piece',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { free: true });
+    const { white, black } = game;
+    await playE4D5(white, black);
+    // The black pawn is left on the line between d5 and e5; White's pawn is set on d5.
+    await releaseAt(white, freePiece(white, 'd5'), await onTheLine(white));
+    await dragFree(white, 'e4', 'd5');
+    await expectWhiteClockRuns(white, black);
+
+    // The black pawn is picked up again and left across f5 and g5: ruled on at once.
+    await releaseAt(white, unclearPiece(white, 'd5 e5'), await between(white, 'f5', 'g5'));
+    await expect(white.locator('#arbiterMessage')).toContainText("You moved an opponent's piece.");
+    await expect(black.locator('#opponentInfoPanel')).toContainText('moved one of your pieces');
+    await expect(white.locator('#chessClock')).toHaveClass(/paused/);
+
+    // exd5 was made when the pawn was set on d5: the Revert leaves the board as that move does.
+    await clickRestore(white);
+    await expect(white.locator('#arbiterMessage')).toContainText('continue', { timeout: 15_000 });
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'd5')).toHaveAttribute('data-piece', 'WHITE_PAWN');
+      await expect(page.locator('#board .free-piece')).toHaveCount(31);
+      await expect(page.locator('#board .free-piece[data-unclear]')).toHaveCount(0);
+    }
+    await expectSamePlacements(white, black);
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.", { timeout: 15_000 });
+  });
+
+test('the loss for unclear placements says that the limit was reached, also on the first one and at a draw offer',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { free: true, maxUnclear: 1 });
+    const { white, black } = game;
+    await releaseAt(white, freePiece(white, 'e2'), await between(white, 'e4', 'f4'));
+    await offerDraw(white);
+    for (const page of [white, black]) {
+      await expectGameResult(page, '0-1');
+      await expect(page.locator('#gameResultReason')).toHaveText(
+        'White loses the game: the number of unclear placements that loses this game was reached.');
+    }
+    await expect(white.locator('#arbiterMessage')).toHaveText('A piece was not clearly on a square, and the number'
+      + ' of unclear placements that loses this game was reached. You lose the game.');
+    await expect(black.locator('#arbiterMessage')).toHaveText('Your opponent left a piece not clearly on a square,'
+      + ' and the number of unclear placements that loses this game was reached. Your opponent has lost the game.');
   });
 
 test('checkmate ends the game when the piece is let go clearly, not while it lies across a border',

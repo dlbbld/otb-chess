@@ -731,6 +731,12 @@ public class GameWebSocketServer extends WebSocketServer {
     final boolean boardLocked = session.isRestorationResumePending() || session.isUnclearPlacementPause();
     if ("DRAG_START".equals(eventType) || "DRAG_HOVER".equals(eventType)) {
       if (!boardLocked) {
+        // A piece of the board is taken in hand: now it is decided whether this is an adjustment. J'adoube
+        // said while the piece is held comes too late - the piece is touched.
+        final Integer taken = optInt(eventData, "id");
+        if ("DRAG_START".equals(eventType) && taken != null && taken > 0 && placements.isOnBoard(taken)) {
+          room.pickUp(taken, session.isJadoubeArmed());
+        }
         forwardBoardEventToOpponent(room, side, eventData);
       }
       return;
@@ -739,6 +745,10 @@ public class GameWebSocketServer extends WebSocketServer {
     final Integer x = optInt(eventData, "x");
     final Integer y = optInt(eventData, "y");
     final String fromSidePiece = optString(eventData, "fromSide");
+    // What was decided when this piece was picked up; without a pickup on record the release itself decides.
+    final boolean pickedUp = id != null && fromSidePiece == null && room.getHeldPieceId() == id;
+    final boolean pickedUpForAdjustment = room.isHeldForAdjustment();
+    room.putDown();
     if (!"RELEASE".equals(eventType) || id == null || x == null || y == null
         || Math.abs(x) > 4 * PlacementBoard.MAX_COORDINATE || Math.abs(y) > 4 * PlacementBoard.MAX_COORDINATE) {
       sendError(conn, "Malformed boardEvent.");
@@ -759,7 +769,7 @@ public class GameWebSocketServer extends WebSocketServer {
 
     // With J'adoube said, the piece of the board that is picked up next is adjusted, not handled. A piece from the
     // side is handled as in every game, and J'adoube stays said.
-    if (fromSidePiece == null && session.useJadoube(side)) {
+    if (fromSidePiece == null && (!pickedUp || pickedUpForAdjustment) && session.useJadoube(side)) {
       adjustPiece(conn, room, side, id, x, y);
       return;
     }
@@ -886,6 +896,11 @@ public class GameWebSocketServer extends WebSocketServer {
       return;
     }
     synchronized (room) {
+      if (side == room.getSession().getHavingMove() && room.getHeldPieceId() != 0) {
+        // Said with a piece in the hand: too late for that piece, which is touched. Nothing is armed.
+        send(conn, currentJadoubeMessage(room));
+        return;
+      }
       final GameSession.JadoubeOutcome outcome = room.getSession().pressJadoube(side);
       switch (outcome.kind()) {
         case ARMED -> {
@@ -900,9 +915,19 @@ public class GameWebSocketServer extends WebSocketServer {
           sendOpponentInfo(room, side.getOppositeSide(), outcome.opponentInfo(), false);
         }
         case WRONG_TIME_GAME_LOST -> sendGameEnded(room, room.getSession().getResult());
-        case IGNORED -> checkGameEnded(room); // the press may have met an expired clock
+        case IGNORED -> {
+          // The page waits for an answer to know whether the next piece it picks up is adjusted.
+          send(conn, currentJadoubeMessage(room));
+          checkGameEnded(room); // the press may have met an expired clock
+        }
       }
     }
+  }
+
+  /** Whether J'adoube is said right now, and by whom: for a page that has to bring its button up to date. */
+  private static JsonObject currentJadoubeMessage(GameRoom room) {
+    final boolean armed = room.getSession().isJadoubeArmed();
+    return jadoubeMessage(armed, armed ? room.getSession().getHavingMove() : null, null);
   }
 
   private static JsonObject jadoubeMessage(boolean armed, Side by, String message) {
@@ -1116,6 +1141,9 @@ public class GameWebSocketServer extends WebSocketServer {
     // One room transaction: a press can end the automatic restoration pause, and a reconnecting
     // player must not be sent that pause after the messages that ended it.
     synchronized (room) {
+      if (room.getSide(conn) == room.getSession().getHavingMove()) {
+        room.putDown(); // the hand that presses the clock holds no piece
+      }
       pressClock(room, room.getSide(conn),
           room.isFreePlacement() ? room.getPlacements().countedPosition() : reportedPosition);
     }
@@ -2265,9 +2293,13 @@ public class GameWebSocketServer extends WebSocketServer {
     }
     sendRecoveryState(room, side, true);
     sendRecoveryState(room, side.getOppositeSide(), false);
-    // A J'adoube that is said and not used: a page that comes back has its button enabled, so it is told.
-    if (room.isFreePlacement() && session.isJadoubeArmed()) {
-      room.sendToSide(side, GSON.toJson(jadoubeMessage(true, session.getHavingMove(), null)));
+    // Whether J'adoube is said: a page that was loaded anew has its button enabled, and a page that only lost
+    // its connection may still show a J'adoube that was used or ended meanwhile. Either way it is told.
+    if (room.isFreePlacement()) {
+      if (side == session.getHavingMove()) {
+        room.putDown(); // whatever the page held when it went away, it holds nothing now
+      }
+      room.sendToSide(side, GSON.toJson(currentJadoubeMessage(room)));
     }
     // The arbiter's word on a half-removed piece stands as long as the piece lies there: a page that comes
     // back is told again.

@@ -21,6 +21,10 @@ class Game {
     this.jadoubeSaid = false;
     this.jadoubeArmed = false;
     this.adjusting = false;
+    // The button was pressed and the server has not answered yet. A piece picked up meanwhile is
+    // taken as adjusted; if the answer says that J'adoube was not said, it was a touch after all.
+    this.jadoubePending = false;
+    this.adjustmentUnconfirmed = false;
     this.pendingClaimWithMoveType = null;
     this.gameActive = false;
     this.sideAreaPieces = [];
@@ -585,7 +589,13 @@ class Game {
     this.ws.on('jadoube', (data) => {
       this.jadoubeSaid = !!data.armed;
       this.jadoubeArmed = !!data.armed && data.by === this.side;
+      // J'adoube ended while a piece is in the hand that was taken as adjusted: it is touched.
+      if (!data.armed && this.adjusting && !this.adjustmentUnconfirmed) this.touchedThisTurn = true;
       if (!data.armed) this.adjusting = false;
+      // The answer to the own press. Said: a piece picked up before the answer came was adjusted.
+      // Not said (pressed in a pause, or with a piece in the hand): that piece was touched.
+      this.jadoubePending = false;
+      this.settleUnconfirmedAdjustment(this.jadoubeArmed);
       this.updateButtons();
       if (data.message) {
         if (data.by === this.side) this.showArbiterMessage(data.message, 'info');
@@ -595,6 +605,8 @@ class Game {
 
     // The button was pressed in the opponent's time: nothing is armed, the arbiter admonishes.
     this.ws.on('jadoubeWrongTime', (data) => {
+      this.jadoubePending = false;
+      this.settleUnconfirmedAdjustment(false);
       this.showArbiterMessage(data.message, 'error');
     });
 
@@ -864,6 +876,8 @@ class Game {
       this.jadoubeSaid = false;
       this.jadoubeArmed = false;
       this.adjusting = false;
+      this.jadoubePending = false;
+      this.adjustmentUnconfirmed = false;
       // The circles of the finished game do not belong on the new board.
       this.board.setMarks([]);
       // The seats swapped: orient the board absolutely for the NEW colour (flip() only toggles).
@@ -1024,10 +1038,10 @@ class Game {
     } else if (data.resultType === 'UNCLEAR_PLACEMENT_GAME_LOST') {
       // The unclear placement that reached the limit of the game (E-005).
       this.showArbiterMessage(data.actor === this.side
-        ? 'You have again pressed the clock with a piece that was not clearly on a square, and so you'
-          + ' lose the game.'
-        : 'Your opponent has repeatedly pressed the clock with a piece that was not clearly on a'
-          + ' square, and so has lost the game.');
+        ? 'A piece was not clearly on a square, and the number of unclear placements that loses this'
+          + ' game was reached. You lose the game.'
+        : 'Your opponent left a piece not clearly on a square, and the number of unclear placements'
+          + ' that loses this game was reached. Your opponent has lost the game.');
     } else if (data.resultType === 'JADOUBE_WRONG_TIME_GAME_LOST') {
       // Third J'adoube in the opponent's time despite the warning (E-005).
       this.showArbiterMessage(data.actor === this.side
@@ -1118,6 +1132,10 @@ class Game {
     });
 
     document.getElementById('jadoubeBtn').addEventListener('click', () => {
+      // With a piece in the hand it is too late to say J'adoube for it (FIDE 4.2.1): the button,
+      // reached with the keyboard, does nothing. The server rules the same.
+      if (this.board.isHolding()) return;
+      this.jadoubePending = true;
       this.ws.send({ type: 'jadoube' });
     });
 
@@ -1236,8 +1254,11 @@ class Game {
     // With J'adoube said, the piece of the board that is picked up next is adjusted, not touched
     // (FIDE 4.2.1): from the press of the mouse button until the release. A piece from the side
     // (number 0) is handled as always and leaves J'adoube said.
-    if (this.jadoubeArmed && event.eventType === 'DRAG_START' && event.id > 0) {
+    // The button may have been pressed a moment ago, with the server's answer still on its way:
+    // the piece is taken as adjusted until the answer says otherwise (settleUnconfirmedAdjustment).
+    if ((this.jadoubeArmed || this.jadoubePending) && event.eventType === 'DRAG_START' && event.id > 0) {
       this.adjusting = true;
+      this.adjustmentUnconfirmed = !this.jadoubeArmed;
     }
     const adjusting = this.adjusting;
     if (adjusting && event.eventType === 'RELEASE') {
@@ -1250,6 +1271,19 @@ class Game {
     // Send the current physical board state with every event so the server can detect
     // game-ending moves (checkmate/stalemate/etc.) without waiting for a clock press.
     this.ws.sendBoardEvent(event, this.board.getBoardState());
+  }
+
+  // A piece was picked up between the press of J'adoube and the server's answer. If J'adoube was
+  // said, it was adjusted, as assumed. If not, the server took it as touched, and so does the page:
+  // the right to claim is gone for this move (FIDE 9.4).
+  settleUnconfirmedAdjustment(said) {
+    if (!this.adjustmentUnconfirmed) return;
+    this.adjustmentUnconfirmed = false;
+    if (said) return;
+    this.adjusting = false;
+    this.touchedThisTurn = true;
+    this.pendingClaimWithMoveType = null;
+    this.hideSanInput();
   }
 
   // === Side area management ===
@@ -1441,6 +1475,7 @@ class Game {
   resetClaimUiForNewTurn() {
     this.claimMadeThisTurn = false;
     this.touchedThisTurn = false;
+    this.adjustmentUnconfirmed = false;
     this.pendingClaimWithMoveType = null;
     this.hideSanInput();
     this.updateButtons();

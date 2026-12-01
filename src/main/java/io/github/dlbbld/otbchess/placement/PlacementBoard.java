@@ -255,6 +255,10 @@ public final class PlacementBoard {
     final int oldY = entry.y;
     final Piece piece = entry.piece;
     final Measured measured = PlacementMeasure.measure(x, y, radius);
+    // The square an opponent's piece belongs to: the one it counts on, or - a victim that was set down halfway
+    // through its capture and counts on no square since the capturing piece was placed there - the square it
+    // stood on. Carried off that square it is a moved opponent's piece, also on this second release.
+    final Square home = from != Square.NONE ? from : piece.getSide() != mover ? entry.origin : Square.NONE;
 
     if (measured.kind() == Kind.OFF_BOARD) {
       entries.remove(entry);
@@ -272,14 +276,15 @@ public final class PlacementBoard {
 
     if (measured.kind() == Kind.UNCLEAR) {
       entry.clear = false;
-      if (from == Square.NONE) {
-        return new Release(Optional.empty(), entry.id, piece, x, y, false, 0, false);
-      }
-      if (piece.getSide() != mover && !measured.liesOn(from)) {
+      if (piece.getSide() != mover && home != Square.NONE && !measured.liesOn(home)) {
         // An opponent's piece carried off its square is a moved piece, wherever it was let go.
         entry.square = Square.NONE;
-        return new Release(Optional.of(BoardEvent.dragMove(from, measured.square(), piece, now)), entry.id, piece, x,
+        entry.origin = Square.NONE;
+        return new Release(Optional.of(BoardEvent.dragMove(home, measured.square(), piece, now)), entry.id, piece, x,
             y, false, 0, false);
+      }
+      if (from == Square.NONE) {
+        return new Release(Optional.empty(), entry.id, piece, x, y, false, 0, false);
       }
       // It keeps counting on its square. An own piece is touched and says where it was let go, every time: the
       // first such release that can bind the player does (E-005). Lifting an opponent's piece was a touch, once.
@@ -318,12 +323,15 @@ public final class PlacementBoard {
     entry.square = target;
     final Piece displaced = occupant == null ? Piece.NONE : occupant.piece;
     final BoardEvent event;
-    if (from == Square.NONE) {
+    // A half-removed victim set down clearly on another square came from the square it stood on, not from the
+    // side: it was moved.
+    final Square cameFrom = from != Square.NONE ? from : home != target ? home : Square.NONE;
+    if (cameFrom == Square.NONE) {
       event = occupant == null ? BoardEvent.restoreToEmpty(target, piece, now)
           : BoardEvent.restoreToOccupied(target, piece, displaced, now);
     } else {
-      event = occupant == null ? BoardEvent.dragMove(from, target, piece, now)
-          : BoardEvent.dragCapture(from, target, piece, displaced, now);
+      event = occupant == null ? BoardEvent.dragMove(cameFrom, target, piece, now)
+          : BoardEvent.dragCapture(cameFrom, target, piece, displaced, now);
     }
     return new Release(Optional.of(event), entry.id, piece, x, y, false, capturedId, false);
   }

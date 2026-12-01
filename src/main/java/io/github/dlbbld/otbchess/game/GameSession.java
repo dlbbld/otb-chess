@@ -527,14 +527,32 @@ public class GameSession {
 
   /**
    * The binding of an unclear release that the player has to honour. A move owed after a rejected draw claim comes
-   * first: a binding that does not allow it binds to nothing.
+   * first: of the binding only that move remains, with its square, so that the arbiter names no square he would
+   * then refuse; a binding that does not allow the owed move binds to nothing.
    */
   private Optional<ArbiterEngine.UnclearBinding> bindingInForce() {
     if (state != GameState.IN_PROGRESS || finalMoveCommitment != null) {
       return Optional.empty();
     }
-    return arbiter.findUnclearBinding(board, currentSequence).filter(binding -> mustExecuteMove == null
-        || binding.moves().stream().anyMatch(move -> move.moveSpecification().equals(mustExecuteMove)));
+    final Optional<ArbiterEngine.UnclearBinding> binding = arbiter.findUnclearBinding(board, currentSequence);
+    if (mustExecuteMove == null || binding.isEmpty()) {
+      return binding;
+    }
+    final ArbiterEngine.UnclearBinding bound = binding.get();
+    return bound.moves().stream().filter(move -> move.moveSpecification().equals(mustExecuteMove)).findFirst()
+        .map(owed -> new ArbiterEngine.UnclearBinding(bound.piece(), bound.fromSquare(),
+            List.of(squareOfBoundPieceAfter(owed, bound.piece())), Set.of(owed), bound.at()));
+  }
+
+  /** The square the bound piece stands on after the move: where it moves to, for castling the king's or the rook's. */
+  private Square squareOfBoundPieceAfter(io.github.dlbbld.ashlarchess.board.LegalMove move, io.github.dlbbld.ashlarchess.board.enums.Piece piece) {
+    final var spec = move.moveSpecification();
+    if (!spec.isCastling()) {
+      return spec.toSquare();
+    }
+    final Side side = board.getSideToMove();
+    return piece.getPieceType() == io.github.dlbbld.ashlarchess.board.enums.PieceType.KING
+        ? spec.castlingMove().kingToSquare(side) : spec.castlingMove().rookToSquare(side);
   }
 
   /** The binding in force whose piece does not stand on one of the squares it is bound to. */
@@ -554,7 +572,7 @@ public class GameSession {
     if (limited && count >= maxUnclearPlacements) {
       terminationActor = side;
       endGame(new GameResult(GameResultType.UNCLEAR_PLACEMENT_GAME_LOST, side.getOppositeSide(),
-          sideName(side) + " loses the game by repeatedly placing pieces unclearly."));
+          sideName(side) + " loses the game: the number of unclear placements that loses this game was reached."));
       return ArbiterResponse.unclearPlacementGameLost(call);
     }
     pauseForPlacementCall();

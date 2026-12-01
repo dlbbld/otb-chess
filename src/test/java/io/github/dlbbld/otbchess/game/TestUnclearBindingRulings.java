@@ -360,4 +360,42 @@ class TestUnclearBindingRulings {
         pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "c3", "d3")).renderedPlayerMessage(),
         "the arbiter must not send the rook to d1 and then ask for Rb1");
   }
+  // ===== Found by the review of the implementation =====
+
+  @Test
+  void withAMoveOwedTheCallNamesOnlyTheSquareOfThatMove() {
+    // P2: Rd1 is owed after a rejected claim; the rook is let go across d1 and d2, which both give a legal move.
+    start("4k3/8/8/8/3R4/8/8/4K3 w - - 0 1");
+    assertFalse(session.claimDraw(Side.WHITE, DrawClaimType.FIFTY_MOVE_WITH_MOVE, "Rd1").accepted());
+    final List<PlacedPiece> rook = letGoAcross("d4", Piece.WHITE_ROOK, "d1", "d2");
+    assertEquals("It is not clear on which square your rook is. Place it on d1, and place your pieces more"
+        + " carefully.", pressUnclear(rook).renderedPlayerMessage());
+    assertEquals(blue("d1"), session.getBoardMarks(), "d2 would be refused: Rd1 is owed");
+    restartClock();
+
+    move("d4", "d1", Piece.WHITE_ROOK);
+    assertEquals(ArbiterResponseType.MOVE_ACCEPTED, press(with(Piece.WHITE_ROOK, "d4", "d1"), List.of()).type());
+  }
+
+  @Test
+  void withAMoveOwedARookSetOnTheOtherSquareIsRuledOnAsEveryMoveThatIsNotTheOwedOne() {
+    start("4k3/8/8/8/3R4/8/8/4K3 w - - 0 1");
+    assertFalse(session.claimDraw(Side.WHITE, DrawClaimType.FIFTY_MOVE_WITH_MOVE, "Rd1").accepted());
+    letGoAcross("d4", Piece.WHITE_ROOK, "d1", "d2");
+    move("d4", "d2", Piece.WHITE_ROOK);
+    final ArbiterResponse notTheOwedMove = press(with(Piece.WHITE_ROOK, "d4", "d2"), List.of());
+    assertEquals(ArbiterResponseType.INCOMPLETE_MOVE, notTheOwedMove.type());
+    assertTrue(notTheOwedMove.renderedPlayerMessage().startsWith("The specified move, Rd1, was not executed."));
+  }
+
+  @Test
+  void theLossForUnclearPlacementsSaysThatTheLimitWasReached() {
+    // P3: with a limit of one the first unclear placement loses; nothing was done "repeatedly".
+    start(ROOK);
+    session.setMaxUnclearPlacements(1);
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST,
+        pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1")).type());
+    assertEquals("White loses the game: the number of unclear placements that loses this game was reached.",
+        session.getResult().description());
+  }
 }
