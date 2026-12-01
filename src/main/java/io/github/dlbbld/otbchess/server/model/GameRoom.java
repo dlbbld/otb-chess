@@ -49,6 +49,7 @@ public class GameRoom {
   private boolean announcedJadoubeArmed;
   // The piece of the board the player to move has in hand, and whether it was picked up with J'adoube said.
   private int heldPieceId;
+  private String placementCall;
   private boolean heldForAdjustment;
   // Wall-clock creation time, used to reap rooms that were created but never joined.
   private final long createdAtMs = System.currentTimeMillis();
@@ -360,6 +361,7 @@ public class GameRoom {
     halfRemovedPieceId = 0;
     heldPieceId = 0;
     heldForAdjustment = false;
+    placementCall = null;
     announcedJadoubeArmed = false;
     gameEndAnnounced = false;
     announcedBoardMarks = List.of();
@@ -377,6 +379,15 @@ public class GameRoom {
   public synchronized void pickUp(int id, boolean forAdjustment) {
     heldPieceId = id;
     heldForAdjustment = forAdjustment;
+  }
+
+  /** The call the arbiter has paused the game for, as the player to move reads it: a page that comes back is told. */
+  public synchronized void setPlacementCall(String message) {
+    placementCall = message;
+  }
+
+  public synchronized String getPlacementCall() {
+    return placementCall;
   }
 
   /** The piece in the hand was let go, or the hand is known to be empty (a page that came back, a new turn). */

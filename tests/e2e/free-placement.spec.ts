@@ -654,6 +654,58 @@ test('the loss for unclear placements says that the limit was reached, also on t
       + ' and the number of unclear placements that loses this game was reached. Your opponent has lost the game.');
   });
 
+test('a page that reconnects inside the pause for a call keeps the call and a locked board', async ({ browser }) => {
+  game = await startTwoPlayerGame(browser, { fen: ROOK });
+  const { white, black } = game;
+  await releaseAt(white, freePiece(white, 'a1'), await between(white, 'd1', 'e1'));
+  const call = 'It is not clear on which square your rook is. Place it on d1 or on e1, and place your pieces'
+    + ' more carefully.';
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toHaveText(call + PAUSED);
+
+  // White's connection breaks and comes back at once, inside the pause. What the page shows a moment after
+  // the server's snapshot: before, the snapshot unlocked the board and the pieces could be moved about.
+  const after = await white.evaluate(() => new Promise<{ enabled: boolean; message: string }>((resolve) => {
+    const page = (window as any).game;
+    const ws = page.ws;
+    const resync = ws.messageHandlers.resync;
+    ws.messageHandlers.resync = (data: unknown) => {
+      resync(data);
+      setTimeout(() => resolve({
+        enabled: page.board.enabled,
+        message: document.getElementById('arbiterMessage')!.textContent ?? '',
+      }), 150);
+    };
+    ws.shouldReconnect = false;
+    ws.ws.addEventListener('close', () => {
+      ws.shouldReconnect = true;
+      ws._open(null, null, true);
+    });
+    ws.ws.close();
+  }));
+  expect(after).toEqual({ enabled: false, message: call + PAUSED });
+
+  // The clock restarts, the board is free again, and the rook is placed.
+  await expect(white.locator('#arbiterMessage')).toHaveText(call + RESTARTED, { timeout: 15_000 });
+  await releaseAt(white, unclearPiece(white, 'd1 e1'), await pointOn(white, 'd1'));
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toHaveText("Move accepted. Opponent's turn.");
+  await expect(freePiece(black, 'd1')).toHaveAttribute('data-piece', 'WHITE_ROOK');
+});
+
+test('a draw offer with a piece across a border: the opponent is told of the piece, not of a clock press or an offer',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { fen: ROOK });
+    const { white, black } = game;
+    await releaseAt(white, freePiece(white, 'a1'), await between(white, 'd1', 'e1'));
+    await offerDraw(white);
+    await expect(white.locator('#arbiterMessage')).toContainText('It is not clear on which square your rook is.');
+    await expect(black.locator('#opponentInfoPanel')).toContainText(
+      'Your opponent left a piece not clearly on a square.');
+    await expect(black.locator('#opponentInfoPanel')).not.toContainText('pressed the clock');
+    await expect(black.locator('#drawOfferPanel')).toBeHidden();
+  });
+
 test('checkmate ends the game when the piece is let go clearly, not while it lies across a border',
   async ({ browser }) => {
     // Qg7 is mate.

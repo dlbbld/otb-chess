@@ -59,14 +59,24 @@ Checked and addressed on 2026-12-01, on `jadoube` after `095280f`. Every finding
 
 The fuzzer now also plays what the review found by hand: J'adoube said with a piece in the hand, and a page that lost only its connection and kept what it showed.
 
+### Found while checking the review
+
+Two faults of the same kind as the findings, not in the review:
+
+| Fault | Outcome | Pinned by |
+|---|---|---|
+| A page that reconnects or is reloaded inside the short pause for a call had a usable board: the snapshot unlocked it, and the server refused every release. (Listed as a known gap until now.) | Fixed. After the snapshot the player to move is sent the call again, which locks the board until the clock restarts. | `TestFreePlacementServer.aPageThatComesBackInsideThePauseForACallIsToldTheCallAndStaysLocked`, `free-placement.spec.ts` |
+| A call that came with a draw offer told the opponent *"Your opponent pressed the clock ..."*. No clock was pressed, and the offer is dropped without a word. | Fixed. The opponent reads *"Your opponent left a piece not clearly on a square."* | `TestFreePlacementServer.aDrawOfferWithAnUnclearPieceIsRuledOnLikeAClockPress`, `free-placement.spec.ts` |
+
 ### Verification after the fixes (macOS)
 
 | Check | Result |
 |---|---|
-| Java suite | 673 run, 0 failures, 4 skipped (the Windows-only launcher tests) |
+| Java suite | 674 run, 0 failures, 4 skipped (the Windows-only launcher tests) |
 | Touch-move oracle | 33,793 cases, zero differences |
 | Fuzzer, centred pieces | 20,000 games, no finding |
 | Fuzzer, centred versus clear free placement | 10,000 games, 4,189,065 messages, zero differences |
 | Fuzzer, free placement | 30,000 games, no finding |
-| Playwright against the rebuilt server, both projects | 347 passed, 1 skipped (the Windows launcher spec), no retries |
+| Playwright against the rebuilt server, both projects | 349 passed, 1 skipped (the Windows launcher spec), no retries |
 
+The figures are those of the last run, with the two further faults fixed as well. Nothing of this was run on Windows after the fixes.

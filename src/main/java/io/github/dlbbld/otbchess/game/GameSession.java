@@ -360,7 +360,7 @@ public class GameSession {
 
     // Free placement: a piece that lies unclear, or a bound piece that is not on a square it is bound to, comes
     // before everything else - there is no move to rule on.
-    final Optional<ArbiterResponse> placementCall = ruleOnPlacement(side, unclearPieces);
+    final Optional<ArbiterResponse> placementCall = ruleOnPlacement(side, unclearPieces, false);
     if (placementCall.isPresent()) {
       return placementCall.get();
     }
@@ -506,7 +506,7 @@ public class GameSession {
         || checkFlagFall().isPresent()) {
       return Optional.of(ArbiterResponse.incompleteMove("The game is paused. Please wait until the clock restarts."));
     }
-    return ruleOnPlacement(side, unclearPieces);
+    return ruleOnPlacement(side, unclearPieces, true);
   }
 
   /** @return whether the board is locked because the arbiter is making a call about a placement */
@@ -518,9 +518,10 @@ public class GameSession {
    * The two calls about a placement at the clock press (E-005), in this order: a piece lies unclear, or a piece
    * bound by an unclear release stands on a square it is not bound to.
    */
-  private Optional<ArbiterResponse> ruleOnPlacement(Side side, List<PlacedPiece> unclearPieces) {
+  private Optional<ArbiterResponse> ruleOnPlacement(Side side, List<PlacedPiece> unclearPieces,
+      boolean byDrawOffer) {
     if (!unclearPieces.isEmpty()) {
-      return Optional.of(ruleOnUnclearPlacement(side, unclearPieces));
+      return Optional.of(ruleOnUnclearPlacement(side, unclearPieces, byDrawOffer));
     }
     return misplacedBinding().map(binding -> ruleOnMisplacedBoundPiece(side, binding));
   }
@@ -565,7 +566,8 @@ public class GameSession {
    * whole game: the call, the call with a warning before the last step, the loss of the game. The arbiter stops the
    * clock for the call and restarts it as after a clock press without a move.
    */
-  private ArbiterResponse ruleOnUnclearPlacement(Side side, List<PlacedPiece> unclearPieces) {
+  private ArbiterResponse ruleOnUnclearPlacement(Side side, List<PlacedPiece> unclearPieces,
+      boolean byDrawOffer) {
     final int count = unclearPlacementCounts.merge(side, 1, Integer::sum);
     final boolean limited = maxUnclearPlacements != UNLIMITED_UNCLEAR_PLACEMENTS;
     final String call = unclearPlacementCall(side, unclearPieces);
@@ -577,7 +579,10 @@ public class GameSession {
     }
     pauseForPlacementCall();
     final boolean warned = limited && count == maxUnclearPlacements - 1;
-    final String opponentInfo = "Your opponent pressed the clock while a piece was not clearly on a square"
+    // The opponent is told what happened: a clock press, or - the call came with a draw offer, which is dropped
+    // without a word - only that a piece lay unclear.
+    final String opponentInfo = (byDrawOffer ? "Your opponent left a piece not clearly on a square"
+        : "Your opponent pressed the clock while a piece was not clearly on a square")
         + (warned ? " and has been warned: the next time loses them the game." : ".");
     return ArbiterResponse.unclearPlacement(
         call + (warned ? " Warning: the next time you press the clock with a piece placed unclearly, you lose"

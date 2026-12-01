@@ -1244,6 +1244,7 @@ public class GameWebSocketServer extends WebSocketServer {
   private void announceUnclearPlacementPause(GameRoom room, Side side, ArbiterResponse response,
       boolean restartsByItself, boolean waitsForReady) {
     sendClockUpdate(room);
+    room.setPlacementCall(response.renderedPlayerMessage());
     if (restartsByItself) {
       scheduleRestartAfterPressWithoutMove(room, side, response, true);
     } else if (waitsForReady) {
@@ -2338,6 +2339,12 @@ public class GameWebSocketServer extends WebSocketServer {
       msg.addProperty("type", "positionRestored");
       msg.addProperty("autoResumePending", true);
       msg.addProperty("message", "Position restored. Restarting the clock shortly. Please be ready.");
+    } else if (reconnecting && side == session.getHavingMove() && session.isUnclearPlacementPause()
+        && session.isPressWithoutMovePause() && room.getPlacementCall() != null) {
+      // Inside the short pause for a call about a placement. The server takes no release until the clock
+      // restarts, so the board must stay locked and the call in view; the pending gameResumed unlocks it.
+      msg.addProperty("type", "unclear_placement");
+      msg.addProperty("message", room.getPlacementCall() + PAUSED_SHORTLY);
     } else {
       return;
     }

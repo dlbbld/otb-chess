@@ -51,8 +51,6 @@ a piece without touching it. The changes have Java tests and browser tests of th
 
 - Free placement is made for the mouse. Playing by touch on a phone is not part of it.
 - A promoted piece let go across a border is bound to no square; the arbiter's call names none.
-- A page reloaded inside the few seconds of a call has a usable board until the clock restarts;
-  the server refuses what is done on it.
 
 ## 0.5.1 — Quick Restart — 2026-11-25
 

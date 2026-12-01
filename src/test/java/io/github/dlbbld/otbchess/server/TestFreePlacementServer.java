@@ -605,6 +605,36 @@ class TestFreePlacementServer {
     assertFalse(room.getSession().getDrawOfferManager().isDrawOffered(), "the offer is not made");
     assertEquals(0, black.count("drawOffered"));
     assertEquals(heard, white.count("clockPressHeard"), "no lever went down for the offer");
+    // No clock was pressed, and the offer is dropped without a word: the opponent is told neither.
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent left a piece not clearly on a square."),
+        black.lastMessage("opponentInfo"));
+  }
+
+  @Test
+  void aPageThatComesBackInsideThePauseForACallIsToldTheCallAndStaysLocked() throws Exception {
+    setLong("wrongClockPauseMs", 60_000);
+    startAfterE4D5();
+    release(white, idOn("g1"), x("g3") - 512, y("g3")); // the knight across f3 and g3
+    press(white);
+    final String call = white.lastMessage(CALL);
+    assertTrue(call.endsWith(" The game is paused and will continue shortly."), call);
+    assertTrue(room.getSession().isUnclearPlacementPause());
+
+    final Client back = new Client();
+    final JsonObject resume = new JsonObject();
+    resume.addProperty("type", "resume");
+    resume.addProperty("gameId", room.getGameId());
+    resume.addProperty("token", room.getToken(Side.WHITE));
+    server.onMessage(back.socket, resume.toString());
+    assertEquals(call, back.lastMessage(CALL), "the page that comes back reads the call and locks its board");
+    final List<String> types = back.types();
+    assertTrue(types.indexOf(CALL) > types.indexOf("resync"), "after the snapshot, which would unlock the board");
+
+    // The opponent's page is not sent the call.
+    final Client other = new Client();
+    resume.addProperty("token", room.getToken(Side.BLACK));
+    server.onMessage(other.socket, resume.toString());
+    assertEquals(0, other.count(CALL));
   }
 
   // ===== The binding of an own piece let go unclearly =====

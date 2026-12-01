@@ -631,7 +631,7 @@ Only the squares the piece is bound to are named, also in *"It was released on .
 
 **The call for a bound piece on another square**: *"Your rook was released on d1 and e1. Place it on d1 or on e1."* The opponent reads *"Your opponent's rook was released on d1 and e1. It has to be placed on one of them."* (with one square: *"... It has to be placed there."*). The arbiter intervenes at every clock press until the piece stands on one of the squares.
 
-**A draw offer made together with a move** is ruled on like a clock press: with a call about the placement the offer is dropped without a word, as every offer with an invalid move.
+**A draw offer made together with a move** is ruled on like a clock press: with a call about the placement the offer is dropped without a word, as every offer with an invalid move. No clock was pressed and the opponent learns of no offer, so their info window says *"Your opponent left a piece not clearly on a square."*
 
 ### J'adoube
 
@@ -659,13 +659,12 @@ The **J'adoube** button is in the row of game actions, only in a game with free 
 - **A new game and a rematch** start with every piece centred. A rematch keeps the two options.
 - **A reverted or restored position**: only the pieces that are put back are centred - one that was moved away, lies across a border or was taken off. A piece that stands clearly on its square of that position stays exactly where it lies, also off the centre (`PlacementBoard.arrange`).
 - **Restoring by hand**: a piece let go unclearly is simply not yet on its square. There is no call and no step on a ladder; the position counts as restored when every piece stands clearly where it belongs.
-- **A page that is reloaded** is sent every piece where it lies, the unclear ones too.
+- **A page that is reloaded** is sent every piece where it lies, the unclear ones too. Inside the short pause for a call the player to move is sent the call again after the snapshot (`unclear_placement`), so the board stays locked until the clock restarts.
 
 ### Known gaps
 
 - A piece from the side (a promoted piece) let go unclearly counts on no square and is bound to nothing; the call names no square for it.
 - A pawn let go across a border of its promotion square is bound to nothing and no square is named; the promotion is accepted once it is finished.
-- A page that is reloaded inside the short pause for a call has a usable board until the clock restarts; the server refuses what it does and sends the placements back.
 - The board is made for the mouse. Playing by touch on a phone is not part of this.
 
 ---

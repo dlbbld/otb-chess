@@ -88,6 +88,9 @@ merged `fixes-and-improvements`.
 - [x] Address the six player-visible findings in the implementation review (2026-12-01). All six were confirmed
   and fixed, each with a Java test and a browser journey; the review has a *Resolution* section with the
   outcome per finding and the verification.
+- [x] Two more faults of the same kind, found while checking the review (2026-12-01): a page that comes back
+  inside the pause for a call stays locked and reads the call (a known gap until now), and a call that came with
+  a draw offer no longer tells the opponent of a clock press.
 
 ## 0.5.1 — Quick Restart
 
