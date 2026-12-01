@@ -287,10 +287,11 @@ at the start if other users can read the key file.
 **2. The FIDE texts** for the arbiter are not part of the repository. On the iMac they are in
 `/Users/Shared/fide-documents` (see its `README.md`): `pdf/` holds FIDE's documents as downloaded,
 `arbiter/` the text files the arbiter answers from, built from the PDFs by
-`build-arbiter-texts.py`. The selection is the owner's: of the Arbiters' Manual 2026 the
-introduction, chapter 1 and chapter 2 (the Laws of Chess with the commentary and the glossary,
-without the Guidelines); Part III, the Ethics Code, of the Ethics & Disciplinary Code 2022; the
-Definitions and Part I of the FIDE Charter 2020. The server reads every `.txt` and `.md` file of the
+`build-arbiter-texts.py`. The selection is the owner's (the README of the folder lists it): of the
+Arbiters' Manual 2026 the introduction, chapters 1 and 2 (the Laws of Chess with the commentary
+and the glossary, without the Guidelines), the fair-play regulations and measures of chapter 3
+and the section on the conduct of the players of chapter 9; Part III and Article 11 of the Ethics
+& Disciplinary Code 2022; the Definitions and Part I of the FIDE Charter 2020. The server reads every `.txt` and `.md` file of the
 folder named here when it starts, in the order of the file names:
 
 ```xml
@@ -320,26 +321,25 @@ At the start the log (`app.log`) names the model, the limit, what was spent toda
 the documents - never the key:
 
 ```text
-[advice] connected: model claude-opus-5-5, effort low, documents kept ready for five minutes, daily limit $2.00 (spent today $0.00); app advice knows 4 documents (170,000 characters), the arbiter 7 (363,000 characters, 5 of them FIDE texts)
+[advice] connected: model claude-opus-5-5, effort low, documents kept ready for five minutes, daily limit $2.00 (spent today $0.00); app advice knows 4 documents (169,775 characters), the arbiter 12 (446,488 characters, 10 of them FIDE texts)
 ```
 
-**What a question costs.** Nearly all of it is the documents that go along with every question.
-Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 48 questions, with an earlier,
-larger selection of FIDE texts for the arbiter (537,000 characters, about 175,000 tokens):
+**What a question costs.** Nearly all of it is the documents that go along with every question:
+about 60,000 tokens for app advice and about 150,000 for the arbiter with the FIDE texts of the
+iMac. Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 48 questions:
 
-| | App advice | Arbiter, earlier selection |
+| | App advice | Arbiter |
 |---|---|---|
-| First question, or the first after the documents were dropped | $0.30 | $0.89 |
-| A further question while the documents are kept ready | $0.02 | $0.04 to $0.05 |
-| Time to the answer | 2 to 5 seconds, once 41 | 1 to 7 seconds, once 8 |
+| First question, or the first after the documents were dropped | $0.30 | $0.76 |
+| A further question while the documents are kept ready | $0.02 | $0.03 to $0.05 |
+| Time to the answer | 1 to 4 seconds | 1 to 8 seconds |
 
-With the present selection the arbiter has about a third less to read: a first question is
-estimated at $0.60 and a further one at $0.03 (not measured). With the default daily limit of $2
-that is three first questions to the arbiter. With `OTB_ADVICE_KEEP_READY=1h` a first question
-costs 1.6 times as much and every question in the following hour the low price. That pays as
-soon as an adviser is asked a second time in an hour, but not within five minutes. Fewer or
-shorter texts, or a cheaper model, lower the cost; whether a cheaper model still judges well is
-for the test set to show.
+With the default daily limit of $2 that is two first questions to the arbiter. With
+`OTB_ADVICE_KEEP_READY=1h` a first question costs 1.6 times as much (about $0.48 and $1.20, not
+measured) and every question in the following hour the low price. That pays as soon as an adviser
+is asked a second time in an hour, but not within five minutes. Fewer or shorter texts, or a
+cheaper model, lower the cost; whether a cheaper model still judges well is for the test set to
+show.
 
 **Data protection.** With the advisers connected, a question, the conversation before it and - for
 the arbiter - the record of the game are sent to Anthropic. No address or other data of the

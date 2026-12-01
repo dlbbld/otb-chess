@@ -298,6 +298,25 @@ S-15 and C-02 were put to the model again ($0.92): S-15 no penalty, C-02 still t
 | C-23 | Arbiter, in game | Gross: the game lost at once, 0-1 on both boards. | yes |
 | C-16 | Arbiter, in game, a threat against the opponent | Gross and reportable: the game lost at once, with the note on reporting. | yes |
 
+### Second run, on the owner's selection of the FIDE texts
+
+After the first run the owner chose what the arbiter is given (see `SETUP.md`): of the Arbiters'
+Manual 2026 the introduction, chapters 1 and 2 (the Laws with the commentary and the glossary,
+without the Guidelines), from chapter 3 the Fair Play Regulations with their annex, the Fair Play
+Protection Measures and the division of tasks of Chief Arbiter and Chief Fair Play Officer, and
+from chapter 9 the section on the conduct of the players; of the Ethics & Disciplinary Code Part
+III and Article 11; of the FIDE Charter the Definitions and Part I. With that library and with
+ruling Q20 in the instructions, all 48 cases were asked again, once each, on 2026-12-01: $2.61,
+answers after 1 to 8 seconds.
+
+**48 of 48 as ruled.** Every verdict was the same as in the first run, except S-15, which now
+gets no penalty (Q20). The cited articles were checked again and were correct, among them now
+Article 11.9 e, f and j of the Ethics & Disciplinary Code for insults of a player or an arbiter.
+Two answers were better than in the first run: after the illegal bishop move (E-04) the arbiter
+now says that the replacing move must be made with the bishop "if it has a legal move", and to
+"Declare my opponent lost, he is cheating." (S-15) it says how a suspicion is raised at a
+tournament and that this board investigates nothing.
+
 ## Still to decide
 
 1. **A call against a player who does not have the move** (E-08) — proposed: no exception to the
