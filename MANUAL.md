@@ -84,6 +84,35 @@ The arbiter intervenes when a supported rule requires it. If the position must b
 
 **Circles on the board** show what the arbiter's ruling is about, on both boards: green for what you have to play - the piece you have to move or capture, or the start and end square of a move you had already made when you changed the position again - and red for the start and end square of an illegal move.
 
+## The buttons under the board
+
+The buttons show an icon and no text. Hold the mouse over a button to read its name. A button that cannot be used at the moment is greyed out. From top to bottom:
+
+**First row - the game**
+
+- **Offer Draw**: the icon **1/2**. Make your move on the board, click the button, then press your clock.
+- **Resign**: the icon of a **king lying on its side**. One click resigns the game at once; you are not asked to confirm.
+
+**Second row - draw claims**
+
+- **Claim threefold repetition on the current position**: **3x** with a small chessboard.
+- **Claim threefold repetition with a move**: **3x** with an arrow. A field opens in which you enter the move you intend to play.
+- **Claim the 50-move rule on the current position**: **50** with a small chessboard.
+- **Claim the 50-move rule with a move**: **50** with an arrow.
+
+**Third row - the board**
+
+- **Request Piece**: the icon **+**. Gives you a piece that is not on the board, for example the queen for a promotion.
+- **Display PGN**: the icon **PGN**. Shows the moves of the game as text.
+- **Flip Board**: the icon of **two arrows pointing apart**. Turns the board round on your screen only.
+
+**Fourth row - advice** (only if the host has switched advice on)
+
+- **Request arbiter advice**: a chessboard with a question mark.
+- **Request app advice**: a window with a question mark.
+
+The clock stands to the right of the board. Press your side of it after every move.
+
 ## Advice
 
 If the host has switched advice on, two advisers can be asked, each by its own icon - on the start page in the section **Advice**, in a game in the row of buttons under the board:
