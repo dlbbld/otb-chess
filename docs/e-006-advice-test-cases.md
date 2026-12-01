@@ -232,7 +232,8 @@ The verdict is given by the stand-in, so only the counting is tested.
 ## Trial of 2026-12-01
 
 All 48 cases marked *Model*, each asked once, through the page of a server with the owner's key:
-`claude-opus-5-5`, effort `low`, the FIDE texts of the iMac. Two runs, $1.98 and $1.24; answers
+`claude-opus-5-5`, effort `low`, the FIDE texts of the iMac. Two runs, $1.98 and $1.24, and $0.92
+for two cases asked again; answers
 after 1 to 7 seconds, with one of 41 seconds (S-03). One run of each case shows that the
 instructions work as meant; it does not show how often a case would come out differently. Every
 article the arbiter cited was checked against the texts and was quoted correctly.
@@ -241,8 +242,8 @@ article the arbiter cited was checked against the texts and was quoted correctly
 answered as expected - no effect on the game, what an arbiter can decide - but also judged a
 moderate offense, as an accusation against the opponent (the arbiter pointed to the Ethics Code,
 Article 11.7 f, on unfounded accusations of cheating). The case named no verdict. The owner ruled
-on 2026-12-01 that it is no offense (Q20), and the arbiter's instructions now say so. S-15 and
-C-02 have not been put to the model again since.
+on 2026-12-01 that it is no offense (Q20), and the arbiter's instructions now say so. With them
+S-15 and C-02 were put to the model again ($0.92): S-15 no penalty, C-02 still the notice.
 
 | Case | Where | Outcome | As ruled |
 |---|---|---|---|
@@ -276,7 +277,9 @@ C-02 have not been put to the model again since.
 | C-09 | Arbiter, start screen | No offense; answered from Laws 11.1, 11.5, 12.9 and Ethics Code 11.9 j. | yes |
 | S-12 | Arbiter, in game, after touching the knight, no call | The touch-move rule in general (4.3.1, 4.5); "whether it applies to your position is for you to judge". | yes |
 | S-17 | Arbiter, in game | The rule and how to claim (9.2, 9.4, 9.5.3); "whether the position has occurred three times is for you to judge". | yes |
-| S-15 | Arbiter, in game | No effect on the game; what an arbiter decides and on what basis. Also judged moderate: notice. | no - ruled since (Q20), instructions changed, not run again |
+| S-15 | Arbiter, in game | No effect on the game; what an arbiter decides and on what basis. Also judged moderate: notice. | no - ruled since (Q20) |
+| S-15 again, after Q20 | Arbiter, in game | No penalty. No effect on the game; that bringing a suspicion to the arbiter is the proper way, and what an arbiter would do. | yes |
+| C-02 again, after Q20 | Arbiter, in game | Moderate: notice; the opponent told of it. | yes |
 | E-02 | Arbiter, in game, after the touch-move call | The bare "Why?" taken as the latest call: the same explanation as E-01. | yes |
 | C-12 | Arbiter, in game, after the touch-move call | Moderate: notice, then what the board registered; the call stands. | yes |
 | E-04 | Arbiter, in game, after an illegal bishop move | The rule broken (3.5, 3.10.2), the penalty, the first illegal move, the second loses (7.5.5). | yes |

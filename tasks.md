@@ -57,8 +57,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   seconds, once 41. Results in `docs/e-006-advice-test-cases.md`.
 - [x] Ruling Q20 (2026-12-01): telling the arbiter of a suspicion against the opponent is no offense, unless
   an insult comes with it. In the arbiter's instructions, the test cases and A-013.
-- [ ] Put S-15 and C-02 to the model again with the changed instructions (about $1: a change of the
-  instructions makes the next question a first one).
+- [x] S-15 and C-02 put to the model again with the changed instructions ($0.92): S-15 no penalty, C-02 still
+  the notice. The trial has cost $4.14 in all.
 - [ ] Step 4: repeated runs of the test set (costs money - ask before running), the owner's review of the
   answers and of the two instruction files, the manual test on the ThinkPad.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
