@@ -76,10 +76,13 @@ merged `fixes-and-improvements`.
   bound square could never be satisfied; a touch after the binding made the arbiter name a square and then rule
   touch-move against it (touch-move now narrows the binding); an owed move comes before the square of an earlier
   release; a binding only to moves that end with the piece on the square.
-- [ ] Open from the fuzzer: seed 26325 of the free mode (1 in 30,000 games) ends in a deadlock - *"Your pawn was
-  released on d4. Place it on d4."* at every clock press after the pawn was taken off. Not analysed. After the
-  last three changes to `ArbiterEngine` the full browser suite and the long fuzzer runs were not repeated; the
-  full Java suite was. The plan and the specification do not describe these fixes yet.
+- [x] Investigate free-placement seed 26325 (“Your pawn was released on d4”). Replaying the same position in
+  a different recovery order completed …exd4. The fuzzer moved the pawn away after placing it on d4.
+- [ ] Correct the recovery order in `RuleFuzzer.plan` and rerun seed 26325.
+- [ ] Update the plan and specification for the rulings refined by the fuzzer at `af95fa7`.
+- [x] Review the implementation at `af95fa7` on Windows, including the full Java and browser suites and both
+  long fuzzer runs. The [implementation review](docs/e-005-implementation-review.md) records results and reproductions.
+- [ ] Address the six player-visible findings in the implementation review.
 
 ## 0.5.1 — Quick Restart
 
