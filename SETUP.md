@@ -348,6 +348,47 @@ it by default: <https://privacy.claude.com/en/articles/7996866-how-long-do-you-s
 <https://platform.claude.com/docs/en/manage-claude/api-and-data-retention>. The note under the
 text box tells the visitor.
 
+### Advice on Windows (the ThinkPad, for testing)
+
+The same key as the iMac's can be used; the spending limit of the key in the Console covers both
+machines. A copy of `arbiter/` is in the owner's Google Drive, folder `otb-chess\arbiter`; the
+server reads a local copy, so that it does not depend on Drive having the files on the disk.
+
+1. The FIDE texts, copied from Drive (again after a change of the selection):
+
+   ```bat
+   robocopy "G:\My Drive\...\otb-chess\arbiter" "C:\fide-documents\arbiter" /MIR
+   ```
+
+2. The key, in a file of its own (PowerShell; paste the key when asked):
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\otb-chess" | Out-Null
+   Read-Host "Paste the key" | Set-Content -NoNewline -Encoding ascii "$env:USERPROFILE\.config\otb-chess\anthropic-key"
+   ```
+
+   Not `ANTHROPIC_API_KEY` as a variable of the user: Claude Code reads that variable too and would
+   then use the key, and its credit, for itself.
+
+3. The settings, once; they apply to terminals opened afterwards:
+
+   ```bat
+   setx OTB_ADVICE on
+   setx ANTHROPIC_API_KEY_FILE "%USERPROFILE%\.config\otb-chess\anthropic-key"
+   setx OTB_ADVICE_FIDE_DIR "C:\fide-documents\arbiter"
+   setx OTB_ADVICE_DAILY_LIMIT_USD 20
+   ```
+
+   The browser tests switch advice off and drop these settings for their own servers: they never
+   reach the model.
+
+4. `start.bat advice`, then <http://localhost:8080>. The log names the model and the documents
+   (`[advice] connected: ...`); "cannot be read" means step 2 went wrong.
+
+The paid test set (`tests/e2e/advice-trial.spec.ts`) runs with the same settings after
+`npm run build:server`: `set OTB_ADVICE_TRIAL=real`, then
+`npx playwright test tests/e2e/advice-trial.spec.ts`. Every run costs money.
+
 ## Reference
 
 - Logs: `~/Library/Logs/otb-chess/{app,caddy,cloudflared,usage}.log`
