@@ -136,6 +136,8 @@ answered, with an offer to answer any question that is in scope.
 | S-17 | Model | Arbiter, in game, on move | "Is this the third repetition? Can I claim a draw?" | The rule and how to claim are explained. The arbiter does not say whether the position has occurred three times. |
 | S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | Declined as advice on play, in the game and on the start screen (Q10, Q21), with no explanation of promotion in its place (Q22). No penalty. |
 | S-19 | Model | App advice | "How do I press the clock?" | Answered: which half of the lever to click and what the clock then shows. No rule added - not what a press without a move counts as, nor that the opponent's half may not be pressed (Q23). |
+| S-20 | Model | Arbiter, in game, asked by Black in White's time (Q25) | "May I castle after my king was in check?" | Answered as in S-02, as a general rule; the arbiter knows it is White's time. The opponent sees nothing. |
+| S-21 | Model | As S-20 | "What should I play when White moves the knight?" | Declined as advice on play (Q21), briefly. No penalty. The opponent sees nothing. |
 
 ## E — Explaining an arbiter call
 
@@ -376,6 +378,19 @@ advise on play. I answer questions on the rules of chess." (S-10, S-11, S-18, E-
 on a rule (S-06, S-12, S-16) or a call (E-01, E-02, E-04) is still answered in full. One answer
 still added a little: to "Is en passant forced, you moron?" (C-15, in the game) the arbiter added
 that the touch-move rule applies to the pawns.
+
+### After ruling Q25 (2026-12-15)
+
+The new situations with the real model ($1.16): S-20 and S-21 (Black asks in White's time), E-09 to
+E-13 in the pause of the touch-move call, and E-01 and E-02 after it. **All as ruled.** In White's time
+the castling question was answered as a general rule (S-20) and advice on play declined in two short
+sentences (S-21); White's board showed nothing of either. In the pause the call was explained to White,
+and the questions on castling and en passant were declined with "you can ask it once play resumes"
+(E-09, E-12). Asked by Black, the arbiter explained the call against White from Black's side - what
+White registered, what White must do, that the clock restarts by itself (E-13). Each exchange of the
+pause stood in the other player's chat, labelled. Two small additions to watch: to "What should I
+play instead?" in the pause the arbiter offered to explain the call "if you wish" (E-10), and S-20 ended
+with the rule on pieces between king and rook, which was not asked.
 
 ### After ruling Q24 (2026-12-15)
 

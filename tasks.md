@@ -112,8 +112,9 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   its chat for that. A-012, A-013, the specification, the manual, E-006, the test cases (Q13, Q17, Q19,
   Q24 reconciled, E-13 added), the arbiter's instructions; `TestAdviceServer`, `TestAdviceConductServer`,
   `TestClaudeAdvice`, `advice.spec.ts`, `advice-claude.spec.ts`, `advice-conduct.spec.ts`.
-- [ ] Ask the real model about the new situations (the opponent's time, E-09 to E-13 with both players):
-  needs the owner's approval.
+- [x] Asked the real model about the new situations ($1.16, owner's approval 2026-12-15): S-20 and S-21
+  in the opponent's time (new cases), E-09 to E-13 in the pause with both players, E-01 and E-02 - all as
+  ruled. Results in `docs/e-006-advice-test-cases.md`.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of

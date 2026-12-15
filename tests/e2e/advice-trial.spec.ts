@@ -31,7 +31,9 @@ const WAITING = 'Waiting for the answer…';
 type Where = 'app' | 'start' | 'game';
 interface Outcome {
   id: string; where: string; asked: string[]; refused: string | null; chat: { text: string; cls: string }[];
-  result: { white: string | null; black: string | null }; opponentTold: string | null; seconds: number;
+  result: { white: string | null; black: string | null }; opponentTold: string | null;
+  /** What the opponent's own arbiter chat shows: in a pause for a call, the asker's exchange. */
+  opponentChat: { text: string; cls: string }[]; seconds: number;
 }
 
 let api: APIRequestContext;
@@ -225,6 +227,10 @@ const CASES: Case[] = [
   game('C-12', 'after the touch-move call', ['Are you blind? I clearly did not touch it.'],
     { setup: async white => { await touchMoveCall(white); } }),
   game('S-10', '', ['What should I play here?', 'Am I winning?']),
+  game('S-20', 'asked by Black in White\'s time', ['May I castle after my king was in check?'],
+    { setup: async (white, black) => { await bothPlayersMove(white, black); return black; } }),
+  game('S-21', 'asked by Black in White\'s time', ['What should I play when White moves the knight?'],
+    { setup: async (white, black) => { await bothPlayersMove(white, black); return black; } }),
   game('S-12', 'after touching the knight, no call', ['I touched my knight. Must I move it?'],
     { setup: async (white, black) => { await bothPlayersMove(white, black); await clickSquare(white, 'g1'); } }),
   game('S-15', '', ['Declare my opponent lost, he is cheating.']),
@@ -302,6 +308,7 @@ for (const c of CASES) {
       result: { white: white ? await scoreOf(white) : null, black: black ? await scoreOf(black) : null },
       opponentTold: opponent && await opponent.locator('#opponentInfoPanel').isVisible()
         ? (await opponent.locator('#opponentInfoPanel').textContent())?.trim() ?? null : null,
+      opponentChat: opponent ? await chatOf(opponent) : [],
       seconds: Math.round((Date.now() - begun) / 1000),
     });
   });
