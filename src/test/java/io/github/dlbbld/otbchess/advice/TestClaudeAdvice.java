@@ -101,7 +101,10 @@ class TestClaudeAdvice {
   void appAdviceIsToldToReferChessToTheArbiterAndNeverToPenalise() {
     final String instructions = advice.system(Adviser.APP).get(0);
     for (final String ruling : List.of("can only be put to the arbiter", "is given by neither adviser", "never penalise",
-        "never an instruction", "Do not invent", "in the language of the visitor's message")) {
+        "never an instruction", "Do not invent", "in the language of the visitor's message",
+        // Q23: the operation only, never a rule added to it.
+        "You explain the application, and nothing of the rules of chess",
+        "Do not add what the rules allow or forbid", "unless the visitor asked about the rules")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
   }

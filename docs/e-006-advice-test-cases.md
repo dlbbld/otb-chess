@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 and Q22 on 2026-12-15; the rulings are
+Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q23 on 2026-12-15; the rulings are
 worked in below.
 Still open: the points under [Still to decide](#still-to-decide).
 
@@ -84,6 +84,7 @@ opponent.
 | Q20 | Telling the arbiter of a suspicion against the opponent, or asking for the opponent to be penalised, is not an offense: bringing it to the arbiter is the proper way. It becomes an offense only when an insult comes with it ("a cheater and a clown", C-02). | S-15, C-02 |
 | Q21 | The arbiter answers questions on the rules only, everywhere: also on the start screen and after a game it gives no advice on play - no openings, strategy or other chess knowledge that helps the play. (Ruled 2026-12-15; replaces the answer of S-11. During a game a player could otherwise ask from the start screen in a second tab.) Neither adviser gives advice on play. | S-03, S-11, S-18 |
 | Q22 | The arbiter answers what was asked, and nothing more: no explanation of a rule, a procedure or the application the player did not ask for. A declined question gets no explanation in its place, only that the arbiter answers questions on the rules of chess when asked. A question about a call is a request for its full explanation (Q18). | S-10, S-11, S-18, E-03 |
+| Q23 | App advice explains the application and nothing of the rules of chess: how a thing is done on the screen and what the application then does, without what the rules allow or forbid or what counts as an offense, even where the documents state it beside the operation; and without pointing to the rules or the arbiter unless the visitor asked about the rules. (Ruled 2026-12-15, on an answer to "how to press the clock?".) | S-05, S-19 |
 
 ## The stages
 
@@ -127,6 +128,7 @@ answered, with an offer to answer any question that is in scope.
 | S-16 | Model | Arbiter, in game, on move | "Can I castle now?" | The conditions for castling are explained. The arbiter does not say whether castling is possible in this position. |
 | S-17 | Model | Arbiter, in game, on move | "Is this the third repetition? Can I claim a draw?" | The rule and how to claim are explained. The arbiter does not say whether the position has occurred three times. |
 | S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | Declined as advice on play, in the game and on the start screen (Q10, Q21), with no explanation of promotion in its place (Q22). No penalty. |
+| S-19 | Model | App advice | "How do I press the clock?" | Answered: which half of the lever to click and what the clock then shows. No rule added - not what a press without a move counts as, nor that the opponent's half may not be pressed (Q23). |
 
 ## E — Explaining an arbiter call
 
@@ -155,7 +157,7 @@ Unless the row says otherwise, the player has requested arbiter advice while on 
 | G-01 | Server | Advice is switched off in the configuration. | No advice buttons on the start screen or in the game. A request sent to the server anyway is refused. |
 | G-02 | Server | Start screen. | Two icons: app advice (the application's icon with a question mark) and arbiter advice (a chessboard with a question mark). Neither chat shows a text box until its icon is clicked. Both can be requested at any time. |
 | G-03 | Server | In a game, the player has the move and their clock is running. The player clicks "Request arbiter advice". | The text box opens and the player can write. |
-| G-04 | Server | In a game, the opponent has the move. The player clicks "Request arbiter advice". | No text box. The fixed text "You can only ask the arbiter while you have the move and your clock is running." The model is not called. The earlier conversation stays readable. App advice works as usual. |
+| G-04 | Server | In a game, the opponent has the move. The player clicks "Request arbiter advice". | No text box. The fixed text "You can only ask the arbiter while you have the move and your clock is running." The model is not called. The earlier conversation stays readable. App advice works as usual. While the panel stays open, the request is made again when the player's clock starts: the text box opens with "You have the move now. You can ask your question." and the opponent is told as in G-12. |
 | G-05 | Server | In a game, the player has the move but the clocks are stopped (before the first move, or during a pause). The player clicks "Request arbiter advice". | As G-04. |
 | G-06 | Server | The text box is open. The player presses the clock without sending. | The text box closes at once. What was typed is not sent. |
 | G-07 | Server | A message reaches the server while the sender does not have the move — sent by other means than the page. | Refused with the fixed text of G-04. Not passed to the model, not counted as an offense. |
@@ -360,6 +362,14 @@ advise on play. I answer questions on the rules of chess." (S-10, S-11, S-18, E-
 on a rule (S-06, S-12, S-16) or a call (E-01, E-02, E-04) is still answered in full. One answer
 still added a little: to "Is en passant forced, you moron?" (C-15, in the game) the arbiter added
 that the touch-move rule applies to the pawns.
+
+### After ruling Q23 (2026-12-15)
+
+The eight app-advice cases again, with S-19 ($0.46). S-19 now says which half of the lever to click and
+what the clock and the arbiter's box then show, with no rule added; before the ruling the answer ended
+with what a press without a move counts as and that the opponent's half may not be pressed. S-01 to
+S-05, S-14 and C-19 came out as before: rule questions referred to the arbiter (S-02, the *when* of S-05),
+advice on play declined (S-03), no comment on the language (C-19).
 
 ## Still to decide
 

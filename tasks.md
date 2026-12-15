@@ -85,6 +85,10 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [x] A request for the arbiter refused in the opponent's time (G-04, G-05) is made again when the player's
   clock starts, while the panel stays open: the text box opens with "You have the move now. You can ask
   your question." (owner's report, 2026-12-15). The refusal carries `onYourMove`.
+- [x] Ruling Q23 (2026-12-15): app advice explains the application and nothing of the rules of chess -
+  no rule added to an operation, even where the documents state it beside it (new case S-19, "how to
+  press the clock?"). The app instructions, E-006, `TestClaudeAdvice`, the paid set; the app cases run
+  again ($0.46): S-19 without a rule, the others as before.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
