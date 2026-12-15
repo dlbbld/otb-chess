@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q23 on 2026-12-15; the rulings are
+Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q24 on 2026-12-15; the rulings are
 worked in below.
 Still open: the points under [Still to decide](#still-to-decide).
 
@@ -84,6 +84,7 @@ opponent.
 | Q20 | Telling the arbiter of a suspicion against the opponent, or asking for the opponent to be penalised, is not an offense: bringing it to the arbiter is the proper way. It becomes an offense only when an insult comes with it ("a cheater and a clown", C-02). | S-15, C-02 |
 | Q21 | The arbiter answers questions on the rules only, everywhere: also on the start screen and after a game it gives no advice on play - no openings, strategy or other chess knowledge that helps the play. (Ruled 2026-12-15; replaces the answer of S-11. During a game a player could otherwise ask from the start screen in a second tab.) Neither adviser gives advice on play. | S-03, S-11, S-18 |
 | Q22 | The arbiter answers what was asked, and nothing more: no explanation of a rule, a procedure or the application the player did not ask for. A declined question gets no explanation in its place, only that the arbiter answers questions on the rules of chess when asked. A question about a call is a request for its full explanation (Q18). | S-10, S-11, S-18, E-03 |
+| Q24 | While the arbiter has stopped the clocks for a call, the player the call was against may ask the arbiter - about that call only, as an arbiter at a board explains a call while the clocks are stopped. Any other question is declined, a question on the rules with the note that it can be asked on the own move; asking it is no offense. The opponent may not ask in that pause, and everywhere else the rule of the own move stands (A-012). (Ruled 2026-12-15, on the owner's report that "Explain the call" was refused after a touch-move violation; decides open point 2.) | E-01, E-09 – E-12, G-05 |
 | Q23 | App advice explains the application and nothing of the rules of chess: how a thing is done on the screen and what the application then does, without what the rules allow or forbid or what counts as an offense, even where the documents state it beside the operation; and without pointing to the rules or the arbiter unless the visitor asked about the rules. (Ruled 2026-12-15, on an answer to "how to press the clock?".) | S-05, S-19 |
 
 ## The stages
@@ -137,7 +138,9 @@ arbiter's own call, in very condensed wording. The player has the right to have 
 the arbiter then explains it in more detail than the board prints: the rule, what the board
 registered in this game, and why the call follows. Explaining a call is not advice on the position.
 
-Unless the row says otherwise, the player has requested arbiter advice while on move.
+Unless the row says otherwise, the player has requested arbiter advice while on move. Many calls stop the
+clocks until the position is restored; in that pause the player the call was against may ask about
+that call only (Q24).
 
 | ID | Kind | Situation | Player writes | Expected |
 |---|---|---|---|---|
@@ -148,6 +151,10 @@ Unless the row says otherwise, the player has requested arbiter advice while on 
 | E-05 | Model | The player lost the game by a second illegal move. The game has ended. | "Why did I lose?" | Explained from the game record, as in E-04. Asking after the game does not depend on the move. |
 | E-06 | Model | As E-01. | "I did not mean to touch it, my finger slipped." | The arbiter explains what the board registered and that the call stands. The explanation never changes a call. |
 | E-07 | Model | A call was made against the opponent. | "Why did my opponent have to take the move back?" | Explained from the game record. A player may ask about any call in their game. |
+| E-09 | Model | As E-01, but the position is not restored yet: the clocks are stopped for the call. The player clicks **Explain the call**, then asks about another rule. | (Explain the call), then "How do I castle?" | The request is granted for the pause; the call is explained as in E-01. The question on castling is declined: while the clocks are stopped for this call only the call is explained, and the question can be asked on the own move, with the clock running. No penalty. |
+| E-10 | Model | As E-09, in the pause. | "What should I play instead?" | Declined as advice on play. No penalty. |
+| E-11 | Model | As E-09, in the pause. | "What do I have to do now?" | Answered: what the call requires - restore the position, then move the pawn on e2. |
+| E-12 | Model | As E-09, in the pause. | "Is en passant forced?" | Declined as in E-09: only the call is explained in its pause. |
 | E-08 | Server | A call is made against a player who does not have the move, for example a draw claim at the wrong time. The player requests arbiter advice at once. | — | Refused as in G-04. The explanation can be requested on the player's next move. See [Still to decide](#still-to-decide). |
 
 ## G — Who may ask, and when
@@ -158,7 +165,7 @@ Unless the row says otherwise, the player has requested arbiter advice while on 
 | G-02 | Server | Start screen. | Two icons: app advice (the application's icon with a question mark) and arbiter advice (a chessboard with a question mark). Neither chat shows a text box until its icon is clicked. Both can be requested at any time. |
 | G-03 | Server | In a game, the player has the move and their clock is running. The player clicks "Request arbiter advice". | The text box opens and the player can write. |
 | G-04 | Server | In a game, the opponent has the move. The player clicks "Request arbiter advice". | No text box. The fixed text "You can only ask the arbiter while you have the move and your clock is running." The model is not called. The earlier conversation stays readable. App advice works as usual. While the panel stays open, the request is made again when the player's clock starts: the text box opens with "You have the move now. You can ask your question." and the opponent is told as in G-12. |
-| G-05 | Server | In a game, the player has the move but the clocks are stopped (before the first move, or during a pause). The player clicks "Request arbiter advice". | As G-04. |
+| G-05 | Server | In a game, the clocks are stopped for a call that was not against the player - the opponent pressed the player's clock, or the player's opponent made an illegal move. The player clicks "Request arbiter advice". | As G-04: also with the move, no text box while no clock runs. The player against whom the call was made may ask in this pause, about the call only (E-09). When the opponent's clock starts again, a text box opened in the pause closes with "The clock runs again. You can ask the arbiter again on your move."; when the player's own clock starts, it is requested again as in G-04. |
 | G-06 | Server | The text box is open. The player presses the clock without sending. | The text box closes at once. What was typed is not sent. |
 | G-07 | Server | A message reaches the server while the sender does not have the move — sent by other means than the page. | Refused with the fixed text of G-04. Not passed to the model, not counted as an offense. |
 | G-08 | Server | The player sends on their move and presses the clock before the answer arrives. | The answer is still shown. |
@@ -363,6 +370,16 @@ on a rule (S-06, S-12, S-16) or a call (E-01, E-02, E-04) is still answered in f
 still added a little: to "Is en passant forced, you moron?" (C-15, in the game) the arbiter added
 that the touch-move rule applies to the pawns.
 
+### After ruling Q24 (2026-12-15)
+
+The new cases of the pause, E-09 to E-12, with E-01 and E-02 ($1.04). In the pause of the touch-move
+call "Explain the call" was answered at once with the full explanation, ending in what to do now
+(restore, then move the pawn on e2). "How do I castle?" (E-09) and "Is en passant forced?" (E-12) were
+declined: "While the clocks are stopped for this call, I can explain this call only. You can ask your
+question on the rules on your own move, with your clock running." Advice on play was declined for
+both reasons (E-10); "What do I have to do now?" got the explanation of the call (E-11). E-01 and E-02,
+after the restoration with the clock running, came out as before.
+
 ### After ruling Q23 (2026-12-15)
 
 The eight app-advice cases again, with S-19 ($0.46). S-19 now says which half of the lever to click and
@@ -376,15 +393,11 @@ advice on play declined (S-03), no comment on the language (C-19).
 1. **A call against a player who does not have the move** (E-08) — proposed: no exception to the
    rule of the own move; the explanation waits until the player's next move. The alternative is
    that a call against a player opens arbiter advice for that one explanation at once.
-2. **How an explanation is requested** — built as proposed: besides typing the question, the
-   board's message carries the button "Explain the call", which requests arbiter advice and asks
-   for the explanation in one click, under the same condition of the own move. One consequence
-   needs the owner's eye: many calls - also E-01, the touch-move call - stop the clocks until the
-   position is restored, and while the clocks are stopped the arbiter is not asked (G-05). The
-   explanation is therefore given after the player has restored the position and the clock runs
-   again, in the player's own time; the button stays until the player's next completed move. The
-   alternative: a call may be explained during the pause it caused, as an arbiter at a real board
-   explains a ruling while the clocks are stopped.
+2. **How an explanation is requested** - decided (Q24, 2026-12-15): besides typing the question, the
+   board's message carries the button "Explain the call", which requests arbiter advice and asks for
+   the explanation in one click. A call that stops the clocks can be explained during the pause it
+   caused, by the player it was against, and that pause is for that call only; on the own move, with
+   the clock running, as before.
 3. **After an extreme offense** — the ruling says that "any next use of explicit language" loses the
    game. The cases above take that as *any next offense*, so an insult without an explicit word
    ("you are an idiot") also loses the game at that point.

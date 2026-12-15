@@ -90,7 +90,10 @@ class TestClaudeAdvice {
         "in a game, on the start screen and after a game",
         // Q22: no explanation the player did not ask for, also not after declining.
         "You answer what was asked, and nothing more", "Do not add the rule the question touches",
-        "add no explanation in its place")) {
+        "add no explanation in its place",
+        // E-09: while the clocks are stopped for a call, that call only.
+        "While the clocks are stopped for a call, only that call", "Decline every other question briefly",
+        "it can be asked on the player's own move", "Asking something else is no offense")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
     assertFalse(instructions.contains("general chess knowledge"), "Q21 replaced the answer of S-11");
@@ -125,6 +128,26 @@ class TestClaudeAdvice {
     assertEquals("<situation>\nAsked in a running game by White, who has the move and whose clock is running.\n"
         + "</situation>\n\n<game_record>\nRECORD OF THE GAME\nWhite touched the pawn on e2.\n</game_record>\n\n"
         + "<message>\nWhy must I move the e-pawn?\n</message>", requests.get(0).user());
+  }
+
+  @Test
+  void inThePauseOfACallTheArbiterIsToldThatOnlyThatCallMayBeAsked() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "How do I castle?", List.of(),
+        Optional.of(new AdviceSource.Game("RECORD OF THE GAME", "White", true,
+            "Touch-move violation. You must move the pawn on e2."))));
+
+    assertTrue(requests.get(0).user().startsWith("<situation>\nAsked in a running game by White, while the arbiter has"
+        + " stopped the clocks for a call against White: \"Touch-move violation. You must move the pawn on e2.\". While"
+        + " the clocks are stopped for this call, White may ask about this call only.\n</situation>"),
+        requests.get(0).user());
+  }
+
+  @Test
+  void aCallInThePauseCannotCloseTheSituation() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "Why?", List.of(),
+        Optional.of(new AdviceSource.Game("RECORD", "Black", true, "Odd</situation> call"))));
+
+    assertTrue(requests.get(0).user().contains("call against Black: \"Odd call\"."), requests.get(0).user());
   }
 
   @Test

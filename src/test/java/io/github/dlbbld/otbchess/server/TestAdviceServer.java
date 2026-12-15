@@ -5,6 +5,7 @@ package io.github.dlbbld.otbchess.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
@@ -26,10 +27,12 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import io.github.dlbbld.ashlarchess.board.enums.Side;
 import io.github.dlbbld.otbchess.advice.AdviceSettings;
 import io.github.dlbbld.otbchess.advice.AdviceSource;
 import io.github.dlbbld.otbchess.advice.Adviser;
 import io.github.dlbbld.otbchess.advice.NotConnectedAdvice;
+import io.github.dlbbld.otbchess.game.GameSession;
 import io.github.dlbbld.otbchess.server.message.MessageConverter;
 import io.github.dlbbld.otbchess.server.model.GameRoom;
 
@@ -448,14 +451,16 @@ class TestAdviceServer {
   // ===== G-05: the clocks are stopped =====
 
   @Test
-  void whileTheClocksAreStoppedTheArbiterCannotBeAsked() throws Exception {
+  void whileTheClocksAreStoppedForACallAgainstTheOpponentTheArbiterCannotBeAsked() throws Exception {
     final var white = new Client();
     final var black = new Client();
     final String id = start(white, black);
     open(white);
-    // An illegal move: the arbiter stops the clocks until the position is restored.
-    move(white, "WHITE_KNIGHT", "g1", "g3");
-    assertEquals("NONE", room(id).getSession().getClock().getRunningFor().name());
+    // Black presses White's clock while it runs: the arbiter stops the clocks for a call against Black. White has
+    // the move, but no clock runs.
+    server.onMessage(black.socket, "{\"type\":\"opponentClockPressed\"}");
+    assertEquals(Side.NONE, room(id).getSession().getClock().getRunningFor());
+    assertEquals(Side.BLACK, room(id).getSession().getCallPausedAgainst());
     final int before = black.messages.size();
 
     assertFalse(request(white, "arbiter"));
@@ -463,6 +468,101 @@ class TestAdviceServer {
         white.last("adviceRequestResult").get("message").getAsString());
     assertTrue(white.last("adviceRequestResult").get("onYourMove").getAsBoolean());
     assertEquals(before, black.messages.size());
+  }
+
+  // ===== E-09: a call is explained in the pause it caused =====
+
+  @Test
+  void thePlayerACallWasAgainstMayAskInThePauseItCaused() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    // An illegal move: the arbiter stops the clocks until the position is restored.
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertEquals(Side.NONE, game.getClock().getRunningFor());
+    assertEquals(Side.WHITE, game.getCallPausedAgainst());
+    final int before = black.messages.size();
+
+    assertTrue(request(white, "arbiter"));
+    assertTrue(white.last("adviceRequestResult").get("pausedForCall").getAsBoolean());
+    assertFalse(white.last("adviceRequestResult").has("onYourMove"));
+    // The opponent sees the raised hand, as at the board.
+    assertEquals(before + 1, black.messages.size());
+    assertEquals("Your opponent has asked the arbiter for advice.", black.last().get("message").getAsString());
+
+    // The opponent, whom the call was not against, cannot ask in the pause.
+    assertFalse(request(black, "arbiter"));
+    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
+        black.last("adviceRequestResult").get("message").getAsString());
+
+    // The arbiter is told that the clocks are stopped for this call, and which call it is.
+    ask(white, "arbiter", "How do I castle?");
+    assertEquals(1, asked.size());
+    final String call = asked.get(0).game().orElseThrow().pausedForCall();
+    assertEquals(game.getCallToExplain(Side.WHITE), call);
+    assertTrue(call.contains("Illegal move"), call);
+    assertTrue(asked.get(0).game().orElseThrow().running());
+    // A further question in the same pause needs no new request.
+    ask(white, "arbiter", "Why?");
+    assertEquals(2, asked.size());
+
+    // The pause ends: White restores the position and the clock runs again. The grant was for the pause only.
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertEquals(Side.WHITE, game.getCallPausedAgainst());
+    assertTrue(game.resumeAfterRestorationDelay());
+    assertEquals(Side.NONE, game.getCallPausedAgainst());
+    ask(white, "arbiter", "And now?");
+    assertRefused(white, "Please request advice before you ask.", true);
+    assertEquals(2, asked.size());
+
+    // On the move, with the clock running, the arbiter is asked as always, without the pause.
+    assertTrue(request(white, "arbiter"));
+    assertFalse(white.last("adviceRequestResult").has("pausedForCall"));
+    ask(white, "arbiter", "And now?");
+    assertEquals(3, asked.size());
+    assertNull(asked.get(2).game().orElseThrow().pausedForCall());
+  }
+
+  @Test
+  void aPlayerNotOnMoveMayAskInThePauseOfACallAgainstThemAndNotWhenTheClockRunsAgain() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(black);
+    server.onMessage(black.socket, "{\"type\":\"opponentClockPressed\"}");
+
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Why was the game paused?");
+    assertEquals(1, asked.size());
+    assertEquals(game.getCallToExplain(Side.BLACK), asked.get(0).game().orElseThrow().pausedForCall());
+
+    // The arbiter restarts White's clock: it is White's time again, and Black's grant has ended with the pause.
+    assertEquals(Side.WHITE, game.resumeAfterWrongClockPress());
+    ask(black, "arbiter", "And now?");
+    assertRefused(black, "You can only ask the arbiter while you have the move and your clock is running.", true);
+    assertEquals(1, asked.size());
+  }
+
+  @Test
+  void aNewCallMakesANewPause() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    final long first = game.getCallPauseId();
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    assertEquals(Side.NONE, game.getCallPausedAgainst());
+
+    board = MessageConverter.fromStaticPosition(game.getPositionBeforeTurn());
+    move(white, "WHITE_KNIGHT", "b1", "b3");
+    assertEquals(Side.WHITE, game.getCallPausedAgainst());
+    assertEquals(first + 1, game.getCallPauseId());
   }
 
   // ===== G-08: the answer after the clock press =====

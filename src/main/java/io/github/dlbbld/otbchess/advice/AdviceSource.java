@@ -19,8 +19,15 @@ public interface AdviceSource {
    * @param record  what the board registered, as text ({@link io.github.dlbbld.otbchess.game.GameRecord#toText()})
    * @param askedBy the player who asks, as the record names them: "White" or "Black"
    * @param running whether the game is running; otherwise it has ended
+   * @param pausedForCall the call the arbiter has stopped the clocks for, when it was made against the player who asks
+   *                      and the clocks are still stopped for it (empty when its wording is not known); {@code null}
+   *                      otherwise. Then only that call may be asked about.
    */
-  record Game(String record, String askedBy, boolean running) {
+  record Game(String record, String askedBy, boolean running, String pausedForCall) {
+
+    public Game(String record, String askedBy, boolean running) {
+      this(record, askedBy, running, null);
+    }
   }
 
   /**

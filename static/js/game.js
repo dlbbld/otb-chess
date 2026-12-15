@@ -1391,11 +1391,12 @@ class Game {
   updateClocks(data) {
     this._lastClockData = data;
     if (this.gameActive && data.running !== this.side && this.clockRunning !== data.running) {
-      this.advice?.endArbiterGrant();
+      this.advice?.onClockNotOwn(data.running);
     }
     const moveCame = this.gameActive && data.running === this.side && this.clockRunning !== data.running;
     this.clockRunning = data.running;
-    // A request for the arbiter refused in the opponent's time is made again now.
+    // A request for the arbiter refused in the opponent's time, or granted for the pause of a
+    // call, is made again now.
     if (moveCame) this.advice?.onOwnMove();
 
     const bottomColor = this.bottomClockColor || this.side || 'white';
@@ -1505,10 +1506,9 @@ class Game {
     el.textContent = message;
     el.className = 'arbiter-message';
     if (style) el.classList.add(style);
-    // A call against this player ('error') can be explained by the arbiter (E-006). It stays to
-    // be explained while later messages replace it - the clocks are often stopped right after a
-    // call, and the arbiter is asked on the own move with the clock running - until this player
-    // has completed a move (see moveAccepted) or a new game starts.
+    // A call against this player ('error') can be explained by the arbiter (E-006): in the pause
+    // the call caused, or on the player's move. It stays to be explained while later messages
+    // replace it, until this player has completed a move (see moveAccepted) or a new game starts.
     if (style === 'error') this.offerExplanation(message);
   }
 

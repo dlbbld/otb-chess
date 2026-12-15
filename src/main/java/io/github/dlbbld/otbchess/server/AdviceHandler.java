@@ -44,6 +44,9 @@ import io.github.dlbbld.otbchess.server.model.GameRoom;
  * game only the player who has the move and whose clock is running may ask; the clock is not stopped. Asking in the
  * opponent's time would disturb the opponent, and a stopped clock would give thinking time (a subjective
  * interpretation of the Laws, which do not say when a player may ask).</li>
+ * <li>One exception: while the arbiter has stopped the clocks for a call, the player the call was against may ask -
+ * as an arbiter at a board explains a call while the clocks are stopped. The arbiter is told so and answers questions
+ * on that call only; the question itself can only be judged by the adviser.</li>
  * <li>The opponent sees the request, as at a board, but nothing of the question or the answer.</li>
  * <li>The arbiter penalises offensive behaviour (A-013). Its adviser only gives the verdict on a message; the offenses
  * are counted and the consequence is decided by the game ({@link GameSession#penaliseConduct}), or - where there is
@@ -176,6 +179,10 @@ final class AdviceHandler {
       return;
     }
     chat.grant(adviser, situation.grantedFor());
+    if (situation.pausedForCall() != null) {
+      // Granted for the pause only: the page requests again when the player's clock starts.
+      msg.addProperty("pausedForCall", true);
+    }
     send(conn, msg);
     if (situation.running()) {
       // Face to face the opponent sees the raised hand - and nothing of what is said.
@@ -231,7 +238,7 @@ final class AdviceHandler {
     final AdviceSource.Question question = new AdviceSource.Question(adviser, text, earlier,
         situation.gameRecord() == null ? Optional.empty()
             : Optional.of(new AdviceSource.Game(situation.gameRecord(), sideName(situation.side()),
-                situation.running())));
+                situation.running(), situation.pausedForCall())));
     try {
       CompletableFuture.supplyAsync(() -> source.answer(question), executor)
           .completeOnTimeout(null, settings.timeoutMs(), TimeUnit.MILLISECONDS)
@@ -444,20 +451,36 @@ final class AdviceHandler {
    * @param game       the game the question belongs to - running or ended - or {@code null}
    * @param running    whether that game is running: then the opponent is told of the request and of a penalty
    * @param gameRecord what the board registered, for the arbiter in a game; {@code null} otherwise
+   * @param pausedForCall the call the arbiter has stopped the clocks for, when the player it was against asks during
+   *                      that pause (empty when its wording is not known); {@code null} otherwise
    */
   private record Situation(String refusal, Object grantedFor, GameRoom room, Side side, GameSession game,
-      boolean running, String gameRecord) {
+      boolean running, String gameRecord, String pausedForCall) {
 
     boolean mayAsk() {
       return refusal == null;
     }
 
     static Situation anyTime() {
-      return new Situation(null, ANY_TIME, null, null, null, false, null);
+      return new Situation(null, ANY_TIME, null, null, null, false, null, null);
     }
 
     static Situation refused(String refusal) {
-      return new Situation(refusal, null, null, null, null, false, null);
+      return new Situation(refusal, null, null, null, null, false, null, null);
+    }
+  }
+
+  /** A pause the arbiter made for a call: a request made in it holds while the clocks stay stopped for that call. */
+  private record CallPause(GameSession game, long pauseId) {
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof CallPause pause && pause.game == game && pause.pauseId == pauseId;
+    }
+
+    @Override
+    public int hashCode() {
+      return System.identityHashCode(game) * 31 + Long.hashCode(pauseId);
     }
   }
 
@@ -513,17 +536,23 @@ final class AdviceHandler {
         // After the game: at any time, with the record - unless the arbiter has ended the conversation.
         return afterGame(room, game, side);
       }
+      if (game.getCallPausedAgainst() == side) {
+        // The clocks are stopped for a call against this player: it may be explained now, at the board.
+        final String call = game.getCallToExplain(side);
+        return new Situation(null, new CallPause(game, game.getCallPauseId()), room, side, game, true,
+            game.getRecord().toText(), call == null ? "" : call);
+      }
       if (game.getHavingMove() != side || game.getClock().getRunningFor() != side) {
         return Situation.refused(ONLY_ON_YOUR_MOVE);
       }
       return new Situation(null, new Turn(game, game.getBoard().getPerformedMovesAsSan().size()), room, side, game,
-          true, game.getRecord().toText());
+          true, game.getRecord().toText(), null);
     }
   }
 
   private static Situation afterGame(GameRoom room, GameSession game, Side side) {
     return game.hasArbiterEndedConversation(side) ? Situation.refused(CONVERSATION_ENDED)
-        : new Situation(null, game, room, side, game, false, game.getRecord().toText());
+        : new Situation(null, game, room, side, game, false, game.getRecord().toText(), null);
   }
 
   // ===== Helpers =====

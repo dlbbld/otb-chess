@@ -1,6 +1,6 @@
 import { test, expect, APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
 import { createGame, joinGame, expectGameStarted, resign, expectGameResult, startTwoPlayerGame } from './helpers/app';
-import { dragPiece, pressClock } from './helpers/board';
+import { dragPiece, pressClock, pressOpponentClock } from './helpers/board';
 import { startIsolatedServer } from './helpers/isolated-server';
 
 /**
@@ -12,6 +12,7 @@ import { startIsolatedServer } from './helpers/isolated-server';
 
 const ONLY_ON_YOUR_MOVE = 'You can only ask the arbiter while you have the move and your clock is running.';
 const OPPONENT_ASKED = 'Your opponent has asked the arbiter for advice.';
+const PAUSED_FOR_CALL = 'The clocks are stopped for the call against you. You can ask the arbiter about this call.';
 const ARBITER_STAND_IN = "The arbiter's advice is not connected yet. Your question was received, but this"
   + ' version cannot answer it.';
 const APP_STAND_IN = 'App advice is not connected yet. Your question was received, but this version cannot answer it.';
@@ -353,17 +354,31 @@ test.describe('advice switched on', () => {
     await expect(panel(black)).toBeHidden();
   });
 
-  test('G-05: while the clocks are stopped the arbiter cannot be asked', async ({ browser }) => {
+  test('G-05, E-09: while the clocks are stopped for a call, only the player it was against may ask', async ({ browser }) => {
     const { white, black } = await startGame(browser);
-    // An illegal move: the arbiter stops the clocks until the position is restored.
-    await dragPiece(white, 'g1', 'g3');
-    await pressClock(white);
-    await expect(white.locator('#arbiterMessage')).toContainText('Illegal move');
+    // Black presses White's clock while it runs: the arbiter stops the clocks for a call against Black.
+    await pressOpponentClock(black);
+    await expect(black.locator('#arbiterMessage')).toContainText("Please do not press your opponent's clock");
 
+    // White has the move, but no clock runs and the call was not against White: refused.
     await white.locator('#arbiterAdviceBtn').click();
     await expect(notice(white)).toHaveText(ONLY_ON_YOUR_MOVE);
     await expect(textBox(white)).toBeHidden();
-    await expect(black.locator('#opponentInfoPanel')).not.toContainText(OPPONENT_ASKED);
+
+    // Black may ask in the pause the call caused, and White sees the raised hand.
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(black)).toBeVisible();
+    await expect(notice(black)).toHaveText(PAUSED_FOR_CALL);
+    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
+    await ask(black, 'Why was the game paused?');
+    await expect(messages(black)).toHaveText(['Why was the game paused?', ARBITER_STAND_IN]);
+
+    // The arbiter restarts White's clock: the pause is over and Black's text box closes, with a word
+    // why. White, refused in the pause, has the move with the clock running and can ask.
+    await expect(textBox(black)).toBeHidden({ timeout: 15_000 });
+    await expect(notice(black)).toHaveText('The clock runs again. You can ask the arbiter again on your move.');
+    await expect(textBox(white)).toBeVisible();
+    await expect(notice(white)).toHaveText('You have the move now. You can ask your question.');
   });
 
   test('after the game both players can ask the arbiter', async ({ browser }) => {

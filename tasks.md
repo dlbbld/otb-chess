@@ -89,10 +89,21 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   no rule added to an operation, even where the documents state it beside it (new case S-19, "how to
   press the clock?"). The app instructions, E-006, `TestClaudeAdvice`, the paid set; the app cases run
   again ($0.46): S-19 without a rule, the others as before.
+- [x] Ruling Q24 (2026-12-15): in the pause a call has caused, the player the call was against may ask
+  the arbiter - about that call only; other questions are declined, a question on the rules with the note
+  that it can be asked on the own move (owner's report: "Explain the call" was refused after a
+  touch-move violation). The server grants the request for the pause (`GameSession.getCallPausedAgainst`,
+  `pausedForCall`), the arbiter is told the call, the page asks again when the player's clock starts and
+  closes the box when the opponent's does. A-012, the specification, the manual, E-006 (E-09 to E-12,
+  G-05), `TestGameSession`, `TestAdviceServer`, `TestClaudeAdvice`, `advice.spec.ts`,
+  `advice-claude.spec.ts`; the new cases with the real model ($1.04): as ruled.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
-- [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
-  New under point 2: a call that stops the clocks is explained after the pause, not during it.
+- [ ] Open points 1 and 3-6 of the test cases stand with the proposals applied until the owner rules
+  otherwise. Point 2 is decided (Q24): a call that stops the clocks is explained during that pause.
+- [ ] Whether a player may ask the arbiter only on their own move (A-012) is the owner's reading; the Laws
+  do not say when (Articles 6.11.2, 11.9). The owner awaits an official answer (2026-12-15); until then the
+  rule stands.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
@@ -144,6 +155,16 @@ specified? Three read-only checks of the whole document against the code.
   - The page still has handlers for message types the server never sends (`boardUpdate`,
     `revert_opponent_piece`, `revert_restoration`), a confirmation panel nothing opens, and a tooltip on
     "Explain the call" that the style sheet does not show.
+
+## Backlog
+
+Not for the advice release: advice ships on its own, without other changes of function.
+
+- [ ] **Remove Flip board** (owner, 2026-12-15). At a real board a player cannot turn the board; walking
+  around it to look from the opponent's side is not covered by the application. And as it is built, the flip
+  makes no sense: it turns the clock with the board, so the player's own lever ends up on the far side of
+  the clock. Keeping the clock in place would only mend a feature that has no place in over-the-board
+  chess, so the button goes, in a later release.
 
 ## 0.5.1 — Quick Restart
 

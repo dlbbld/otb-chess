@@ -189,7 +189,7 @@ public class GameSession {
     this.state = GameState.IN_PROGRESS;
     // The clock starts on whichever side is to move in the starting position,
     // not blindly on White, so a FEN with Black to move correctly clocks Black.
-    this.clock.startClock(board.getSideToMove());
+    startClock(board.getSideToMove());
     note(GameRecord.Kind.GAME, startOfGameLine());
   }
 
@@ -246,7 +246,7 @@ public class GameSession {
       } else {
         restorationFromReleasedPiece = false;
       }
-      clock.stopClock();
+      stopClockForCall(side);
       note(GameRecord.Kind.BOARD, GameRecord.describe(side, event));
       // Moving an OPPONENT's piece escalates like the other misconducts (A-007): notice,
       // notice + warning, loss of the game on the third time — counted across the whole game.
@@ -554,7 +554,7 @@ public class GameSession {
         // after a restoration - until the clock restarts by itself, or until both players are ready - so that
         // the ruling is read before the next press counts.
         final boolean noMoveMade = response.illegalMoveDetail().map(IllegalMoveDetail::noMoveMade).orElse(false);
-        clock.stopClock();
+        stopClockForCall(side);
         if (noMoveMade) {
           wrongClockPressPausedFor = null; // this ruling supersedes an admonishment pause
           if (autoResumeAfterRestore) {
@@ -573,11 +573,11 @@ public class GameSession {
             response.renderedPlayerMessage()));
       }
       case TOUCH_MOVE_VIOLATION -> {
-        clock.stopClock();
+        stopClockForCall(side);
         restorationFromReleasedPiece = false;
       }
       case RELEASED_PIECE_VIOLATION -> {
-        clock.stopClock();
+        stopClockForCall(side);
         // Latch the commitment so the upcoming restoration keeps the released move final (FIDE 4.7).
         restorationFromReleasedPiece = true;
       }
@@ -622,7 +622,7 @@ public class GameSession {
     }
 
     // Incorrect — instruct to revert
-    clock.stopClock();
+    stopClockForCall(board.getSideToMove());
     return ArbiterResponse.incompleteMove("The specified move, " + mustExecuteMoveSan
         + ", was not executed. Please revert the position and play the specified move.");
   }
@@ -1036,7 +1036,7 @@ public class GameSession {
       if (claimResult.moveToPerform().isPresent()) {
         mustExecuteMove = claimResult.moveToPerform().get();
         mustExecuteMoveSan = DrawClaimManager.canonicalSan(board, mustExecuteMove);
-        clock.startClock(side);
+        startClock(side);
       }
     }
 
@@ -1342,6 +1342,10 @@ public class GameSession {
   // Whose clock the arbiter must restart after the admonishment pause; null when no pause active.
   private Side wrongClockPressPausedFor;
   private long wrongClockPauseId;
+  // The pause the arbiter made for a call: the player the call was against, while the clocks stay stopped for it.
+  // That player may have the call explained during the pause (E-006). Every such pause has a number of its own.
+  private Side callPausedAgainst;
+  private long callPauseId;
   // The pause after a clock press without a move (FIDE 7.5.3) in a game that resumes by itself: the arbiter has
   // stopped the clock and restarts it after a short while. There is nothing to restore, so no Revert ends it.
   private boolean pressWithoutMovePause;
@@ -1400,7 +1404,7 @@ public class GameSession {
           sideName(side) + " loses the game by repeatedly pressing the opponent's clock."));
       return WrongClockPressOutcome.withoutPause(true, true);
     }
-    clock.stopClock();
+    stopClockForCall(side);
     wrongClockPressPausedFor = opponent;
     wrongClockPauseId++;
     toldToWaitForClock.clear();
@@ -1441,7 +1445,7 @@ public class GameSession {
     }
     final Side side = wrongClockPressPausedFor;
     wrongClockPressPausedFor = null;
-    clock.startClock(side);
+    startClock(side);
     noteClockRestarted();
     return side;
   }
@@ -1474,7 +1478,7 @@ public class GameSession {
         || clock.getRunningFor() != Side.NONE) {
       return false;
     }
-    clock.startClock(board.getSideToMove());
+    startClock(board.getSideToMove());
     noteClockRestarted();
     return true;
   }
@@ -1688,6 +1692,34 @@ public class GameSession {
     return callsToExplain.get(side);
   }
 
+  /** The arbiter stops the clocks for a call against a player. */
+  private void stopClockForCall(Side against) {
+    clock.stopClock();
+    callPausedAgainst = against;
+    callPauseId++;
+  }
+
+  /** Starts a clock: a pause the arbiter made for a call is over. */
+  private void startClock(Side side) {
+    callPausedAgainst = null;
+    clock.startClock(side);
+  }
+
+  /**
+   * @return the player against whom the call was made that the arbiter stopped the clocks for, as long as they stay
+   *         stopped for it; {@link Side#NONE} while a clock runs, after the game, or when no call stopped them
+   */
+  public synchronized Side getCallPausedAgainst() {
+    return state == GameState.IN_PROGRESS && callPausedAgainst != null && clock.getRunningFor() == Side.NONE
+        ? callPausedAgainst
+        : Side.NONE;
+  }
+
+  /** @return the number of the latest pause the arbiter made for a call; a new call makes a new pause */
+  public synchronized long getCallPauseId() {
+    return callPauseId;
+  }
+
   /** @return what the board registered in this game, in the order it happened */
   public GameRecord getRecord() {
     return record;
@@ -1801,7 +1833,7 @@ public class GameSession {
   public synchronized boolean resumeAfterRestorationDelay() {
     if (state == GameState.IN_PROGRESS && restorationResumePending && !waitingForReady && !waitingForRestoration) {
       restorationResumePending = false;
-      clock.startClock(board.getSideToMove());
+      startClock(board.getSideToMove());
       noteClockRestarted();
       return true;
     }
@@ -1850,7 +1882,7 @@ public class GameSession {
   public synchronized void continueWithoutRestoration() {
     if (state == GameState.IN_PROGRESS && !waitingForReady && !waitingForRestoration) {
       restorationResumePending = false;
-      clock.startClock(board.getSideToMove());
+      startClock(board.getSideToMove());
       noteClockRestarted();
     }
   }
@@ -1874,7 +1906,7 @@ public class GameSession {
     if (whiteReady && blackReady) {
       waitingForReady = false;
       if (state == GameState.IN_PROGRESS) {
-        clock.startClock(board.getSideToMove());
+        startClock(board.getSideToMove());
         noteClockRestarted();
       }
       return true;

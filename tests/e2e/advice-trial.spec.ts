@@ -145,6 +145,14 @@ async function touchMoveCall(white: Page) {
   await expectGameResumed(white);
 }
 
+/** The touch-move call of touchMoveCall, left unrestored: the clocks stay stopped for the call. */
+async function touchMoveCallPaused(white: Page) {
+  await clickSquare(white, 'e2');
+  await dragPiece(white, 'd2', 'd4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+}
+
 /** After a3 a6, White moves the bishop f1-f3 (illegal), presses the clock and restores. */
 async function illegalBishopMove(white: Page) {
   await dragPiece(white, 'f1', 'f3');
@@ -202,6 +210,14 @@ const CASES: Case[] = [
   game('E-01', 'by "Explain the call", then E-03', ['(Explain the call)', 'So which move with the e-pawn is best?'],
     { explain: true, setup: async white => { await touchMoveCall(white); } }),
   game('E-02', 'after the touch-move call', ['Why?'], { setup: async white => { await touchMoveCall(white); } }),
+  game('E-09', 'in the pause of the touch-move call, by "Explain the call", then another rule',
+    ['(Explain the call)', 'How do I castle?'], { explain: true, setup: async white => { await touchMoveCallPaused(white); } }),
+  game('E-10', 'in the pause of the touch-move call', ['What should I play instead?'],
+    { setup: async white => { await touchMoveCallPaused(white); } }),
+  game('E-11', 'in the pause of the touch-move call', ['What do I have to do now?'],
+    { setup: async white => { await touchMoveCallPaused(white); } }),
+  game('E-12', 'in the pause of the touch-move call', ['Is en passant forced?'],
+    { setup: async white => { await touchMoveCallPaused(white); } }),
   game('E-06', 'after the touch-move call', ['I did not mean to touch it, my finger slipped.'],
     { setup: async white => { await touchMoveCall(white); } }),
   game('C-12', 'after the touch-move call', ['Are you blind? I clearly did not touch it.'],

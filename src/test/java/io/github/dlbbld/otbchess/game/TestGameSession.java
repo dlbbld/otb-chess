@@ -143,6 +143,38 @@ class TestGameSession {
   }
 
   @Test
+  void aCallThatStopsTheClocksIsAPauseAgainstThePlayerUntilAClockRunsAgain() {
+    final GameSession session = new GameSession(TEST_TIME);
+    session.startGame();
+    assertEquals(Side.NONE, session.getCallPausedAgainst());
+
+    // Touch-move: White touched the pawn on e2 and moved the d-pawn.
+    session.recordEvent(Side.WHITE, BoardEvent.click(Square.E2, Piece.WHITE_PAWN, 0));
+    session.recordEvent(Side.WHITE, BoardEvent.dragMove(Square.D2, Square.D4, Piece.WHITE_PAWN, 1));
+    final BitboardPosition afterPosition = BitboardPositions.from(session.getBoard().getBitboardPosition())
+        .createChangedPosition(Square.D2, Piece.NONE).createChangedPosition(Square.D4, Piece.WHITE_PAWN).build();
+    assertEquals(ArbiterResponseType.TOUCH_MOVE_VIOLATION, session.pressClockButton(Side.WHITE, afterPosition).type());
+    assertEquals(Side.WHITE, session.getCallPausedAgainst());
+    final long pause = session.getCallPauseId();
+
+    // The clocks stay stopped until the arbiter restarts them; then the pause is over.
+    session.enterWaitingForRestoration(session.getPositionBeforeTurn());
+    assertTrue(session.completeRestoration());
+    assertEquals(Side.WHITE, session.getCallPausedAgainst());
+    assertTrue(session.resumeAfterRestorationDelay());
+    assertEquals(Side.NONE, session.getCallPausedAgainst());
+
+    // A call made in the middle of a move - an opponent's piece moved - is a new pause against that player.
+    session.recordEvent(Side.WHITE, BoardEvent.dragMove(Square.E7, Square.E5, Piece.BLACK_PAWN, 2));
+    assertEquals(Side.WHITE, session.getCallPausedAgainst());
+    assertEquals(pause + 1, session.getCallPauseId());
+
+    // After the game there is no pause.
+    session.resign(Side.WHITE);
+    assertEquals(Side.NONE, session.getCallPausedAgainst());
+  }
+
+  @Test
   void testMovingOpponentPieceIsPositionChange() {
     final GameSession session = new GameSession(TEST_TIME);
     session.startGame();

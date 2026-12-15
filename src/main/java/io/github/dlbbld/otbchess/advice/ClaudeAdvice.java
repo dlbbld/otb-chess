@@ -147,6 +147,11 @@ public final class ClaudeAdvice implements AdviceSource {
       return "Asked outside a game, on the start screen. There is no game.";
     }
     final Game g = game.get();
+    if (g.running() && g.pausedForCall() != null) {
+      return "Asked in a running game by " + g.askedBy() + ", while the arbiter has stopped the clocks for a call"
+          + " against " + g.askedBy() + (g.pausedForCall().isBlank() ? "" : ": \"" + clean(g.pausedForCall()) + "\"")
+          + ". While the clocks are stopped for this call, " + g.askedBy() + " may ask about this call only.";
+    }
     return g.running()
         ? "Asked in a running game by " + g.askedBy() + ", who has the move and whose clock is running."
         : "Asked after the game has ended, by " + g.askedBy() + ".";
