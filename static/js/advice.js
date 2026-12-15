@@ -10,6 +10,8 @@
 class OtbAdvice {
   static SESSION_KEY = 'otb.advice.session';
   static TITLES = { arbiter: 'Arbiter advice', app: 'App advice' };
+  // Shown when the text box opens because the move has come to a player who asked before (onOwnMove).
+  static YOUR_MOVE_NOW = 'You have the move now. You can ask your question.';
   static EMPTY = {
     arbiter: 'Ask the arbiter about the rules of chess and about the calls made in your game.',
     app: 'Ask how to use this application.',
@@ -72,6 +74,11 @@ class OtbAdvice {
     this.drafts = { arbiter: '', app: '' };
     // The question that is sent as soon as the request for the arbiter is granted (the Explain button).
     this.askOnGrant = null;
+    // The notice shown when the request for the arbiter is granted.
+    this.noticeOnGrant = '';
+    // The request for the arbiter was refused only because the opponent had the move: it is made
+    // again when the player's clock starts.
+    this.requestOnMove = false;
     this.arbiterEpoch = 0;
     this.arbiterRequests = [];
     this.shown = null;
@@ -267,10 +274,14 @@ class OtbAdvice {
 
   // === Requesting ===
 
-  async request(adviser, askOnGrant = null) {
+  async request(adviser, askOnGrant = null, noticeOnGrant = '') {
     // The panel shows the earlier conversation at once; the text box waits for the server.
     const epoch = this.arbiterEpoch;
     this.askOnGrant = askOnGrant;
+    if (adviser === 'arbiter') {
+      this.noticeOnGrant = noticeOnGrant;
+      this.requestOnMove = false;
+    }
     if (this.shown) this.drafts[this.shown] = this.el('adviceText').value;
     this.shown = adviser;
     this.el('adviceText').value = this.drafts[adviser];
@@ -290,9 +301,14 @@ class OtbAdvice {
     const adviser = data.adviser;
     if (adviser === 'arbiter' && this.arbiterRequests.shift() !== this.arbiterEpoch) return;
     this.canWrite[adviser] = !!data.granted;
-    this.notice[adviser] = data.granted ? '' : (data.message || '');
+    const grantNotice = adviser === 'arbiter' ? this.noticeOnGrant : '';
+    this.notice[adviser] = data.granted ? grantNotice : (data.message || '');
     const question = adviser === 'arbiter' ? this.askOnGrant : null;
-    if (adviser === 'arbiter') this.askOnGrant = null;
+    if (adviser === 'arbiter') {
+      this.askOnGrant = null;
+      this.noticeOnGrant = '';
+      this.requestOnMove = !data.granted && !!data.onYourMove;
+    }
     this.render();
     if (!data.granted || this.shown !== adviser) return;
     if (question && this.pending[adviser] === null) {
@@ -311,6 +327,14 @@ class OtbAdvice {
     const text = String(call || '').trim();
     if (!text) return;
     this.request('arbiter', ('Please explain this call: "' + text + '"').slice(0, this.maxChars));
+  }
+
+  // The player's clock has started: the move has come to them. A request for the arbiter that was
+  // refused only because the opponent had the move is made again while its panel is open, and the
+  // text box opens with a word why - as a hand raised at the board is seen when the player is on move.
+  onOwnMove() {
+    if (!this.requestOnMove || this.shown !== 'arbiter' || this.canWrite.arbiter) return;
+    this.request('arbiter', null, OtbAdvice.YOUR_MOVE_NOW);
   }
 
   endArbiterGrant() {

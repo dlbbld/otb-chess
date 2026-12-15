@@ -323,6 +323,36 @@ test.describe('advice switched on', () => {
     await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
   });
 
+  test('G-04: a request refused in the opponent\'s time opens the text box when the move comes', async ({ browser }) => {
+    const { white, black } = await startGame(browser);
+
+    // The user's journey: Black asks in White's time and is refused; White moves and presses the clock.
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(notice(black)).toHaveText(ONLY_ON_YOUR_MOVE);
+    await expect(textBox(black)).toBeHidden();
+    await dragPiece(white, 'e2', 'e4');
+    await pressClock(white);
+
+    await expect(textBox(black)).toBeVisible();
+    await expect(notice(black)).toHaveText('You have the move now. You can ask your question.');
+    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
+    await ask(black, 'May I castle after my king was in check?');
+    await expect(messages(black)).toHaveText(['May I castle after my king was in check?', ARBITER_STAND_IN]);
+    await expect(notice(black)).toBeHidden();
+
+    // A refused request whose panel was closed is not made again: the panel stays closed.
+    await dragPiece(black, 'e7', 'e5');
+    await pressClock(black);
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(notice(black)).toHaveText(ONLY_ON_YOUR_MOVE);
+    await black.locator('#adviceCloseBtn').click();
+    await dragPiece(white, 'g1', 'f3');
+    await pressClock(white);
+    await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
+    await black.waitForTimeout(500);
+    await expect(panel(black)).toBeHidden();
+  });
+
   test('G-05: while the clocks are stopped the arbiter cannot be asked', async ({ browser }) => {
     const { white, black } = await startGame(browser);
     // An illegal move: the arbiter stops the clocks until the position is restored.

@@ -168,6 +168,10 @@ final class AdviceHandler {
     if (refusal != null) {
       chat.withdraw(adviser);
       msg.addProperty("message", refusal);
+      if (ONLY_ON_YOUR_MOVE.equals(refusal)) {
+        // Refused for the moment only: the page requests again when the player's clock starts.
+        msg.addProperty("onYourMove", true);
+      }
       send(conn, msg);
       return;
     }

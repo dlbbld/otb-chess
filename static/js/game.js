@@ -1393,7 +1393,10 @@ class Game {
     if (this.gameActive && data.running !== this.side && this.clockRunning !== data.running) {
       this.advice?.endArbiterGrant();
     }
+    const moveCame = this.gameActive && data.running === this.side && this.clockRunning !== data.running;
     this.clockRunning = data.running;
+    // A request for the arbiter refused in the opponent's time is made again now.
+    if (moveCame) this.advice?.onOwnMove();
 
     const bottomColor = this.bottomClockColor || this.side || 'white';
     const topColor = this.topClockColor || (this.side === 'white' ? 'black' : 'white');

@@ -389,6 +389,8 @@ class TestAdviceServer {
     assertFalse(request(black, "arbiter"));
     assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
         black.last("adviceRequestResult").get("message").getAsString());
+    // Refused for the moment only: the page requests again on the player's move.
+    assertTrue(black.last("adviceRequestResult").get("onYourMove").getAsBoolean());
     // A refused request shows nothing to the opponent.
     assertEquals(before, white.messages.size());
 
@@ -459,6 +461,7 @@ class TestAdviceServer {
     assertFalse(request(white, "arbiter"));
     assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
         white.last("adviceRequestResult").get("message").getAsString());
+    assertTrue(white.last("adviceRequestResult").get("onYourMove").getAsBoolean());
     assertEquals(before, black.messages.size());
   }
 
@@ -827,6 +830,8 @@ class TestAdviceServer {
 
     assertFalse(request(white, "arbiter"));
     assertEquals("Advice is closed for today.", white.last("adviceRequestResult").get("message").getAsString());
+    // Not a refusal for the moment: the page does not request again on the next move.
+    assertFalse(white.last("adviceRequestResult").has("onYourMove"));
     assertFalse(request(white, "app"));
     // The opponent is not told of a request that was not granted.
     assertEquals(before, black.messages.size());
