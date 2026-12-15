@@ -4,7 +4,9 @@
 
 Either player may ask the arbiter a rules question while either clock runs. The conversation
 is private and the game continues. When the arbiter pauses the game for a call, either player
-may ask about that call only.
+may ask about that call only, and each player sees what the opponent asks the arbiter in that
+pause and what the arbiter answers: both players are at the board while the arbiter has stopped
+the clocks. Each player keeps their own chat; there is no group chat.
 
 ## Why
 
@@ -25,7 +27,7 @@ official clarification can be reviewed separately.
 | --- | --- |
 | Start screen or waiting for an opponent | General rules questions |
 | White's or Black's clock running | General rules questions and explanations of calls in this game |
-| Clocks paused by the arbiter for a call | Only the call that caused the current pause and its consequences |
+| Clocks paused by the arbiter for a call | Only the call that caused the current pause and its consequences; each player also sees the opponent's questions and the arbiter's answers of the pause |
 | Game ended, including a reloaded result | General rules questions and explanations from the finished game |
 
 The server decides access and the scope of each question using the game state at submission.
@@ -65,11 +67,38 @@ the explanation identifies the correct player.
 - A question must never prolong a pause, block restoration or delay an automatic restart.
   As soon as either clock runs again, both players may ask ordinary rules questions.
 
+#### Both players see the exchanges of the pause
+
+Owner decision of 15 December 2026, refining the above: in the pause both players sit at the
+board, so each hears what the other asks the arbiter and what the arbiter explains. It is not a
+group chat: each player asks in their own chat window, as at any other time.
+
+- A question a player submits during the pause appears on the opponent's board too, with the
+  arbiter's reply to it - the explanation, a decline, and a penalty stated for it. In the
+  opponent's arbiter panel it stands in time order among the opponent's own messages, set apart
+  and labelled, for example "White asked the arbiter" and "The arbiter to White". If that panel
+  is closed it opens to show the exchange; it gives no text box by itself.
+- What counts is the moment of submission: a question submitted during the pause is shown with
+  its reply even if the reply arrives after the clocks restart. A question submitted while a clock
+  runs stays private, also its reply that arrives during a later pause.
+- Nothing from before or after the pause is shown, and nothing of a player's private conversation
+  outside the pause. A request without a question, opening or closing the panel and a draft that
+  is not sent show nothing.
+- The shown exchanges stay readable on both boards after the pause and survive a reload, as part of
+  each player's chat. **Delete chat** removes them from that player's chat only.
+- The arbiter is given, besides the asker's own conversation, the other player's exchanges of the
+  same pause, so that it does not contradict what it explained to the opponent and does not repeat
+  it at length.
+- Conduct: an offensive message sent in the pause is seen by the opponent as written, as it would
+  be heard at the board. The verdict, the count and the official notices stay as in A-013.
+
 ### Privacy, conduct and limits on assistance
 
-Remove “Your opponent has asked the arbiter for advice.” The opponent receives no event or
-visible indication of requests, opening or closing the panel, questions, answers or refusals.
-Official disciplinary actions remain visible under A-013. Preserve ordinary game notices.
+Remove “Your opponent has asked the arbiter for advice.” While a clock runs, the opponent
+receives no event or visible indication of requests, opening or closing the panel, questions,
+answers or refusals. During a pause for a call the exchanges are shown to the opponent as
+described above. Official disciplinary actions remain visible under A-013. Preserve ordinary game
+notices.
 
 Apply the same conduct assessment, escalation and penalties to either player during either
 turn and during a call pause. Keep private chat content out of opponent messages. Explain
@@ -89,8 +118,11 @@ local model stand-in. Cover these journeys and check the server's decisions as w
    operation, including flag fall while waiting for a delayed answer.
 4. Start a chat before a touch-move violation. During the pause, test both players,
    including a newly opened chat. Explain touch-move and decline unrelated castling.
-   Verify restoration and automatic restart on schedule. Ask about castling as soon
-   as play resumes, including from the player whose clock is idle.
+   Each board shows the other player's questions and the arbiter's replies of the pause,
+   labelled, and nothing of the chat from before the pause; a reply that arrives after the
+   restart is still shown, and both survive a reload. Verify restoration and automatic restart
+   on schedule. Ask about castling as soon as play resumes, including from the player whose
+   clock is idle, and check that this exchange is not shown to the opponent.
 5. Verify conduct during the opponent's turn and a pause. Check private messages, official
    notices on both boards, counters and any resulting loss. Retain finished-game reload coverage.
 

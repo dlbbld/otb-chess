@@ -106,6 +106,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   The owner has also sought an official interpretation of Articles 6.11.2 and 11.9.
 - [ ] Implement [private arbiter advice](docs/e-006-private-arbiter-advice.md) during either player's
   time. Extend Q24 to both players while keeping questions limited to the current call during its pause.
+  In that pause each player also sees the opponent's questions and the arbiter's replies, each in their
+  own chat - no group chat (owner, 2026-12-15).
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
