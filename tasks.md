@@ -70,9 +70,11 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   in a game, answered on the start screen. Results in `docs/e-006-advice-test-cases.md`.
 - [ ] Step 4, the rest: the owner's review of the answers and of the two instruction files, the manual
   test on the ThinkPad (setup: `SETUP.md`, Advice on Windows).
-- [ ] For the owner to decide: may the arbiter give general chess knowledge (openings, which piece to
-  promote to) on the start screen and after a game (S-11)? During a game a player can open the start
-  screen in a second tab and ask there.
+- [x] Ruling Q21 (2026-12-15): the arbiter answers questions on the rules only, everywhere - no openings,
+  strategy or other chess knowledge, also not on the start screen or after a game (a player could ask
+  from the start screen in a second tab during a game). Both instruction files, the specification, the
+  manual, E-006 and `TestClaudeAdvice`; the test set run again ($3.39): every verdict as before, no
+  advice on play.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.

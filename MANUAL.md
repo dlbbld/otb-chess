@@ -289,7 +289,7 @@ The result appears under the arbiter's box: the score - `1-0`, `0-1`, or `½-½`
 
 If the host has switched advice on, two advisers can be asked, each by its own icon - on the start page in the section **Advice**, in a game in the fourth row of buttons under the board:
 
-- **Arbiter advice** (a chessboard with a question mark): the rules of chess and the arbiter's calls in your game.
+- **Arbiter advice** (a chessboard with a question mark): the rules of chess and the arbiter's calls in your game. The arbiter gives no advice on how to play - no moves, openings or strategy - also not before or after a game.
 - **App advice** (a window with a question mark): how to use this application.
 
 Advice is requested first, as you would raise your hand at a board: click the icon. A chat panel opens - beside the board in a game, inside the section **Advice** on the start page - with a text box. Each adviser answers only its own subject, and each has its own conversation.

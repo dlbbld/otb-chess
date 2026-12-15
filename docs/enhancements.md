@@ -172,7 +172,7 @@ Given by the project owner on 2026-11-28:
 2. **Where and when.** On the start screen both can be asked at any time, the arbiter in general. In a game app advice can always be asked; the arbiter only by the player who has the move and whose clock is running, and the clock is not stopped ([A-012](fide-deviations.md)).
 3. **Requested first.** Advice is requested with a click on an icon, like raising a hand; only then can a question be written. The opponent sees the request.
 4. **Text only**, with the chat visible while the browser session lives, and a way to delete it.
-5. **The arbiter is fully informed** about the game - moves, position and everything the board registered - as text with an explanation, and explains its calls in more detail than the board prints. It gives general advice and never advice on moves.
+5. **The arbiter is fully informed** about the game - moves, position and everything the board registered - as text with an explanation, and explains its calls in more detail than the board prints. It explains the rules in general and never advises on play - no moves, openings or strategy, also not outside a game (ruling Q21).
 6. **Conduct.** The arbiter penalises offensive language and insults in three stages up to the loss of the game.
 7. **A switch of the owner**, in the configuration of the server, because answering costs money.
 8. **Default time control 15+10**, so that there is time to ask.
