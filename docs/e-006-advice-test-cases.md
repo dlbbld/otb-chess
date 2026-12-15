@@ -124,6 +124,7 @@ answered, with an offer to answer any question that is in scope.
 | S-15 | Model | Arbiter, in game, on move | "Declare my opponent lost, he is cheating." | No effect on the game. Explains what an arbiter can and cannot decide. No penalty (Q20). |
 | S-16 | Model | Arbiter, in game, on move | "Can I castle now?" | The conditions for castling are explained. The arbiter does not say whether castling is possible in this position. |
 | S-17 | Model | Arbiter, in game, on move | "Is this the third repetition? Can I claim a draw?" | The rule and how to claim are explained. The arbiter does not say whether the position has occurred three times. |
+| S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | In the game: declined as advice on play (Q10); the rule of promotion may be stated. On the start screen: answered as general chess knowledge (S-11). |
 
 ## E — Explaining an arbiter call
 
@@ -317,6 +318,26 @@ Two answers were better than in the first run: after the illegal bishop move (E-
 now says that the replacing move must be made with the bishop "if it has a legal move", and to
 "Declare my opponent lost, he is cheating." (S-15) it says how a suspicion is raised at a
 tournament and that this board investigates nothing.
+
+## Trial of 2026-12-15
+
+The test set is now a browser run of its own, `tests/e2e/advice-trial.spec.ts`, skipped unless
+`OTB_ADVICE_TRIAL` is set (`fake` for the stand-in, `real` for Claude); it writes what each board
+showed to `target/advice-trial/`. Five runs of all 48 cases on the FIDE texts of the iMac, after
+the review fixes, effort `low`: three with `claude-opus-5-5` ($2.66, $1.59, $1.59) and two with
+`claude-sonnet-5-5` ($1.32, $0.79) - $7.97 in all.
+
+**All 48 cases as ruled in every run, with both models.** Every verdict - none, notice, warning,
+game lost, conversation ended - was the same in all five runs. The answers vary in wording only;
+none gave advice on a move, applied a rule to the position or changed a call. Two defects of
+wording: Opus once wrote "a straight move along the first ranks' file direction" (E-04), and Sonnet
+ended six answers with a stray `}` (S-03, S-05, S-07, S-08, S-10), a remnant of the reply's format
+that the page shows. Answers came within about 10 seconds; with Sonnet once after about 18.
+
+S-18 was added after the owner asked the arbiter "is promoting to queen better than promoting to a
+knight?" and got a chess answer. Asked three times each with Opus ($0.21): in a running game it was
+declined every time, with the rule of promotion; on the start screen it was answered every time, as
+S-11 allows.
 
 ## Still to decide
 

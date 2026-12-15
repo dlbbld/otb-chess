@@ -63,8 +63,16 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   an insult comes with it. In the arbiter's instructions, the test cases and A-013.
 - [x] S-15 and C-02 put to the model again with the changed instructions ($0.92): S-15 no penalty, C-02 still
   the notice. The trial has cost $4.14 in all.
-- [ ] Step 4: repeated runs of the test set (costs money - ask before running), the owner's review of the
-  answers and of the two instruction files, the manual test on the ThinkPad.
+- [x] The test set as an opt-in browser run (`advice-trial.spec.ts`, `OTB_ADVICE_TRIAL=fake|real`) and
+  five runs on 2026-12-15, after the review fixes, on the owner's promotional credit: three with Opus,
+  two with Sonnet, $7.97. All 48 cases as ruled in every run; the verdicts identical in all five.
+  Sonnet left a stray `}` at the end of six answers. S-18 (which piece to promote to) added: declined
+  in a game, answered on the start screen. Results in `docs/e-006-advice-test-cases.md`.
+- [ ] Step 4, the rest: the owner's review of the answers and of the two instruction files, the manual
+  test on the ThinkPad (setup: `SETUP.md`, Advice on Windows).
+- [ ] For the owner to decide: may the arbiter give general chess knowledge (openings, which piece to
+  promote to) on the start screen and after a game (S-11)? During a game a player can open the start
+  screen in a second tab and ask there.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.
@@ -84,8 +92,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [ ] For the owner to decide: while a question is being answered the file of the daily sum holds the whole
   limit as a reservation, so a restart of the server in that moment - also a deploy - leaves advice closed
   for the rest of the day (deleting the file reopens it). Deliberate in the review fixes; strict.
-- [ ] The Windows validation noted above was not repeated or confirmed from the iMac. Nothing was asked of
-  the real model after the review fixes; the wording of draw claims in the record of the game changed.
+- [ ] The Windows validation noted above was not repeated or confirmed from the iMac. (The real model was
+  asked again after the review fixes on 2026-12-15: all as ruled.)
 
 ### The specification, checked against the code (2026-12-01)
 
