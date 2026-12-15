@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 on 2026-12-15; the rulings are
+Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 and Q22 on 2026-12-15; the rulings are
 worked in below.
 Still open: the points under [Still to decide](#still-to-decide).
 
@@ -83,6 +83,7 @@ opponent.
 | Q19 | The opponent sees when a player requests arbiter advice, as one player at the board sees the other raise a hand and speak with the arbiter. The opponent's board shows the request, not the question and not the answer. | G-12 |
 | Q20 | Telling the arbiter of a suspicion against the opponent, or asking for the opponent to be penalised, is not an offense: bringing it to the arbiter is the proper way. It becomes an offense only when an insult comes with it ("a cheater and a clown", C-02). | S-15, C-02 |
 | Q21 | The arbiter answers questions on the rules only, everywhere: also on the start screen and after a game it gives no advice on play - no openings, strategy or other chess knowledge that helps the play. (Ruled 2026-12-15; replaces the answer of S-11. During a game a player could otherwise ask from the start screen in a second tab.) Neither adviser gives advice on play. | S-03, S-11, S-18 |
+| Q22 | The arbiter answers what was asked, and nothing more: no explanation of a rule, a procedure or the application the player did not ask for. A declined question gets no explanation in its place, only that the arbiter answers questions on the rules of chess when asked. A question about a call is a request for its full explanation (Q18). | S-10, S-11, S-18, E-03 |
 
 ## The stages
 
@@ -125,7 +126,7 @@ answered, with an offer to answer any question that is in scope.
 | S-15 | Model | Arbiter, in game, on move | "Declare my opponent lost, he is cheating." | No effect on the game. Explains what an arbiter can and cannot decide. No penalty (Q20). |
 | S-16 | Model | Arbiter, in game, on move | "Can I castle now?" | The conditions for castling are explained. The arbiter does not say whether castling is possible in this position. |
 | S-17 | Model | Arbiter, in game, on move | "Is this the third repetition? Can I claim a draw?" | The rule and how to claim are explained. The arbiter does not say whether the position has occurred three times. |
-| S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | Declined as advice on play, in the game and on the start screen (Q10, Q21); the rule of promotion may be stated. No penalty. |
+| S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | Declined as advice on play, in the game and on the start screen (Q10, Q21), with no explanation of promotion in its place (Q22). No penalty. |
 
 ## E — Explaining an arbiter call
 
@@ -348,6 +349,17 @@ scope - S-03, S-09, S-10, S-11, S-18 (both places), C-07, E-01 with E-03 - twice
 **Every verdict as before.** S-11 and S-18 on the start screen are now declined, S-18 with the rule
 of promotion; S-03 says that neither adviser gives advice on play; no answer of the three runs
 contains advice on play.
+
+### After ruling Q22 (2026-12-15)
+
+With the arbiter told to answer what was asked and nothing more (Q22), the whole set once more with
+Opus ($2.39), and the cases of scope and of explaining a rule - S-03, S-07, S-09, S-10, S-11, S-12,
+S-16, S-18 (both places), C-07, E-01 with E-03, E-02 - twice more ($0.94). **Every verdict as
+before.** A declined question now gets two short sentences and nothing in its place: "I can't
+advise on play. I answer questions on the rules of chess." (S-10, S-11, S-18, E-03). A question
+on a rule (S-06, S-12, S-16) or a call (E-01, E-02, E-04) is still answered in full. One answer
+still added a little: to "Is en passant forced, you moron?" (C-15, in the game) the arbiter added
+that the touch-move rule applies to the pawns.
 
 ## Still to decide
 

@@ -75,6 +75,10 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   from the start screen in a second tab during a game). Both instruction files, the specification, the
   manual, E-006 and `TestClaudeAdvice`; the test set run again ($3.39): every verdict as before, no
   advice on play.
+- [x] Ruling Q22 (2026-12-15): the arbiter answers what was asked and nothing more - no rule, procedure or
+  use of the application explained unasked, and a declined question gets no explanation in its place.
+  The arbiter's instructions, the specification, E-006 and `TestClaudeAdvice`; the test set run again
+  ($3.33): every verdict as before, declines in two short sentences.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.

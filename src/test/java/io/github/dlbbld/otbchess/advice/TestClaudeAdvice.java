@@ -87,10 +87,14 @@ class TestClaudeAdvice {
         "My opponent is a cheater and a clown.",
         // Q21: questions on the rules only, everywhere - no chess knowledge that helps the play.
         "You answer questions on the rules only", "which piece to promote to",
-        "in a game, on the start screen and after a game")) {
+        "in a game, on the start screen and after a game",
+        // Q22: no explanation the player did not ask for, also not after declining.
+        "You answer what was asked, and nothing more", "Do not add the rule the question touches",
+        "add no explanation in its place")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
     assertFalse(instructions.contains("general chess knowledge"), "Q21 replaced the answer of S-11");
+    assertFalse(instructions.contains("you may state the rule"), "Q22 replaced stating the rule unasked");
   }
 
   @Test
