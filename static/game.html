@@ -10,7 +10,7 @@
 <body>
   <div class="game-layout">
     <!-- Left column: side area + board + buttons below -->
-    <div class="board-column">
+    <div class="board-column" id="boardColumn">
       <div class="board-row">
         <!-- Left side area (opponent's off-board pieces) -->
         <div class="side-area" id="leftSideArea">
@@ -31,97 +31,117 @@
         <div class="game-banner" id="gameBanner" style="display:none;"></div>
       </div>
 
-      <!-- Controls below the board -->
+      <!-- Controls below the board: one line of titled groups (ending the game, claiming a draw,
+           the rest, and the version), and below it the advice. Kept within the width of the board,
+           so that the page fits half of a standard screen. -->
       <div class="board-controls">
-        <div class="control-row game-actions" aria-label="Game actions">
-          <button id="offerDrawBtn" class="action-btn control-btn" disabled
-              aria-label="Offer Draw" data-tooltip="Offer Draw">
-            <span class="btn-icon icon-draw" aria-hidden="true">1/2</span>
-          </button>
-          <button id="resignBtn" class="action-btn control-btn" disabled
-              aria-label="Resign" data-tooltip="Resign">
-            <span class="btn-icon icon-resign" aria-hidden="true"></span>
-          </button>
-        </div>
+        <div class="control-bar">
+          <div class="control-group game-actions" role="group" aria-label="Game actions">
+            <div class="control-group-title" aria-hidden="true">End</div>
+            <div class="control-row">
+              <button id="offerDrawBtn" class="action-btn control-btn" disabled
+                  aria-label="Offer Draw" data-tooltip="Offer Draw">
+                <span class="btn-icon icon-draw" aria-hidden="true">1/2</span>
+              </button>
+              <button id="resignBtn" class="action-btn control-btn" disabled
+                  aria-label="Resign" data-tooltip="Resign">
+                <span class="btn-icon icon-resign" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
 
-        <div class="control-row claim-section" aria-label="Draw claims">
-          <button id="claimThreefoldOnBoardBtn" class="action-btn control-btn claim-btn" disabled
-              aria-label="Claim threefold repetition on the current position"
-              data-tooltip="Claim threefold repetition on the current position">
-            <span class="btn-icon claim-icon" aria-hidden="true">
-              <span class="claim-rule">3x</span>
-              <span class="claim-kind icon-board"></span>
-            </span>
-          </button>
-          <button id="claimThreefoldWithMoveBtn" class="action-btn control-btn claim-btn" disabled
-              aria-label="Claim threefold repetition with a move"
-              data-tooltip="Claim threefold repetition with a move">
-            <span class="btn-icon claim-icon" aria-hidden="true">
-              <span class="claim-rule">3x</span>
-              <span class="claim-kind icon-move">-></span>
-            </span>
-          </button>
-          <button id="claimFiftyMoveOnBoardBtn" class="action-btn control-btn claim-btn" disabled
-              aria-label="Claim the 50-move rule on the current position"
-              data-tooltip="Claim the 50-move rule on the current position">
-            <span class="btn-icon claim-icon" aria-hidden="true">
-              <span class="claim-rule">50</span>
-              <span class="claim-kind icon-board"></span>
-            </span>
-          </button>
-          <button id="claimFiftyMoveWithMoveBtn" class="action-btn control-btn claim-btn" disabled
-              aria-label="Claim the 50-move rule with a move"
-              data-tooltip="Claim the 50-move rule with a move">
-            <span class="btn-icon claim-icon" aria-hidden="true">
-              <span class="claim-rule">50</span>
-              <span class="claim-kind icon-move">-></span>
-            </span>
-          </button>
-        </div>
+          <div class="control-group claim-section" role="group" aria-label="Draw claims">
+            <div class="control-group-title" aria-hidden="true">Claim draw</div>
+            <div class="control-row">
+              <button id="claimThreefoldOnBoardBtn" class="action-btn control-btn claim-btn" disabled
+                  aria-label="Claim threefold repetition on the current position"
+                  data-tooltip="Claim threefold repetition on the current position">
+                <span class="btn-icon claim-icon" aria-hidden="true">
+                  <span class="claim-rule">3x</span>
+                  <span class="claim-kind icon-board"></span>
+                </span>
+              </button>
+              <button id="claimThreefoldWithMoveBtn" class="action-btn control-btn claim-btn" disabled
+                  aria-label="Claim threefold repetition with a move"
+                  data-tooltip="Claim threefold repetition with a move">
+                <span class="btn-icon claim-icon" aria-hidden="true">
+                  <span class="claim-rule">3x</span>
+                  <span class="claim-kind icon-move">-></span>
+                </span>
+              </button>
+              <button id="claimFiftyMoveOnBoardBtn" class="action-btn control-btn claim-btn" disabled
+                  aria-label="Claim the 50-move rule on the current position"
+                  data-tooltip="Claim the 50-move rule on the current position">
+                <span class="btn-icon claim-icon" aria-hidden="true">
+                  <span class="claim-rule">50</span>
+                  <span class="claim-kind icon-board"></span>
+                </span>
+              </button>
+              <button id="claimFiftyMoveWithMoveBtn" class="action-btn control-btn claim-btn" disabled
+                  aria-label="Claim the 50-move rule with a move"
+                  data-tooltip="Claim the 50-move rule with a move">
+                <span class="btn-icon claim-icon" aria-hidden="true">
+                  <span class="claim-rule">50</span>
+                  <span class="claim-kind icon-move">-></span>
+                </span>
+              </button>
+            </div>
+          </div>
 
-        <div class="control-row utility-actions" aria-label="Board utilities">
-          <button id="requestPieceBtn" class="action-btn control-btn utility-btn" disabled
-              aria-label="Request Piece" data-tooltip="Request Piece">
-            <span class="btn-icon icon-piece" aria-hidden="true">+</span>
-          </button>
-          <button id="exportPgnBtn" class="action-btn control-btn utility-btn"
-              aria-label="Display PGN" data-tooltip="Display PGN">
-            <span class="btn-icon icon-pgn" aria-hidden="true">PGN</span>
-          </button>
-          <button id="flipBoardBtn" class="action-btn control-btn utility-btn"
-              aria-label="Flip Board" data-tooltip="Flip Board">
-            <span class="btn-icon icon-flip" aria-hidden="true"></span>
-          </button>
+          <div class="control-group utility-actions" role="group" aria-label="Board utilities">
+            <div class="control-group-title" aria-hidden="true">Other</div>
+            <div class="control-row">
+              <button id="requestPieceBtn" class="action-btn control-btn utility-btn" disabled
+                  aria-label="Request Piece" data-tooltip="Request Piece">
+                <span class="btn-icon icon-piece" aria-hidden="true">+</span>
+              </button>
+              <button id="exportPgnBtn" class="action-btn control-btn utility-btn"
+                  aria-label="Display PGN" data-tooltip="Display PGN">
+                <span class="btn-icon icon-pgn" aria-hidden="true">PGN</span>
+              </button>
+              <button id="flipBoardBtn" class="action-btn control-btn utility-btn"
+                  aria-label="Flip Board" data-tooltip="Flip Board">
+                <span class="btn-icon icon-flip" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group version-group">
+            <div class="control-group-title">Version</div>
+            <div class="app-version board-version" data-app-version></div>
+          </div>
         </div>
 
         <!-- Advice (E-006). Shown only when the owner has switched advice on (see advice.js).
              Advice is requested first, like raising a hand at the board; the text box opens
-             when the request is granted. -->
-        <div class="control-row advice-actions" id="adviceActions" aria-label="Advice" style="display:none;">
-          <button id="arbiterAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="arbiter"
-              aria-label="Request arbiter advice" data-tooltip="Request arbiter advice">
-            <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
-              <rect x="1" y="3" width="18" height="18" rx="1.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
-              <path fill="#302e2c" d="M5.5 3h4.5v4.5H5.5zM14.5 3H19v4.5h-4.5zM1 7.5h4.5V12H1zM10 7.5h4.5V12H10zM5.5 12h4.5v4.5H5.5zM14.5 12H19v4.5h-4.5zM1 16.5h4.5V21H1zM10 16.5h4.5V21H10z"/>
-              <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
-              <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
-            </svg>
-          </button>
-          <button id="appAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="app"
-              aria-label="Request app advice" data-tooltip="Request app advice">
-            <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
-              <rect x="1" y="3" width="18" height="18" rx="2.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
-              <path d="M1 8h18" stroke="#302e2c" stroke-width="1.4"/>
-              <circle cx="4.2" cy="5.6" r="0.9" fill="#302e2c"/>
-              <circle cx="7.2" cy="5.6" r="0.9" fill="#302e2c"/>
-              <path d="M4.5 12h11M4.5 15.5h7" stroke="#8a8178" stroke-width="1.3" stroke-linecap="round" fill="none"/>
-              <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
-              <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
-            </svg>
-          </button>
+             when the request is granted. The chat panel opens below, as wide as the board. -->
+        <div class="control-group advice-actions" id="adviceActions" role="group" aria-label="Advice" style="display:none;">
+          <div class="control-group-title" aria-hidden="true">Advice</div>
+          <div class="control-row">
+            <button id="arbiterAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="arbiter"
+                aria-label="Request arbiter advice" data-tooltip="Request arbiter advice">
+              <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+                <rect x="1" y="3" width="18" height="18" rx="1.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+                <path fill="#302e2c" d="M5.5 3h4.5v4.5H5.5zM14.5 3H19v4.5h-4.5zM1 7.5h4.5V12H1zM10 7.5h4.5V12H10zM5.5 12h4.5v4.5H5.5zM14.5 12H19v4.5h-4.5zM1 16.5h4.5V21H1zM10 16.5h4.5V21H10z"/>
+                <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+                <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+              </svg>
+            </button>
+            <button id="appAdviceBtn" class="action-btn control-btn advice-btn" data-adviser="app"
+                aria-label="Request app advice" data-tooltip="Request app advice">
+              <svg class="advice-icon" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+                <rect x="1" y="3" width="18" height="18" rx="2.5" fill="#fffdfa" stroke="#302e2c" stroke-width="1.4"/>
+                <path d="M1 8h18" stroke="#302e2c" stroke-width="1.4"/>
+                <circle cx="4.2" cy="5.6" r="0.9" fill="#302e2c"/>
+                <circle cx="7.2" cy="5.6" r="0.9" fill="#302e2c"/>
+                <path d="M4.5 12h11M4.5 15.5h7" stroke="#8a8178" stroke-width="1.3" stroke-linecap="round" fill="none"/>
+                <circle cx="21" cy="17" r="6.3" fill="#b58863" stroke="#fffdfa" stroke-width="1.2"/>
+                <text x="21" y="20.6" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="Arial, sans-serif">?</text>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
-      <div class="app-version board-version" data-app-version></div>
     </div>
 
     <!-- Right column: messages on top, chess clock below (about 1/3 of board height). -->
@@ -210,15 +230,14 @@
       </div>
     </div>
 
-    <!-- Below the clock: the passive game-information window plus the time control. -->
+    <!-- Below the clock: the time control, then the passive game-information window. -->
     <div class="below-clock">
+      <!-- Time control, e.g. "5+3 • Blitz" (FIDE discipline), just below the clock. -->
+      <div class="time-control-label" id="timeControlLabel"></div>
       <!-- Passive info: what the opponent just did (e.g. a wrong-time draw claim). Face-to-face
            principle — at a real board the player would see it happen — but it requires NO
            action, so it lives here and never in the arbiter message window above the clock. -->
       <div class="opponent-info" id="opponentInfoPanel" style="display:none;"></div>
-      <!-- Time control, e.g. "5+3 • Blitz" (FIDE discipline). Centered in the remaining space,
-           about level with the bottom edge of the board — quiet and out of the way. -->
-      <div class="time-control-label" id="timeControlLabel"></div>
     </div>
     </div>
   </div>

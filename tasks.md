@@ -79,6 +79,9 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   use of the application explained unasked, and a declined question gets no explanation in its place.
   The arbiter's instructions, the specification, E-006 and `TestClaudeAdvice`; the test set run again
   ($3.33): every verdict as before, declines in two short sentences.
+- [x] Game page narrower, to fit half of a standard screen (2026-12-15): the buttons in one line of titled
+  groups (End, Claim draw, Other, Version), advice on the line below, the chat panel below them as wide
+  as the board (no longer beside the page), the time control just below the clock.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1-6 of the test cases stand with the proposals applied until the owner rules otherwise.

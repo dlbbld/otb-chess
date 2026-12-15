@@ -57,10 +57,10 @@ class Game {
     await this.ws.connect();
     this.setupMessageHandlers();
     // Advice (E-006) uses the connection of the game: the server then knows whose move it is.
-    // Nothing appears unless the owner has switched advice on.
+    // Nothing appears unless the owner has switched advice on. The chat opens below the board.
     OtbAdvice.start({
       buttons: document.getElementById('adviceActions'),
-      panelHost: document.body,
+      panelHost: document.getElementById('boardColumn'),
       connect: async () => this.ws,
     }).then((advice) => {
       this.advice = advice;

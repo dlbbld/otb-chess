@@ -21,7 +21,6 @@ test('board controls are grouped as game actions, draw claims, and utilities', a
   await expect(gameActions.getByRole('button', { name: 'Resign' })).toBeVisible();
   await expect(gameActions.locator('#requestPieceBtn')).toHaveCount(0);
 
-  await expect(claims.locator('.control-label')).toHaveCount(0);
   await expect(claims.locator('.claim-btn')).toHaveCount(4);
   await expect(claims.locator('#claimThreefoldOnBoardBtn .btn-icon')).toBeVisible();
   await expect(claims.locator('#claimFiftyMoveWithMoveBtn .btn-icon')).toBeVisible();
@@ -51,11 +50,19 @@ test('board controls are grouped as game actions, draw claims, and utilities', a
   expect(offerTooltip.content).toBe('"Offer Draw"');
   expect(Number(offerTooltip.opacity)).toBeGreaterThan(0.9);
 
-  const topY = (await gameActions.boundingBox())?.y ?? 0;
-  const claimY = (await claims.boundingBox())?.y ?? 0;
-  const utilityY = (await utilities.boundingBox())?.y ?? 0;
-  expect(topY).toBeLessThan(claimY);
-  expect(claimY).toBeLessThan(utilityY);
+  // One line of titled groups, with the version at its end, within the width of the board.
+  const version = white.locator('.board-controls .version-group');
+  const groups = [gameActions, claims, utilities, version];
+  const titles = await Promise.all(groups.map((group) => group.locator('.control-group-title').innerText()));
+  expect(titles).toEqual(['End', 'Claim draw', 'Other', 'Version']);
+  await expect(version.locator('[data-app-version]')).toHaveText(/^v\d/);
+  const boxes = await Promise.all(groups.map(async (group) => (await group.boundingBox())!));
+  for (const box of boxes) expect(Math.abs(box.y + box.height - (boxes[0].y + boxes[0].height))).toBeLessThan(2);
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width);
+  const board = (await white.locator('#board').boundingBox())!;
+  expect(boxes[0].x).toBeGreaterThanOrEqual(board.x);
+  expect(boxes[3].x + boxes[3].width).toBeLessThanOrEqual(board.x + board.width);
+  expect(boxes[0].y).toBeGreaterThan(board.y + board.height);
 
   // The board controls are deliberately icon-only, so no button here should grow to label width.
   // Scope this to *rendered* buttons and prove the set is non-empty: a hidden button reports width
@@ -89,4 +96,17 @@ test('display PGN button toggles the PGN panel', async ({ browser }) => {
 
   await white.locator('#closePgnBtn').click();
   await expect(pgnPanel).toBeHidden();
+});
+
+test('the time control stands just below the clock, for White and for Black', async ({ browser }) => {
+  game = await startTwoPlayerGame(browser);
+  for (const page of [game.white, game.black]) {
+    const label = page.locator('#timeControlLabel');
+    await expect(label).toContainText('•');
+    const clock = (await page.locator('#chessClock').boundingBox())!;
+    const box = (await label.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(clock.y + clock.height);
+    expect(box.y).toBeLessThan(clock.y + clock.height + 16);
+    expect(Math.abs((box.x + box.width / 2) - (clock.x + clock.width / 2))).toBeLessThan(2);
+  }
 });

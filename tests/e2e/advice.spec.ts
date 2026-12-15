@@ -267,14 +267,22 @@ test.describe('advice switched on', () => {
     await expect(messages(black)).toHaveCount(0);
     await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
 
-    // The panel stands beside the game: it covers neither the board nor the clock.
+    // The panel opens below the board and its buttons, as wide as the board: it covers neither
+    // the board nor the clock, and the page fits half of a standard screen.
     const panelBox = (await panel(black).boundingBox())!;
-    for (const id of ['#board', '#chessClock', '#arbiterPanel']) {
+    for (const id of ['#board', '#chessClock', '#arbiterPanel', '#adviceActions']) {
       const box = (await black.locator(id).boundingBox())!;
       const apart = panelBox.x >= box.x + box.width || panelBox.x + panelBox.width <= box.x
         || panelBox.y >= box.y + box.height || panelBox.y + panelBox.height <= box.y;
       expect(apart, `the advice panel must not cover ${id}`).toBe(true);
     }
+    const boardBox = (await black.locator('#board').boundingBox())!;
+    const buttonsBox = (await black.locator('#adviceActions').boundingBox())!;
+    expect(panelBox.y).toBeGreaterThanOrEqual(buttonsBox.y + buttonsBox.height);
+    expect(Math.abs(panelBox.x - boardBox.x)).toBeLessThan(2);
+    expect(Math.abs(panelBox.width - boardBox.width)).toBeLessThan(2);
+    await black.setViewportSize({ width: 960, height: 900 });
+    expect(await black.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(960);
   });
 
   test('G-04, G-11: in the opponent\'s time the arbiter cannot be asked, app advice can', async ({ browser }) => {

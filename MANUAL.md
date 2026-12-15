@@ -90,13 +90,13 @@ The **Resign** button is not there yet: there is nobody to resign to. When your 
 
 - **In the middle: the board.** Your own colour is at the bottom. The letters of the files stand small in the bottom row of squares, the numbers of the ranks in the left column.
 - **Left and right of the board: two side areas** with dashed frames, labelled **White** and **Black**. They hold the pieces that are off the board. Your own are on the right, your opponent's on the left.
-- **Under the board: the buttons**, in rows of icons. See *The buttons under the board*.
+- **Under the board: the buttons**, in one line of icons in titled groups, with the version of the application at its end, and the advice below it. See *The buttons under the board*.
 - **Beside the board, from top to bottom:**
   - the **arbiter's box**, dark, with the arbiter's message and sometimes a button;
   - below it, when there is something to show: the result of the game, a draw offer, the field for a claim, the pieces to request, the PGN;
   - the **clock**, red, at the middle of the board's height;
-  - under the clock a pale **info window** that tells you what the arbiter has done about your *opponent*;
-  - at the bottom, small, the time control of the game, for example `15+10 • Rapid`.
+  - just under the clock, small, the time control of the game, for example `15+10 • Rapid`;
+  - below it a pale **info window** that tells you what the arbiter has done about your *opponent*.
 
 This column is on the right of the board when White is at the bottom of your screen, and on the left when Black is. That is the side of the player's right hand, where the clock stands at a real board.
 
@@ -211,27 +211,27 @@ An illegal move gives your opponent two extra minutes and is counted. The messag
 
 ## The buttons under the board
 
-The buttons show an icon and no text. Hold the mouse over a button to read its name. Before the game has started and after it has ended, the buttons of the first two rows and **Request Piece** are greyed out; **Display PGN** and **Flip Board** can be used at any time. From top to bottom:
+The buttons show an icon and no text. Hold the mouse over a button to read its name. They stand in one line, in groups with a small title above each; the version of the application, for example `v0.5.1`, ends the line. Before the game has started and after it has ended, the buttons of **End** and **Claim draw** and **Request Piece** are greyed out; **Display PGN** and **Flip Board** can be used at any time. From left to right:
 
-**First row - the game**
+**End**
 
 - **Offer Draw**: the icon **1/2**. See *Draws*.
 - **Resign**: the icon of a **king lying on its side**. One click resigns the game at once; you are not asked to confirm.
 
-**Second row - draw claims**
+**Claim draw**
 
 - **Claim threefold repetition on the current position**: **3x** with a small chessboard.
 - **Claim threefold repetition with a move**: **3x** with an arrow.
 - **Claim the 50-move rule on the current position**: **50** with a small chessboard.
 - **Claim the 50-move rule with a move**: **50** with an arrow.
 
-**Third row - the board**
+**Other**
 
 - **Request Piece**: the icon **+**. Gives you a piece that is not on the board, for a promotion.
 - **Display PGN**: the icon **PGN**. Shows the moves of the game as text.
 - **Flip Board**: the icon of **two arrows pointing apart**. Turns the board round on your screen only. The clock and the side areas change sides with it, and your half of the clock is then the upper one.
 
-**Fourth row - advice** (only if the host has switched advice on)
+**Advice**, on its own line below (only if the host has switched advice on)
 
 - **Request arbiter advice**: a chessboard with a question mark.
 - **Request app advice**: a window with a question mark.
@@ -287,12 +287,12 @@ The result appears under the arbiter's box: the score - `1-0`, `0-1`, or `½-½`
 
 ## Advice
 
-If the host has switched advice on, two advisers can be asked, each by its own icon - on the start page in the section **Advice**, in a game in the fourth row of buttons under the board:
+If the host has switched advice on, two advisers can be asked, each by its own icon - on the start page in the section **Advice**, in a game in the group **Advice** under the other buttons:
 
 - **Arbiter advice** (a chessboard with a question mark): the rules of chess and the arbiter's calls in your game. The arbiter gives no advice on how to play - no moves, openings or strategy - also not before or after a game.
 - **App advice** (a window with a question mark): how to use this application.
 
-Advice is requested first, as you would raise your hand at a board: click the icon. A chat panel opens - beside the board in a game, inside the section **Advice** on the start page - with a text box. Each adviser answers only its own subject, and each has its own conversation.
+Advice is requested first, as you would raise your hand at a board: click the icon. A chat panel opens - in a game below the buttons, as wide as the board, inside the section **Advice** on the start page - with a text box. Each adviser answers only its own subject, and each has its own conversation.
 
 **The chat panel.** Write your question and press Enter, or click **Send**. Shift and Enter together start a new line. A question may have up to 1000 characters. While the answer is on its way you read *"Waiting for the answer…"*. **Close** closes the panel; to ask again, request advice again. **Delete chat** deletes the conversation shown. A yellow line in the panel is a notice from the application, for example why you cannot ask at the moment. One browser tab can ask a limited number of questions in all.
 

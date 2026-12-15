@@ -20,7 +20,6 @@ body {
 .lobby h1 { text-align: center; margin-bottom: 8px; color: #5d4037; }
 .app-version { color: #9a9189; font-size: 11px; line-height: 1; text-align: center; }
 .lobby .app-version { margin: -2px 0 14px; }
-.board-version { margin-top: 2px; }
 .lobby > p { text-align: center; color: #777; margin-bottom: 24px; }
 .lobby-section { margin-bottom: 24px; padding: 16px; background: #f5f0eb; border-radius: 8px; }
 /* "Game in progress" banner: the way back into a running game from a new tab / the lobby. */
@@ -139,9 +138,8 @@ body:has(.game-layout) {
   flex-direction: row-reverse;
 }
 
-/* The lower spacer under the clock: passive game information on top (hugging the clock from
-   below, mirroring how the messages hug it from above), and the time control centered in the
-   remaining space — which keeps it about level with the bottom edge of the board. */
+/* The lower spacer under the clock: the time control just below the clock, then the passive
+   game information (hugging the clock from below, mirroring how the messages hug it from above). */
 .right-column .below-clock {
   grid-row: 3;
   display: flex;
@@ -163,20 +161,20 @@ body:has(.game-layout) {
   line-height: 1.4;
 }
 
-/* Time control ("5+3 • Blitz"): muted so it reads as ambient game info, not a message. The
-   auto vertical margins center it in the space left below the info window. */
+/* Time control ("5+3 • Blitz"): muted so it reads as ambient game info, not a message. Centered
+   under the clock, which is as wide as the label. */
 .right-column .time-control-label {
-  margin: auto 0;
+  margin-top: 8px;
+  width: 180px;
   align-self: flex-start;
+  text-align: center;
   color: #9a9189;
   font-size: 13px;
-  padding-left: 6px;
 }
 
-/* Black's view: keep the label on the board side, like the clock. */
+/* Black's view: the clock stands at the board side of the column, and the label with it. */
 .game-layout.clock-on-left-view .right-column .time-control-label {
   align-self: flex-end;
-  padding: 0 6px 0 0;
 }
 
 /* === Chess Clock — DGT 3000 inspired === */
@@ -574,12 +572,43 @@ body:has(.game-layout) {
   cursor: not-allowed;
 }
 
-/* === Board controls (below the board) === */
+/* === Board controls (below the board) ===
+   One line of titled groups - End, Claim draw, Other, Version - and the advice below it, all
+   within the width of the board. */
 .board-controls {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
   max-width: 100%;
+}
+
+.control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 6px 16px;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.control-group-title {
+  color: #8a8178;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* The version stands in the line of the buttons, level with them. */
+.version-group .app-version {
+  height: 36px;
+  display: flex;
+  align-items: center;
 }
 
 .control-row {
@@ -589,18 +618,6 @@ body:has(.game-layout) {
   justify-content: center;
   align-items: center;
   position: relative;
-}
-
-.game-actions {
-  padding-top: 2px;
-}
-
-.claim-section {
-  padding: 2px 0;
-}
-
-.utility-actions {
-  padding-bottom: 1px;
 }
 
 .control-btn {
@@ -905,10 +922,6 @@ body:has(.game-layout) {
    Two request buttons - the arbiter (a chessboard with a question mark) and app advice (an
    application window with a question mark) - and one chat panel. Nothing of it is shown unless
    the owner has switched advice on. */
-.advice-actions {
-  padding-top: 1px;
-}
-
 .advice-icon {
   width: 28px;
   height: 24px;
@@ -942,31 +955,28 @@ body:has(.game-layout) {
 
 .advice-request-btn:hover { background: #f0e6d8; }
 
-/* The chat panel. On the game page it stands beside the game layout, so that it never covers
-   the board, the arbiter's messages or the clock; on the start screen it is part of its section. */
+/* The chat panel. On the game page it opens below the board and its buttons, as wide as the
+   board (8 squares of 64 px and the border), so that it never covers the board, the arbiter's
+   messages or the clock and the page stays narrow; on the start screen it is part of its section. */
 .advice-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 0 0 320px;
-  width: 320px;
-  max-height: calc(100vh - 64px);
-  margin: 16px 0 0 12px;
   padding: 10px;
   background: #fffdfa;
   border: 1px solid #c8beb3;
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(55,45,36,0.10);
-  position: sticky;
-  top: 16px;
+}
+
+.board-column > .advice-panel {
+  align-self: center;
+  width: calc(8 * 64px + 4px);
 }
 
 .advice-section .advice-panel {
-  flex: none;
   width: 100%;
-  max-height: none;
   margin: 12px 0 0;
-  position: static;
 }
 
 .advice-header {
