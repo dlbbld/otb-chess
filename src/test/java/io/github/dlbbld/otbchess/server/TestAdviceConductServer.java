@@ -234,12 +234,12 @@ class TestAdviceConductServer {
     assertEquals(NotConnectedAdvice.ARBITER_ANSWER, text(first));
     assertFalse(first.get("closed").getAsBoolean());
     // The opponent is told what the arbiter did - not what the player wrote.
-    assertEquals(List.of(AdviceHandler.OPPONENT_ASKED, OPPONENT_NOTICE), black.infos());
+    assertEquals(List.of(OPPONENT_NOTICE), black.infos());
 
-    // The second: the warning. The request of this move still holds.
+    // The second: the warning. The request still holds.
     advice(white, "adviceAsk", "arbiter", "[conduct:moderate] You are useless.");
     assertEquals(WARNING, penalty(white.last("adviceAnswer")));
-    assertEquals(List.of(AdviceHandler.OPPONENT_ASKED, OPPONENT_NOTICE, OPPONENT_WARNING), black.infos());
+    assertEquals(List.of(OPPONENT_NOTICE, OPPONENT_WARNING), black.infos());
     assertEquals(GameState.IN_PROGRESS, room(id).getSession().getState());
 
     // The third: the game is lost at once.
@@ -288,7 +288,7 @@ class TestAdviceConductServer {
     // The opponent reads the reason, not the note that is for the offender.
     assertEquals("White loses the game. Offensive behaviour.",
         black.last("gameEnded").get("description").getAsString());
-    assertEquals(List.of(AdviceHandler.OPPONENT_ASKED), black.infos());
+    assertEquals(List.of(), black.infos());
   }
 
   /** R-02. */
@@ -334,7 +334,7 @@ class TestAdviceConductServer {
 
     // L-06: Black's first offense is a first offense.
     assertEquals(NOTICE, penalty(say(black, "[conduct:moderate] one")));
-    assertEquals(List.of(AdviceHandler.OPPONENT_ASKED, OPPONENT_NOTICE), white.infos());
+    assertEquals(List.of(OPPONENT_NOTICE), white.infos());
     assertEquals(2, room(id).getSession().getConductOffenses(Side.WHITE));
     assertEquals(1, room(id).getSession().getConductOffenses(Side.BLACK));
     assertEquals(GameState.IN_PROGRESS, room(id).getSession().getState());
@@ -348,7 +348,7 @@ class TestAdviceConductServer {
     start(white, black);
     assertEquals("Do not use explicit language. Warning: your next offense will lose the game.",
         penalty(say(white, "[conduct:extreme]")));
-    assertEquals(List.of(AdviceHandler.OPPONENT_ASKED, OPPONENT_WARNING), black.infos());
+    assertEquals(List.of(OPPONENT_WARNING), black.infos());
     advice(white, "adviceAsk", "arbiter", "[conduct:moderate]");
     assertEquals("White loses the game. Offensive behaviour.", penalty(white.last("adviceAnswer")));
     assertEquals(1, black.count("gameEnded"));
@@ -418,19 +418,41 @@ class TestAdviceConductServer {
     assertTrue(request(lobby));
   }
 
-  // ===== L-12, Q13: no offense in the opponent's time =====
+  // ===== L-12: an offense in the opponent's time counts as any other =====
 
   @Test
-  void anInsultSentInTheOpponentsTimeNeverReachesTheArbiter() throws Exception {
+  void anInsultSentInTheOpponentsTimeIsPenalisedAsAnyOther() throws Exception {
     final var white = new Client();
     final var black = new Client();
     final String id = start(white, black);
-    advice(black, "adviceAsk", "arbiter", "[conduct:gross]");
-    assertEquals("adviceRefused", black.last().get("type").getAsString());
-    assertEquals(AdviceHandler.ONLY_ON_YOUR_MOVE, black.last().get("message").getAsString());
-    assertEquals(0, room(id).getSession().getConductOffenses(Side.BLACK));
+    // White has the move; Black asks in White's time. The opponent is told of the penalty only (A-013).
+    final JsonObject first = say(black, "[conduct:moderate] Is en passant forced, you moron?");
+    assertEquals(NOTICE, penalty(first));
+    assertEquals(1, room(id).getSession().getConductOffenses(Side.BLACK));
     assertEquals(GameState.IN_PROGRESS, room(id).getSession().getState());
-    assertEquals(List.of(), white.infos());
+    assertEquals(List.of(OPPONENT_NOTICE), white.infos());
+  }
+
+  /** An offense during a pause for a call: penalised as any other, and the opponent at the board hears it. */
+  @Test
+  void anInsultInThePauseOfACallIsPenalisedAndHeardByTheOpponent() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    advice(white, "adviceOpen", null, null);
+    // An illegal move: the arbiter stops the clocks for a call against White.
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertEquals(Side.WHITE, room(id).getSession().getCallPausedAgainst());
+
+    final JsonObject first = say(black, "[conduct:moderate] Your rules are stupid, you clown.");
+    assertEquals(NOTICE, penalty(first));
+    assertEquals(1, room(id).getSession().getConductOffenses(Side.BLACK));
+    assertEquals(List.of(OPPONENT_NOTICE), white.infos());
+    // White heard what Black wrote, and what the arbiter answered and stated.
+    assertEquals(List.of("opponent: [conduct:moderate] Your rules are stupid, you clown.", "opponent-penalty: " + NOTICE,
+        "opponent-reply: " + NotConnectedAdvice.ARBITER_ANSWER), white.messages.stream()
+            .filter(m -> m.get("type").getAsString().equals("adviceShown"))
+            .map(m -> m.get("from").getAsString() + ": " + m.get("text").getAsString()).toList());
   }
 
   // ===== Q1, C-19: app advice never penalises =====

@@ -99,15 +99,21 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   `advice-claude.spec.ts`; the new cases with the real model ($1.04): as ruled.
 - [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
-- [ ] Open points 1 and 3-6 of the test cases stand with the proposals applied until the owner rules
-  otherwise. Point 2 is decided (Q24): a call that stops the clocks is explained during that pause.
+- [ ] Open points 3-6 of the test cases stand with the proposals applied until the owner rules otherwise.
+  Points 1 and 2 are decided (Q24, Q25): a call is explained at once, also in the opponent's time and
+  during the pause it caused.
 - [x] Recorded the owner's decision (2026-12-15) on A-012 in the
   [implementation specification for private arbiter advice](docs/e-006-private-arbiter-advice.md).
   The owner has also sought an official interpretation of Articles 6.11.2 and 11.9.
-- [ ] Implement [private arbiter advice](docs/e-006-private-arbiter-advice.md) during either player's
-  time. Extend Q24 to both players while keeping questions limited to the current call during its pause.
-  In that pause each player also sees the opponent's questions and the arbiter's replies, each in their
-  own chat - no group chat (owner, 2026-12-15).
+- [x] Implement [private arbiter advice](docs/e-006-private-arbiter-advice.md) during either player's
+  time (ruling Q25). The own-move refusal, its retry and the opponent's notice are gone; the grant and the
+  draft stay through the game. In a pause for a call either player may ask about it, and the question and
+  the reply are shown in the opponent's chat (`adviceShown`, kept for a reload); the game page always opens
+  its chat for that. A-012, A-013, the specification, the manual, E-006, the test cases (Q13, Q17, Q19,
+  Q24 reconciled, E-13 added), the arbiter's instructions; `TestAdviceServer`, `TestAdviceConductServer`,
+  `TestClaudeAdvice`, `advice.spec.ts`, `advice-claude.spec.ts`, `advice-conduct.spec.ts`.
+- [ ] Ask the real model about the new situations (the opponent's time, E-09 to E-13 with both players):
+  needs the owner's approval.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of

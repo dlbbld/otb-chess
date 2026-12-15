@@ -169,8 +169,8 @@ Separate options for the opponent's sounds, a control during the game, a volume 
 Given by the project owner on 2026-11-28:
 
 1. **Two advisers, strictly split.** App advice answers how to use the application; its knowledge is the published repository. The arbiter answers on the rules of chess and on the ongoing game; its knowledge is the FIDE Laws of Chess, the Arbiters' Manual and the FIDE rules on ethics and conduct. Each declines the other's questions and everything outside its scope, politely.
-2. **Where and when.** On the start screen both can be asked at any time, the arbiter in general. In a game app advice can always be asked; the arbiter only by the player who has the move and whose clock is running, and the clock is not stopped ([A-012](fide-deviations.md)).
-3. **Requested first.** Advice is requested with a click on an icon, like raising a hand; only then can a question be written. The opponent sees the request.
+2. **Where and when.** On the start screen both can be asked at any time, the arbiter in general. In a game app advice can always be asked; the arbiter by either player in either player's time, without stopping the clocks, and in a pause for a call by either player about that call only ([A-012](fide-deviations.md); changed on 2026-12-15 from "only by the player who has the move", see [the specification of private advice](e-006-private-arbiter-advice.md)).
+3. **Requested first.** Advice is requested with a click on an icon, like raising a hand; only then can a question be written. While a clock runs the opponent learns nothing of it; in a pause for a call each player sees the other's questions and the arbiter's replies (changed on 2026-12-15; until then the opponent saw the request).
 4. **Text only**, with the chat visible while the browser session lives, and a way to delete it.
 5. **The arbiter is fully informed** about the game - moves, position and everything the board registered - as text with an explanation, and explains its calls in more detail than the board prints. It explains the rules in general and never advises on play - no moves, openings or strategy, also not outside a game (ruling Q21).
 6. **Conduct.** The arbiter penalises offensive language and insults in three stages up to the loss of the game.
@@ -183,10 +183,11 @@ Given by the project owner on 2026-11-28:
 2. **Conduct penalties** with a stand-in verdict (built): counting the offenses per player and game, the stages, the loss of the game with its own result ([A-013](fide-deviations.md)).
 3. **The advisers** (built): Claude through the Anthropic API with the owner's key (in a file or the environment of the server only), the documents of the running version for app advice, the FIDE texts and the record of the game for the arbiter, the Explain button on a call, limits on the cost, the note on data protection.
 4. **The model's test set** from the test cases, the owner's review, the manual test.
+5. **Private advice in either time** (built 2026-12-15, [specification](e-006-private-arbiter-advice.md)): the rule of the own move dropped, no notice to the opponent, the grant and the draft kept through the game; in a pause for a call both players may ask about it and see each other's exchange.
 
 ### Decisions
 
-- **The server decides who may ask and when**, without calling an adviser: a question in the opponent's time costs nothing and cannot be talked past.
+- **The server decides who may ask and when**, without calling an adviser; the scope of a question - the call only, in a pause - is that of the moment it is sent, and is put to the adviser in its situation.
 - **An adviser only answers and gives a verdict** on the conduct of a message (`AdviceSource.Reply`); the game counts the offenses and ends itself. The stand-in gives no verdict, except by a marker in the message when `OTB_ADVICE_TEST_VERDICTS` is on, for the tests.
 - **The chat is kept in memory only**, for a browser tab, with deletion by the visitor and after 30 minutes without use. Nothing of it is written to a file or a log, and a failure of an adviser is logged by its kind only.
 - **Answers are obtained off the threads of the games**, so that a slow answer never holds up a clock.
@@ -199,12 +200,12 @@ Given by the project owner on 2026-11-28:
 - **The cost is limited twice by the application** - a sum per day, kept over a restart, and a number of questions per chat - and once by Anthropic, with the spending limit of a key used for nothing else. The application's count is a brake, not an invoice.
 - **The key is kept out of the service's configuration**, which every user of the machine can read: it is read from a file of the server's user (`ANTHROPIC_API_KEY_FILE`).
 - **No test asks Claude.** The connection is tested against a stand-in for the API on the same machine - in Java (`FakeAnthropicApi`) and in the browser tests (`fake-anthropic.ts`) - with the requests the SDK really sends; the servers of the browser tests are never given the machine's key. Asking the real model is the test set of step 4, run by hand because it costs money.
-- **The explanation of a call keeps to the rule of the own move** (A-012): the button stays from the call until the player's next completed move, and the request is granted when the player's clock runs - after the pause the call caused, not during it.
+- **A call is explained at once** (A-012, Q24): the button stays from the call until the player's next completed move and works in either time and in the pause the call caused. In that pause both players may ask about the call only, and each sees the other's exchange in their own chat - the players are at the board with the arbiter; the game page therefore opens its chat on the server when advice is on.
 - **The tests run on the class path**, as the server does (`useModulePath` off): on the module path the Anthropic SDK does not find all of its own dependencies.
 
 ### Tests
 
-- **Java**: `TestGameRecord` (what a game writes into the record, and its text), `TestAdviceChats` (keys, idle deletion, limits), `TestAdviceServer` (cases G-01 to G-12: the switch, the request, the refusals, the opponent's notice, the chat and its deletion, the answer after the clock press).
+- **Java**: `TestGameRecord` (what a game writes into the record, and its text), `TestAdviceChats` (keys, idle deletion, limits), `TestAdviceServer` (cases G-01 to G-13: the switch, the request in either time, privacy, the pause of a call and its exchanges shown to the opponent, the chat and its deletion, the answer after the clock press).
 - **Java, penalties**: `TestConductPenalties` (the stages, the result, the record, the PGN: cases L and R at the game), `TestAdviceConductServer` (what both players are sent, the deleted chat, the rematch, the start screen, after the game, the flag that falls before the verdict), `TestNotConnectedAdvice`.
 - **Playwright, penalties**: `tests/e2e/advice-conduct.spec.ts` on a server with the test verdicts - notice, warning and loss on both boards, the gross offense and the PGN, the deleted chat with a reload, after the game, the start screen.
 - **Java, the advisers**: `TestAnthropicModel` (what the SDK sends and what is made of the reply, against the stand-in), `TestClaudeAdvice` (the instructions, the request for each situation, the reply, the daily limit), `TestAdviceBudget`, `TestAdviceKnowledge`, `TestAdviceSetup` (the owner's settings, the key file, the log without the key), and in `TestAdviceServer` the limit of a chat and the daily limit.

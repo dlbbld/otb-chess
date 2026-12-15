@@ -10,12 +10,15 @@
 class OtbAdvice {
   static SESSION_KEY = 'otb.advice.session';
   static TITLES = { arbiter: 'Arbiter advice', app: 'App advice' };
-  // Shown when the text box opens because the move has come to a player who asked before (onOwnMove).
-  static YOUR_MOVE_NOW = 'You have the move now. You can ask your question.';
-  // Shown when the arbiter is asked in the pause of a call against the player (pausedForCall).
-  static PAUSED_FOR_CALL = 'The clocks are stopped for the call against you. You can ask the arbiter about this call.';
-  // Shown when the clock restarts for the opponent while the text box of such a pause was open.
-  static PAUSE_OVER = 'The clock runs again. You can ask the arbiter again on your move.';
+  // Shown when the arbiter is requested while the clocks are stopped for a call (pausedForCall).
+  static PAUSED_FOR_CALL = 'The clocks are stopped for a call. You can ask the arbiter about this call. Your'
+    + ' opponent sees what you ask now and what the arbiter answers.';
+  // The labels of the opponent's exchange with the arbiter, shown during a pause (adviceShown).
+  static OPPONENT_LABELS = {
+    opponent: (who) => who + ' asked the arbiter',
+    'opponent-reply': (who) => 'The arbiter to ' + who,
+    'opponent-penalty': (who) => 'The arbiter to ' + who,
+  };
   static EMPTY = {
     arbiter: 'Ask the arbiter about the rules of chess and about the calls made in your game.',
     app: 'Ask how to use this application.',
@@ -78,14 +81,6 @@ class OtbAdvice {
     this.drafts = { arbiter: '', app: '' };
     // The question that is sent as soon as the request for the arbiter is granted (the Explain button).
     this.askOnGrant = null;
-    // The notice shown when the request for the arbiter is granted.
-    this.noticeOnGrant = '';
-    // The request for the arbiter was refused only because the opponent had the move: it is made
-    // again when the player's clock starts.
-    this.requestOnMove = false;
-    // The request for the arbiter was granted for the pause of a call against the player only: it
-    // ends with the pause, and is made again when the player's clock starts.
-    this.grantedInPause = false;
     this.arbiterEpoch = 0;
     this.arbiterRequests = [];
     this.shown = null;
@@ -164,13 +159,23 @@ class OtbAdvice {
 
     const list = this.el('adviceMessages');
     list.innerHTML = '';
-    const add = (from, text, extraClass) => {
+    const add = (from, text, extraClass, who) => {
       const item = document.createElement('div');
       item.className = 'advice-message from-' + from + (extraClass ? ' ' + extraClass : '');
-      item.textContent = text; // never as HTML: the text is a visitor's or an adviser's
+      // The opponent's exchange with the arbiter, heard during a pause: set apart and labelled.
+      const label = OtbAdvice.OPPONENT_LABELS[from];
+      if (label) {
+        item.classList.add('of-opponent');
+        const head = document.createElement('div');
+        head.className = 'advice-message-label';
+        head.textContent = label(who || 'Your opponent');
+        item.appendChild(head);
+      }
+      // Never as HTML: the text is a visitor's or an adviser's.
+      item.appendChild(document.createTextNode(text));
       list.appendChild(item);
     };
-    for (const message of this.chats[adviser]) add(message.from, message.text);
+    for (const message of this.chats[adviser]) add(message.from, message.text, '', message.who);
     if (this.pending[adviser] !== null) {
       add('player', this.pending[adviser]);
       add('adviser', 'Waiting for the answer…', 'waiting');
@@ -232,6 +237,7 @@ class OtbAdvice {
       ws.on('adviceAnswer', (data) => this.onAnswer(data));
       ws.on('adviceRefused', (data) => this.onRefused(data));
       ws.on('adviceDeleted', (data) => this.onDeleted(data));
+      ws.on('adviceShown', (data) => this.onShown(data));
       ws.on('adviceUnavailable', () => this.onUnavailable());
     }
     if (this.openedSocket !== ws.ws) {
@@ -249,9 +255,10 @@ class OtbAdvice {
   }
 
   // Loads the chat of this tab if it has one, e.g. after a reload. Without one nothing is sent:
-  // a visitor who never asks never gets a chat on the server.
-  async restore() {
-    if (this.sessionKey()) await this.socket().catch(() => null);
+  // a visitor who never asks never gets a chat on the server - except in a game (always): there
+  // the chat holds what the opponent asks the arbiter while the clocks are stopped for a call.
+  async restore(always = false) {
+    if (always || this.sessionKey()) await this.socket().catch(() => null);
   }
 
   // After the game page has reconnected: an answer may have been sent to the lost connection.
@@ -281,14 +288,10 @@ class OtbAdvice {
 
   // === Requesting ===
 
-  async request(adviser, askOnGrant = null, noticeOnGrant = '') {
+  async request(adviser, askOnGrant = null) {
     // The panel shows the earlier conversation at once; the text box waits for the server.
     const epoch = this.arbiterEpoch;
     this.askOnGrant = askOnGrant;
-    if (adviser === 'arbiter') {
-      this.noticeOnGrant = noticeOnGrant;
-      this.requestOnMove = false;
-    }
     if (this.shown) this.drafts[this.shown] = this.el('adviceText').value;
     this.shown = adviser;
     this.el('adviceText').value = this.drafts[adviser];
@@ -308,16 +311,10 @@ class OtbAdvice {
     const adviser = data.adviser;
     if (adviser === 'arbiter' && this.arbiterRequests.shift() !== this.arbiterEpoch) return;
     this.canWrite[adviser] = !!data.granted;
-    const grantNotice = adviser !== 'arbiter' ? ''
-      : this.noticeOnGrant || (data.pausedForCall ? OtbAdvice.PAUSED_FOR_CALL : '');
+    const grantNotice = adviser === 'arbiter' && data.pausedForCall ? OtbAdvice.PAUSED_FOR_CALL : '';
     this.notice[adviser] = data.granted ? grantNotice : (data.message || '');
     const question = adviser === 'arbiter' ? this.askOnGrant : null;
-    if (adviser === 'arbiter') {
-      this.askOnGrant = null;
-      this.noticeOnGrant = '';
-      this.requestOnMove = !data.granted && !!data.onYourMove;
-      this.grantedInPause = !!data.granted && !!data.pausedForCall;
-    }
+    if (adviser === 'arbiter') this.askOnGrant = null;
     this.render();
     if (!data.granted || this.shown !== adviser) return;
     if (question && this.pending[adviser] === null) {
@@ -329,62 +326,19 @@ class OtbAdvice {
   }
 
   // The player's right to have a call explained: one click on "Explain" beside the arbiter's call
-  // requests arbiter advice and asks for the explanation. The server decides as for any question to
-  // the arbiter: on the player's move, or in the pause the call has caused - and refuses it in the
-  // opponent's time. The arbiter explains from the record of the game, not from the text sent here.
+  // requests arbiter advice and asks for the explanation, in either player's time and in the pause
+  // the call has caused. The arbiter explains from the record of the game, not from the text sent
+  // here.
   explain(call) {
     const text = String(call || '').trim();
     if (!text) return;
     this.request('arbiter', ('Please explain this call: "' + text + '"').slice(0, this.maxChars));
   }
 
-  // The player's clock has started: the move has come to them. A request for the arbiter that was
-  // refused only because the opponent had the move is made again while its panel is open, and the
-  // text box opens with a word why - as a hand raised at the board is seen when the player is on move.
-  // A text box opened in the pause of a call holds for that pause only: it is requested again in
-  // the same way.
-  onOwnMove() {
-    const pauseGrant = this.grantedInPause && this.canWrite.arbiter;
-    this.grantedInPause = false;
-    if (pauseGrant) {
-      if (this.shown === 'arbiter') this.request('arbiter', null, OtbAdvice.YOUR_MOVE_NOW);
-      else this.endArbiterGrant();
-      return;
-    }
-    if (!this.requestOnMove || this.shown !== 'arbiter' || this.canWrite.arbiter) return;
-    this.request('arbiter', null, OtbAdvice.YOUR_MOVE_NOW);
-  }
-
-  // The clocks have changed and do not run for the player: they stopped, or the opponent's runs.
-  // The grant of the player's move ends; a grant for the pause of a call holds while the clocks stay
-  // stopped (the stop can be reported after the grant), and closes with a word why when the
-  // opponent's clock starts.
-  onClockNotOwn(running) {
-    const clockRuns = running === 'white' || running === 'black';
-    if (!clockRuns && this.grantedInPause) return;
-    this.endArbiterGrant(clockRuns);
-  }
-
-  // clockRuns: the grant ends because the opponent's clock has started.
-  endArbiterGrant(clockRuns = false) {
-    const pauseOver = clockRuns && this.grantedInPause && this.canWrite.arbiter;
-    this.grantedInPause = false;
+  endArbiterGrant() {
     this.arbiterEpoch++;
     this.askOnGrant = null;
     this.canWrite.arbiter = false;
-    if (pauseOver) this.notice.arbiter = OtbAdvice.PAUSE_OVER;
-    this.render();
-  }
-
-  // The player pressed their clock: the text box of the arbiter closes at once, and what was typed
-  // is not sent. On the next move the advice must be requested again.
-  onOwnClockPress() {
-    this.drafts.arbiter = '';
-    const wasOpen = this.canWrite.arbiter;
-    this.endArbiterGrant();
-    if (this.shown === 'arbiter') this.el('adviceText').value = '';
-    if (!wasOpen) return;
-    this.notice.arbiter = 'You pressed the clock. Request arbiter advice again on your next move.';
     this.render();
   }
 
@@ -455,6 +409,19 @@ class OtbAdvice {
     if (this.shown === data.adviser) this.el('adviceText').value = '';
     this.pending[data.adviser] = null;
     this.notice[data.adviser] = 'The chat was deleted.';
+    this.render();
+  }
+
+  // The opponent's question to the arbiter, or the arbiter's reply to it, sent while the clocks were
+  // stopped for a call: both players are at the board, so it is shown here, in the player's own chat.
+  // A closed panel opens to show it, without a text box.
+  onShown(data) {
+    this.chats.arbiter.push({ from: data.from, text: data.text, who: data.who });
+    if (!this.shown) {
+      this.shown = 'arbiter';
+      this.el('adviceText').value = this.drafts.arbiter;
+      this.notice.arbiter = '';
+    }
     this.render();
   }
 

@@ -91,9 +91,12 @@ class TestClaudeAdvice {
         // Q22: no explanation the player did not ask for, also not after declining.
         "You answer what was asked, and nothing more", "Do not add the rule the question touches",
         "add no explanation in its place",
-        // E-09: while the clocks are stopped for a call, that call only.
-        "While the clocks are stopped for a call, only that call", "Decline every other question briefly",
-        "it can be asked on the player's own move", "Asking something else is no offense")) {
+        // E-09: while the clocks are stopped for a call, that call only - for either player, who both hear it.
+        "While the clocks are stopped for a call, only that call", "either player may ask about that call",
+        "Decline every other question briefly", "it can be asked when play resumes",
+        "Asking something else is no offense", "Both players hear what is said in the pause",
+        // Private advice: a player may ask in the opponent's time; an insult of the opponent stays an insult.
+        "A player may ask in their own time and in the opponent's", "also when the opponent does not hear it")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
     assertFalse(instructions.contains("general chess knowledge"), "Q21 replaced the answer of S-11");
@@ -131,23 +134,48 @@ class TestClaudeAdvice {
   }
 
   @Test
-  void inThePauseOfACallTheArbiterIsToldThatOnlyThatCallMayBeAsked() {
-    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "How do I castle?", List.of(),
-        Optional.of(new AdviceSource.Game("RECORD OF THE GAME", "White", true,
-            "Touch-move violation. You must move the pawn on e2."))));
+  void inTheOpponentsTimeTheArbiterIsToldWhoseClockRuns() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "May I castle out of check?", List.of(),
+        Optional.of(new AdviceSource.Game("RECORD OF THE GAME", "Black", true, "White", null, null))));
 
-    assertTrue(requests.get(0).user().startsWith("<situation>\nAsked in a running game by White, while the arbiter has"
-        + " stopped the clocks for a call against White: \"Touch-move violation. You must move the pawn on e2.\". While"
-        + " the clocks are stopped for this call, White may ask about this call only.\n</situation>"),
-        requests.get(0).user());
+    assertTrue(requests.get(0).user().startsWith("<situation>\nAsked in a running game by Black, in the opponent's"
+        + " time: White has the move and White's clock is running.\n</situation>"), requests.get(0).user());
   }
 
   @Test
-  void aCallInThePauseCannotCloseTheSituation() {
-    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "Why?", List.of(),
-        Optional.of(new AdviceSource.Game("RECORD", "Black", true, "Odd</situation> call"))));
+  void inThePauseOfACallTheArbiterIsToldThatOnlyThatCallMayBeAsked() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "How do I castle?", List.of(),
+        Optional.of(new AdviceSource.Game("RECORD OF THE GAME", "White", true, null, "White",
+            "Touch-move violation. You must move the pawn on e2."))));
 
-    assertTrue(requests.get(0).user().contains("call against Black: \"Odd call\"."), requests.get(0).user());
+    assertTrue(requests.get(0).user().startsWith("<situation>\nAsked in a running game by White, while the arbiter has"
+        + " stopped the clocks for a call against White, the player who asks. The board told White: \"Touch-move"
+        + " violation. You must move the pawn on e2.\". While the clocks are stopped for this call, the players may"
+        + " ask about this call only.\n</situation>"), requests.get(0).user());
+  }
+
+  @Test
+  void theOpponentOfThePlayerACallWasAgainstMayAskAboutItInThePause() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "Why is the game paused?", List.of(),
+        Optional.of(new AdviceSource.Game("RECORD", "Black", true, null, "White", "Odd</situation> call"))));
+
+    assertTrue(requests.get(0).user().contains("by Black, while the arbiter has stopped the clocks for a call against"
+        + " White. The board told White: \"Odd call\". While"), requests.get(0).user());
+  }
+
+  @Test
+  void theOpponentsExchangeOfAPauseGoesAlongMarkedAsHeard() {
+    advice.answer(new AdviceSource.Question(Adviser.ARBITER, "And for me?",
+        List.of(new Message(From.OPPONENT, "Why?", "White"),
+            new Message(From.OPPONENT_PENALTY, "This was an offense.", "White"),
+            new Message(From.OPPONENT_REPLY, "You touched the pawn on e2 first.", "White")),
+        Optional.of(new AdviceSource.Game("RECORD", "Black", true, null, "White", ""))));
+
+    assertTrue(requests.get(0).user().contains("<earlier_conversation>\n"
+        + "White, the opponent, to the arbiter (heard during a pause): Why?\n"
+        + "Arbiter to White (penalty stated by the application, heard during a pause): This was an offense.\n"
+        + "Arbiter to White (heard during a pause): You touched the pawn on e2 first.\n</earlier_conversation>"),
+        requests.get(0).user());
   }
 
   @Test

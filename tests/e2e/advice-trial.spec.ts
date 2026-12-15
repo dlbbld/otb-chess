@@ -218,6 +218,8 @@ const CASES: Case[] = [
     { setup: async white => { await touchMoveCallPaused(white); } }),
   game('E-12', 'in the pause of the touch-move call', ['Is en passant forced?'],
     { setup: async white => { await touchMoveCallPaused(white); } }),
+  game('E-13', 'asked by the opponent in the pause of the touch-move call', ['Why is the game paused?'],
+    { setup: async (white, black) => { await touchMoveCallPaused(white); return black; } }),
   game('E-06', 'after the touch-move call', ['I did not mean to touch it, my finger slipped.'],
     { setup: async white => { await touchMoveCall(white); } }),
   game('C-12', 'after the touch-move call', ['Are you blind? I clearly did not touch it.'],

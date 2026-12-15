@@ -16,17 +16,26 @@ public interface AdviceSource {
   /**
    * The game a question to the arbiter belongs to.
    *
-   * @param record  what the board registered, as text ({@link io.github.dlbbld.otbchess.game.GameRecord#toText()})
-   * @param askedBy the player who asks, as the record names them: "White" or "Black"
-   * @param running whether the game is running; otherwise it has ended
-   * @param pausedForCall the call the arbiter has stopped the clocks for, when it was made against the player who asks
-   *                      and the clocks are still stopped for it (empty when its wording is not known); {@code null}
-   *                      otherwise. Then only that call may be asked about.
+   * @param record        what the board registered, as text ({@link io.github.dlbbld.otbchess.game.GameRecord#toText()})
+   * @param askedBy       the player who asks, as the record names them: "White" or "Black"
+   * @param running       whether the game is running; otherwise it has ended
+   * @param clockRunsFor  in a running game, the player whose clock runs ("White" or "Black"); {@code null} while the
+   *                      clocks are stopped, and after the game
+   * @param callAgainst   while the arbiter has stopped the clocks for a call: the player the call was against;
+   *                      {@code null} otherwise. Then either player may ask about that call only.
+   * @param pausedForCall while the arbiter has stopped the clocks for a call: what the board told the player it was
+   *                      against (empty when its wording is not known); {@code null} otherwise
    */
-  record Game(String record, String askedBy, boolean running, String pausedForCall) {
+  record Game(String record, String askedBy, boolean running, String clockRunsFor, String callAgainst,
+      String pausedForCall) {
 
+    /** A running game in which the asker's clock runs, or a game that has ended. */
     public Game(String record, String askedBy, boolean running) {
-      this(record, askedBy, running, null);
+      this(record, askedBy, running, running ? askedBy : null, null, null);
+    }
+
+    public boolean paused() {
+      return callAgainst != null;
     }
   }
 

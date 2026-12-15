@@ -153,6 +153,13 @@ class TestAdviceServer {
     advice(client, "adviceAsk", adviser, text);
   }
 
+  /** What the client was shown of the opponent's exchange with the arbiter, as "from who: text". */
+  private static List<String> shown(Client client) {
+    return client.messages.stream().filter(m -> m.get("type").getAsString().equals("adviceShown"))
+        .map(m -> m.get("from").getAsString() + " " + m.get("who").getAsString() + ": " + m.get("text").getAsString())
+        .toList();
+  }
+
   private static void assertRefused(Client client, String reason, boolean closed) {
     final JsonObject last = client.last();
     assertEquals("adviceRefused", last.get("type").getAsString(), client.types().toString());
@@ -339,31 +346,29 @@ class TestAdviceServer {
   // ===== G-03, G-12: the player on move =====
 
   @Test
-  void thePlayerOnMoveMayAskTheArbiterAndTheOpponentSeesTheRequest() throws Exception {
+  void thePlayerOnMoveMayAskTheArbiterAndTheOpponentLearnsNothing() throws Exception {
     final var white = new Client();
     final var black = new Client();
     start(white, black);
     open(white);
+    open(black);
     final int before = black.messages.size();
 
     assertTrue(request(white, "arbiter"));
-    // The opponent sees the raised hand, in the window for what the other player does.
-    assertEquals(before + 1, black.messages.size());
-    assertEquals("opponentInfo", black.last().get("type").getAsString());
-    assertEquals("Your opponent has asked the arbiter for advice.", black.last().get("message").getAsString());
-
     ask(white, "arbiter", "May I castle after my king was in check?");
     assertEquals("Answer to: May I castle after my king was in check?",
         white.last("adviceAnswer").get("text").getAsString());
-    // Nothing of the question or the answer reaches the opponent.
-    assertEquals(before + 1, black.messages.size());
+    // The conversation is private: nothing of the request, the question or the answer reaches the opponent.
+    assertEquals(before, black.messages.size(), black.types().toString());
     // The arbiter is fully informed about the game.
-    final String record = asked.get(0).game().orElseThrow().record();
-    assertTrue(record.startsWith("RECORD OF THE GAME"), record);
-    assertTrue(record.contains("Game: The game started. Time control 15+10 • Rapid."), record);
+    final AdviceSource.Game game = asked.get(0).game().orElseThrow();
+    assertTrue(game.record().startsWith("RECORD OF THE GAME"), game.record());
+    assertTrue(game.record().contains("Game: The game started. Time control 15+10 • Rapid."), game.record());
+    assertEquals("White", game.askedBy());
+    assertEquals("White", game.clockRunsFor());
+    assertFalse(game.paused());
   }
 
-  /** G-10: the text box stays open for a further question on the same move. */
   @Test
   void aFurtherQuestionOnTheSameMoveNeedsNoNewRequest() throws Exception {
     final var white = new Client();
@@ -375,34 +380,42 @@ class TestAdviceServer {
     ask(white, "arbiter", "Second question");
     assertEquals(2, white.count("adviceAnswer"));
     assertEquals(2, asked.size());
-    // One request, one notice to the opponent.
-    assertEquals(1, black.count("opponentInfo"));
+    assertEquals(0, black.count("opponentInfo"));
   }
 
   // ===== G-04, G-07: the opponent's time =====
 
   @Test
-  void thePlayerWhoIsNotOnMoveIsRefusedWithoutTheArbiterBeingAsked() throws Exception {
+  void thePlayerWhoIsNotOnMoveMayAskInTheOpponentsTime() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    final int before = white.messages.size();
+
+    assertTrue(request(black, "arbiter"));
+    assertFalse(black.last("adviceRequestResult").has("pausedForCall"));
+    ask(black, "arbiter", "May I castle after my king was in check?");
+    assertEquals("Answer to: May I castle after my king was in check?",
+        black.last("adviceAnswer").get("text").getAsString());
+    // The arbiter knows whose time it is; the opponent, thinking, learns nothing.
+    final AdviceSource.Game game = asked.get(0).game().orElseThrow();
+    assertEquals("Black", game.askedBy());
+    assertEquals("White", game.clockRunsFor());
+    assertEquals(before, white.messages.size(), white.types().toString());
+  }
+
+  /** A question is still refused without a granted request, in either player's time. */
+  @Test
+  void aQuestionWithoutARequestIsRefusedInTheOpponentsTime() throws Exception {
     final var white = new Client();
     final var black = new Client();
     start(white, black);
     open(black);
-    final int before = white.messages.size();
-
-    assertFalse(request(black, "arbiter"));
-    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
-        black.last("adviceRequestResult").get("message").getAsString());
-    // Refused for the moment only: the page requests again on the player's move.
-    assertTrue(black.last("adviceRequestResult").get("onYourMove").getAsBoolean());
-    // A refused request shows nothing to the opponent.
-    assertEquals(before, white.messages.size());
-
-    // G-07: a question sent anyway, by other means than the page.
     ask(black, "arbiter", "What should I play?");
-    assertRefused(black, "You can only ask the arbiter while you have the move and your clock is running.", true);
+    assertRefused(black, "Please request advice before you ask.", true);
     assertTrue(asked.isEmpty());
-    assertEquals(before, white.messages.size());
-    // It never reached the arbiter, and it is not in the chat either.
     open(black);
     assertEquals(List.of(), black.chat("arbiter"));
   }
@@ -424,7 +437,7 @@ class TestAdviceServer {
   }
 
   @Test
-  void adviceMustBeRequestedAgainOnTheNextMove() throws Exception {
+  void aGrantHoldsThroughTheMovesOfTheGame() throws Exception {
     final var white = new Client();
     final var black = new Client();
     start(white, black);
@@ -432,119 +445,149 @@ class TestAdviceServer {
     assertTrue(request(white, "arbiter"));
     move(white, "WHITE_PAWN", "e2", "e4");
 
-    // In the opponent's time the request of the last move opens nothing.
+    // In the opponent's time the same grant holds.
     ask(white, "arbiter", "Was that a good move?");
-    assertRefused(white, "You can only ask the arbiter while you have the move and your clock is running.", true);
+    assertEquals("Answer to: Was that a good move?", white.last("adviceAnswer").get("text").getAsString());
+    assertEquals("Black", asked.get(0).game().orElseThrow().clockRunsFor());
 
     move(black, "BLACK_PAWN", "e7", "e5");
-    // On move again: the request of the move before does not hold for this one.
     ask(white, "arbiter", "May I ask now?");
-    assertRefused(white, "Please request advice before you ask.", true);
-    assertTrue(asked.isEmpty());
-
-    assertTrue(request(white, "arbiter"));
-    ask(white, "arbiter", "May I ask now?");
-    assertEquals(1, asked.size());
-    assertEquals(2, black.count("opponentInfo"));
+    assertEquals(2, asked.size());
+    assertEquals(0, black.count("opponentInfo"));
   }
 
   // ===== G-05: the clocks are stopped =====
 
   @Test
-  void whileTheClocksAreStoppedForACallAgainstTheOpponentTheArbiterCannotBeAsked() throws Exception {
+  void whileTheClocksAreStoppedForACallEitherPlayerMayAskAboutIt() throws Exception {
     final var white = new Client();
     final var black = new Client();
     final String id = start(white, black);
     open(white);
-    // Black presses White's clock while it runs: the arbiter stops the clocks for a call against Black. White has
-    // the move, but no clock runs.
+    // Black presses White's clock while it runs: the arbiter stops the clocks for a call against Black.
     server.onMessage(black.socket, "{\"type\":\"opponentClockPressed\"}");
     assertEquals(Side.NONE, room(id).getSession().getClock().getRunningFor());
     assertEquals(Side.BLACK, room(id).getSession().getCallPausedAgainst());
-    final int before = black.messages.size();
 
-    assertFalse(request(white, "arbiter"));
-    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
-        white.last("adviceRequestResult").get("message").getAsString());
-    assertTrue(white.last("adviceRequestResult").get("onYourMove").getAsBoolean());
-    assertEquals(before, black.messages.size());
+    // White, whom the call was not against, may ask - about the call only, which the arbiter is told.
+    assertTrue(request(white, "arbiter"));
+    assertTrue(white.last("adviceRequestResult").get("pausedForCall").getAsBoolean());
+    ask(white, "arbiter", "Why is the game paused?");
+    final AdviceSource.Game game = asked.get(0).game().orElseThrow();
+    assertEquals("White", game.askedBy());
+    assertEquals("Black", game.callAgainst());
+    assertNull(game.clockRunsFor());
+    assertEquals(room(id).getSession().getCallToExplain(Side.BLACK), game.pausedForCall());
   }
 
   // ===== E-09: a call is explained in the pause it caused =====
 
   @Test
-  void thePlayerACallWasAgainstMayAskInThePauseItCaused() throws Exception {
+  void inThePauseOfACallBothPlayersSeeEachOthersExchangeWithTheArbiter() throws Exception {
     final var white = new Client();
     final var black = new Client();
     final String id = start(white, black);
     final GameSession game = room(id).getSession();
     open(white);
     open(black);
+    // A conversation from before the pause stays private.
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Before the pause");
     // An illegal move: the arbiter stops the clocks until the position is restored.
     move(white, "WHITE_KNIGHT", "g1", "g3");
-    assertEquals(Side.NONE, game.getClock().getRunningFor());
     assertEquals(Side.WHITE, game.getCallPausedAgainst());
-    final int before = black.messages.size();
+    final String call = game.getCallToExplain(Side.WHITE);
+    assertTrue(call.contains("Illegal move"), call);
+    final int blackBefore = black.messages.size();
 
+    // The request shows nothing to the opponent; the question and the arbiter's reply are heard at the board.
     assertTrue(request(white, "arbiter"));
     assertTrue(white.last("adviceRequestResult").get("pausedForCall").getAsBoolean());
-    assertFalse(white.last("adviceRequestResult").has("onYourMove"));
-    // The opponent sees the raised hand, as at the board.
-    assertEquals(before + 1, black.messages.size());
-    assertEquals("Your opponent has asked the arbiter for advice.", black.last().get("message").getAsString());
-
-    // The opponent, whom the call was not against, cannot ask in the pause.
-    assertFalse(request(black, "arbiter"));
-    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
-        black.last("adviceRequestResult").get("message").getAsString());
-
-    // The arbiter is told that the clocks are stopped for this call, and which call it is.
-    ask(white, "arbiter", "How do I castle?");
-    assertEquals(1, asked.size());
-    final String call = asked.get(0).game().orElseThrow().pausedForCall();
-    assertEquals(game.getCallToExplain(Side.WHITE), call);
-    assertTrue(call.contains("Illegal move"), call);
-    assertTrue(asked.get(0).game().orElseThrow().running());
-    // A further question in the same pause needs no new request.
+    assertEquals(blackBefore, black.messages.size());
     ask(white, "arbiter", "Why?");
-    assertEquals(2, asked.size());
+    assertEquals(List.of("opponent White: Why?", "opponent-reply White: Answer to: Why?"), shown(black));
+    final AdviceSource.Game asWhite = asked.get(1).game().orElseThrow();
+    assertEquals("White", asWhite.askedBy());
+    assertEquals("White", asWhite.callAgainst());
+    assertEquals(call, asWhite.pausedForCall());
 
-    // The pause ends: White restores the position and the clock runs again. The grant was for the pause only.
+    // Black asks in the same pause, with the same grant as before: White hears it, and the arbiter knows what it
+    // told White.
+    ask(black, "arbiter", "What happens to me?");
+    final AdviceSource.Question asBlack = asked.get(2);
+    assertEquals("Black", asBlack.game().orElseThrow().askedBy());
+    assertEquals("White", asBlack.game().orElseThrow().callAgainst());
+    assertEquals(List.of("PLAYER: Before the pause", "ADVISER: Answer to: Before the pause", "OPPONENT White: Why?",
+        "OPPONENT_REPLY White: Answer to: Why?"), asBlack.earlier().stream()
+            .map(m -> m.from() + (m.who() == null ? "" : " " + m.who()) + ": " + m.text()).toList());
+    assertEquals(List.of("opponent Black: What happens to me?", "opponent-reply Black: Answer to: What happens to me?"),
+        shown(white));
+
+    // What was heard stays in each chat, for a reload; the private part of the other's chat never comes in.
+    open(black);
+    assertEquals(List.of("player: Before the pause", "adviser: Answer to: Before the pause", "opponent: Why?",
+        "opponent-reply: Answer to: Why?", "player: What happens to me?", "adviser: Answer to: What happens to me?"),
+        black.chat("arbiter"));
+    assertEquals("White", black.last("adviceSession").getAsJsonObject("chats").getAsJsonArray("arbiter").get(2)
+        .getAsJsonObject().get("who").getAsString());
+
+    // The pause ends: White restores and the clock runs again. A question now is private again - no new request.
     server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
-    assertEquals(Side.WHITE, game.getCallPausedAgainst());
     assertTrue(game.resumeAfterRestorationDelay());
     assertEquals(Side.NONE, game.getCallPausedAgainst());
-    ask(white, "arbiter", "And now?");
-    assertRefused(white, "Please request advice before you ask.", true);
-    assertEquals(2, asked.size());
-
-    // On the move, with the clock running, the arbiter is asked as always, without the pause.
-    assertTrue(request(white, "arbiter"));
-    assertFalse(white.last("adviceRequestResult").has("pausedForCall"));
-    ask(white, "arbiter", "And now?");
-    assertEquals(3, asked.size());
-    assertNull(asked.get(2).game().orElseThrow().pausedForCall());
+    final long blackShown = black.count("adviceShown");
+    ask(white, "arbiter", "How do I castle?");
+    assertEquals("Answer to: How do I castle?", white.last("adviceAnswer").get("text").getAsString());
+    assertFalse(asked.get(3).game().orElseThrow().paused());
+    assertEquals(blackShown, black.count("adviceShown"));
   }
 
   @Test
-  void aPlayerNotOnMoveMayAskInThePauseOfACallAgainstThemAndNotWhenTheClockRunsAgain() throws Exception {
+  void aReplyToAQuestionOfThePauseIsShownAlsoAfterTheClocksRestart() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
     final var white = new Client();
     final var black = new Client();
     final String id = start(white, black);
     final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    // Asked while White's clock runs: private, also when its reply comes during a later pause.
+    ask(black, "arbiter", "Private question");
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    held.remove().run();
+    assertEquals(List.of(), shown(white));
+
+    // Asked during the pause; the reply comes after the restart and is still shown.
+    request(white, "arbiter");
+    ask(white, "arbiter", "Why?");
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    held.remove().run();
+    assertEquals(List.of("opponent White: Why?", "opponent-reply White: Answer to: Why?"), shown(black));
+  }
+
+  @Test
+  void aPlayerNotOnMoveMayAskInThePauseOfACallAgainstThemAndAfterIt() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
     open(black);
     server.onMessage(black.socket, "{\"type\":\"opponentClockPressed\"}");
 
     assertTrue(request(black, "arbiter"));
     ask(black, "arbiter", "Why was the game paused?");
-    assertEquals(1, asked.size());
     assertEquals(game.getCallToExplain(Side.BLACK), asked.get(0).game().orElseThrow().pausedForCall());
+    assertEquals(2, white.count("adviceShown"));
 
-    // The arbiter restarts White's clock: it is White's time again, and Black's grant has ended with the pause.
+    // The arbiter restarts White's clock: in White's time Black may still ask, privately.
     assertEquals(Side.WHITE, game.resumeAfterWrongClockPress());
     ask(black, "arbiter", "And now?");
-    assertRefused(black, "You can only ask the arbiter while you have the move and your clock is running.", true);
-    assertEquals(1, asked.size());
+    assertEquals("Answer to: And now?", black.last("adviceAnswer").get("text").getAsString());
+    assertEquals("White", asked.get(1).game().orElseThrow().clockRunsFor());
+    assertEquals(2, white.count("adviceShown"));
   }
 
   @Test
@@ -930,8 +973,6 @@ class TestAdviceServer {
 
     assertFalse(request(white, "arbiter"));
     assertEquals("Advice is closed for today.", white.last("adviceRequestResult").get("message").getAsString());
-    // Not a refusal for the moment: the page does not request again on the next move.
-    assertFalse(white.last("adviceRequestResult").has("onYourMove"));
     assertFalse(request(white, "app"));
     // The opponent is not told of a request that was not granted.
     assertEquals(before, black.messages.size());
@@ -960,7 +1001,7 @@ class TestAdviceServer {
   }
 
   @Test
-  void whoMayAskComesBeforeTheLimits() throws Exception {
+  void inTheOpponentsTimeTheLimitIsTheReason() throws Exception {
     final Limited limited = new Limited();
     server = server(AdviceSettings.on(), limited, Runnable::run);
     final var white = new Client();
@@ -969,10 +1010,9 @@ class TestAdviceServer {
     open(black);
     limited.closed = true;
 
-    // Not on move: the reason is the move, as always.
+    // Not on move, and the arbiter may be asked: what refuses the request is the limit.
     assertFalse(request(black, "arbiter"));
-    assertEquals("You can only ask the arbiter while you have the move and your clock is running.",
-        black.last("adviceRequestResult").get("message").getAsString());
+    assertEquals("Advice is closed for today.", black.last("adviceRequestResult").get("message").getAsString());
   }
 
   @Test

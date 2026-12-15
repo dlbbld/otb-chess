@@ -1,6 +1,7 @@
 import { test, expect, APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
-import { createGame, joinGame, expectGameStarted, resign, expectGameResult, startTwoPlayerGame } from './helpers/app';
-import { dragPiece, pressClock, pressOpponentClock } from './helpers/board';
+import { createGame, joinGame, expectGameStarted, resign, expectGameResult, startTwoPlayerGame, clickRestore, expectGameResumed }
+  from './helpers/app';
+import { clickSquare, dragPiece, pressClock } from './helpers/board';
 import { startIsolatedServer } from './helpers/isolated-server';
 
 /**
@@ -10,9 +11,8 @@ import { startIsolatedServer } from './helpers/isolated-server';
  * decision and does not depend on the adviser.
  */
 
-const ONLY_ON_YOUR_MOVE = 'You can only ask the arbiter while you have the move and your clock is running.';
-const OPPONENT_ASKED = 'Your opponent has asked the arbiter for advice.';
-const PAUSED_FOR_CALL = 'The clocks are stopped for the call against you. You can ask the arbiter about this call.';
+const PAUSED_FOR_CALL = 'The clocks are stopped for a call. You can ask the arbiter about this call. Your'
+  + ' opponent sees what you ask now and what the arbiter answers.';
 const ARBITER_STAND_IN = "The arbiter's advice is not connected yet. Your question was received, but this"
   + ' version cannot answer it.';
 const APP_STAND_IN = 'App advice is not connected yet. Your question was received, but this version cannot answer it.';
@@ -230,7 +230,7 @@ test.describe('advice switched on', () => {
     await expect(messages(page)).toHaveText(['How do I resign?', APP_STAND_IN]);
   });
 
-  test('G-03, G-10, G-12, G-06: the player on move asks the arbiter, the opponent sees the request, the clock press closes the text box', async ({ browser }) => {
+  test('G-03, G-10, G-12, G-06: either player asks the arbiter in either time, privately, and the draft stays through the clock', async ({ browser }) => {
     const { white, black } = await startGame(browser);
 
     // In the game the two requests are icons with a tooltip, like the other controls.
@@ -239,34 +239,37 @@ test.describe('advice switched on', () => {
     await expect(white.getByRole('button', { name: 'Request arbiter advice' })).toBeVisible();
     await expect(panel(white)).toBeHidden();
 
-    await white.locator('#arbiterAdviceBtn').click();
-    await expect(textBox(white)).toBeVisible();
-    await expect(notice(white)).toBeHidden();
-    // G-12: the opponent sees the raised hand - and nothing else.
-    await expect(black.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
-    await expect(panel(black)).toBeHidden();
-
-    await ask(white, 'May I castle after my king was in check?');
-    await expect(messages(white)).toHaveText(['May I castle after my king was in check?', ARBITER_STAND_IN]);
-    // G-10: the text box stays open for a further question on the same move.
-    await expect(textBox(white)).toBeVisible();
-    await ask(white, 'And after my rook has moved?');
-    await expect(messages(white)).toHaveCount(4);
-
-    // G-06: a move, something typed but not sent, the clock.
-    await dragPiece(white, 'e2', 'e4');
-    await textBox(white).fill('This is never sent');
-    await pressClock(white);
-    await expect(textBox(white)).toBeHidden();
-    await expect(notice(white)).toContainText('Request arbiter advice again on your next move.');
-    await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
-    await expect(messages(white)).toHaveCount(4);
-
-    // The opponent's own chat with the arbiter holds nothing of it.
+    // Black asks while White thinks: White sees nothing of it.
     await black.locator('#arbiterAdviceBtn').click();
     await expect(textBox(black)).toBeVisible();
-    await expect(messages(black)).toHaveCount(0);
-    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
+    await expect(notice(black)).toBeHidden();
+    await ask(black, 'May I castle after my king was in check?');
+    await expect(messages(black)).toHaveText(['May I castle after my king was in check?', ARBITER_STAND_IN]);
+    await expect(white.locator('#opponentInfoPanel')).toBeHidden();
+    await expect(panel(white)).toBeHidden();
+
+    // White, on move, asks too; G-10: the text box stays open for a further question.
+    await white.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(white)).toBeVisible();
+    await ask(white, 'And after my rook has moved?');
+    await expect(messages(white)).toHaveText(['And after my rook has moved?', ARBITER_STAND_IN]);
+    await expect(textBox(white)).toBeVisible();
+
+    // G-06: a draft, a move and the clock press. The text box and the draft stay; it is sent once,
+    // in Black's time, and Black learns nothing of it.
+    await dragPiece(white, 'e2', 'e4');
+    await textBox(white).fill('What is the fifty-move');
+    await pressClock(white);
+    await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
+    await expect(textBox(white)).toBeVisible();
+    await expect(textBox(white)).toHaveValue('What is the fifty-move');
+    await textBox(white).fill('What is the fifty-move rule?');
+    await textBox(white).press('Enter');
+    await expect(messages(white)).toHaveText(['And after my rook has moved?', ARBITER_STAND_IN,
+      'What is the fifty-move rule?', ARBITER_STAND_IN]);
+    await expect(black.locator('#opponentInfoPanel')).toBeHidden();
+    // The other player's chat holds nothing of it.
+    await expect(messages(black)).toHaveCount(2);
 
     // The panel opens below the board and its buttons, as wide as the board: it covers neither
     // the board nor the clock, and the page fits half of a standard screen.
@@ -286,99 +289,79 @@ test.describe('advice switched on', () => {
     expect(await black.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(960);
   });
 
-  test('G-04, G-11: in the opponent\'s time the arbiter cannot be asked, app advice can', async ({ browser }) => {
+  test('G-07, G-11: a question without a request is refused; app advice can always be asked', async ({ browser }) => {
     const { white, black } = await startGame(browser);
-
-    await black.locator('#arbiterAdviceBtn').click();
-    await expect(panel(black)).toBeVisible();
-    await expect(notice(black)).toHaveText(ONLY_ON_YOUR_MOVE);
-    await expect(textBox(black)).toBeHidden();
-    // A refused request shows nothing to the opponent.
-    await expect(white.locator('#opponentInfoPanel')).toBeHidden();
 
     // G-11: app advice does not depend on the move or the clock.
     await black.locator('#appAdviceBtn').click();
     await expect(black.locator('#adviceTitle')).toHaveText('App advice');
     await expect(textBox(black)).toBeVisible();
-    await expect(notice(black)).toBeHidden();
     await ask(black, 'How do I offer a draw?');
     await expect(messages(black)).toHaveText(['How do I offer a draw?', APP_STAND_IN]);
     await expect(white.locator('#opponentInfoPanel')).toBeHidden();
 
-    // G-07: a question sent to the arbiter anyway, by other means than the page, is refused.
+    // G-07: a question sent to the arbiter without a request, by other means than the page, is refused.
     const refusal = await black.evaluate(() => new Promise<any>((resolve) => {
       const ws = (window as any).game.ws;
       ws.on('adviceRefused', resolve);
       ws.send({ type: 'adviceAsk', session: sessionStorage.getItem('otb.advice.session'), tab: window.name, adviser: 'arbiter',
         text: 'What should I play?' });
     }));
-    expect(refusal).toMatchObject({ adviser: 'arbiter', message: ONLY_ON_YOUR_MOVE, closed: true });
-
-    // On their own move the same player is granted the request.
-    await dragPiece(white, 'e2', 'e4');
-    await pressClock(white);
-    await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
-    await black.locator('#arbiterAdviceBtn').click();
-    await expect(textBox(black)).toBeVisible();
-    await expect(notice(black)).toBeHidden();
-    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
+    expect(refusal).toMatchObject({ adviser: 'arbiter', message: 'Please request advice before you ask.', closed: true });
   });
 
-  test('G-04: a request refused in the opponent\'s time opens the text box when the move comes', async ({ browser }) => {
+  test('G-05, E-09: in the pause of a call both players may ask about it, and each sees the other\'s exchange', async ({ browser }) => {
     const { white, black } = await startGame(browser);
-
-    // The user's journey: Black asks in White's time and is refused; White moves and presses the clock.
+    // Black talks to the arbiter before the pause: that stays private.
     await black.locator('#arbiterAdviceBtn').click();
-    await expect(notice(black)).toHaveText(ONLY_ON_YOUR_MOVE);
-    await expect(textBox(black)).toBeHidden();
-    await dragPiece(white, 'e2', 'e4');
+    await ask(black, 'Before the pause');
+    await expect(messages(black)).toHaveText(['Before the pause', ARBITER_STAND_IN]);
+
+    // White touches the pawn on e2 and moves the d-pawn: the board calls touch-move and stops the clocks.
+    await clickSquare(white, 'e2');
+    await dragPiece(white, 'd2', 'd4');
     await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+    await expect(panel(white)).toBeHidden();
 
-    await expect(textBox(black)).toBeVisible();
-    await expect(notice(black)).toHaveText('You have the move now. You can ask your question.');
-    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
-    await ask(black, 'May I castle after my king was in check?');
-    await expect(messages(black)).toHaveText(['May I castle after my king was in check?', ARBITER_STAND_IN]);
-    await expect(notice(black)).toBeHidden();
-
-    // A refused request whose panel was closed is not made again: the panel stays closed.
-    await dragPiece(black, 'e7', 'e5');
-    await pressClock(black);
-    await black.locator('#arbiterAdviceBtn').click();
-    await expect(notice(black)).toHaveText(ONLY_ON_YOUR_MOVE);
-    await black.locator('#adviceCloseBtn').click();
-    await dragPiece(white, 'g1', 'f3');
-    await pressClock(white);
-    await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
-    await black.waitForTimeout(500);
-    await expect(panel(black)).toBeHidden();
-  });
-
-  test('G-05, E-09: while the clocks are stopped for a call, only the player it was against may ask', async ({ browser }) => {
-    const { white, black } = await startGame(browser);
-    // Black presses White's clock while it runs: the arbiter stops the clocks for a call against Black.
-    await pressOpponentClock(black);
-    await expect(black.locator('#arbiterMessage')).toContainText("Please do not press your opponent's clock");
-
-    // White has the move, but no clock runs and the call was not against White: refused.
-    await white.locator('#arbiterAdviceBtn').click();
-    await expect(notice(white)).toHaveText(ONLY_ON_YOUR_MOVE);
+    // Black asks in the pause, with the grant from before. White, at the board, hears it: White's
+    // closed panel opens to show it, labelled, without a text box.
+    await ask(black, 'Why is the game paused?');
+    await expect(messages(black)).toHaveCount(4);
+    await expect(panel(white)).toBeVisible();
     await expect(textBox(white)).toBeHidden();
+    await expect(messages(white)).toHaveCount(2);
+    await expect(messages(white).nth(0).locator('.advice-message-label')).toHaveText('Black asked the arbiter');
+    await expect(messages(white).nth(0)).toContainText('Why is the game paused?');
+    await expect(messages(white).nth(1).locator('.advice-message-label')).toHaveText('The arbiter to Black');
+    await expect(messages(white).nth(1)).toContainText(ARBITER_STAND_IN);
+    await expect(messages(white).filter({ hasText: 'Before the pause' })).toHaveCount(0);
 
-    // Black may ask in the pause the call caused, and White sees the raised hand.
+    // White, with a newly opened chat, asks too: the notice says what may be asked now, and Black hears it.
+    await white.locator('#arbiterAdviceBtn').click();
+    await expect(notice(white)).toHaveText(PAUSED_FOR_CALL);
+    await ask(white, 'Why must I move the pawn I touched?');
+    await expect(messages(white)).toHaveCount(4);
+    await expect(messages(black)).toHaveCount(6);
+    await expect(messages(black).nth(4).locator('.advice-message-label')).toHaveText('White asked the arbiter');
+    await expect(messages(black).nth(4)).toContainText('Why must I move the pawn I touched?');
+    await expect(white.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
+
+    // What was heard survives a reload, as part of the player's own chat.
+    await black.reload();
+    await expect(black.locator('#arbiterMessage')).toContainText('Reconnected');
     await black.locator('#arbiterAdviceBtn').click();
-    await expect(textBox(black)).toBeVisible();
-    await expect(notice(black)).toHaveText(PAUSED_FOR_CALL);
-    await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_ASKED);
-    await ask(black, 'Why was the game paused?');
-    await expect(messages(black)).toHaveText(['Why was the game paused?', ARBITER_STAND_IN]);
+    await expect(messages(black)).toHaveCount(6);
+    await expect(messages(black).nth(4).locator('.advice-message-label')).toHaveText('White asked the arbiter');
 
-    // The arbiter restarts White's clock: the pause is over and Black's text box closes, with a word
-    // why. White, refused in the pause, has the move with the clock running and can ask.
-    await expect(textBox(black)).toBeHidden({ timeout: 15_000 });
-    await expect(notice(black)).toHaveText('The clock runs again. You can ask the arbiter again on your move.');
-    await expect(textBox(white)).toBeVisible();
-    await expect(notice(white)).toHaveText('You have the move now. You can ask your question.');
+    // White restores; the clock restarts on schedule. Black, whose clock is idle, asks about castling:
+    // play has resumed, so the conversation is private again.
+    await clickRestore(white);
+    await expectGameResumed(white);
+    await ask(black, 'How do I castle?');
+    await expect(messages(black)).toHaveCount(8);
+    await white.waitForTimeout(500);
+    await expect(messages(white)).toHaveCount(4);
   });
 
   test('after the game both players can ask the arbiter', async ({ browser }) => {

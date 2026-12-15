@@ -13,7 +13,6 @@ import { startFakeAnthropic, messageOf, TEST_API_KEY as KEY } from './helpers/fa
  * Whether the model judges well is the paid test set, not this suite.
  */
 
-const ONLY_ON_MOVE = 'You can only ask the arbiter while you have the move and your clock is running.';
 const LIMIT = 'Advice is closed for today: its daily limit has been reached. It opens again tomorrow.';
 
 const panel = (page: Page) => page.locator('#advicePanel');
@@ -133,13 +132,13 @@ test('S-07: on the start screen the arbiter is told that there is no game', asyn
     + '<message>\nWas my last move legal?\n</message>');
 });
 
-test('E-01, E-09: one click on Explain has the arbiter explain a call, also in the pause the call caused', async ({ browser }) => {
+test('E-01, E-09: Explain in the pause of a call; both players hear the pause, a late reply too, and nothing after it', async ({ browser }) => {
   const { white, black } = await startGame(browser);
   // Nothing to explain yet.
   await expect(explain(white)).toBeHidden();
 
-  // The user's journey: White touches the pawn on e2, plays d2-d4 and presses the clock - the board
-  // calls touch-move and stops the clocks until the position is restored.
+  // White touches the pawn on e2, plays d2-d4 and presses the clock - the board calls touch-move
+  // and stops the clocks until the position is restored.
   await clickSquare(white, 'e2');
   await dragPiece(white, 'd2', 'd4');
   await pressClock(white);
@@ -151,63 +150,76 @@ test('E-01, E-09: one click on Explain has the arbiter explain a call, also in t
   // The call was made against White: Black has nothing to have explained.
   await expect(explain(black)).toBeHidden();
 
-  // In the pause the call caused, White clicks Explain: the call is explained at once, as an arbiter
-  // at the board explains a call while the clocks are stopped.
+  // In the pause White clicks Explain: the call is explained at once.
   fake.respond(() => ({ conduct: 'NONE', scope: 'ANSWERED',
     text: 'The board registered that you touched the pawn on e2 before you moved the d-pawn.' }));
   await explain(white).click();
   await expect(white.locator('#adviceTitle')).toHaveText('Arbiter advice');
   await expect(messages(white)).toHaveText([`Please explain this call: "${call}"`,
     'The board registered that you touched the pawn on e2 before you moved the d-pawn.']);
-  await expect(notice(white)).toBeHidden();
-  // The opponent sees the raised hand, as with any question to the arbiter.
-  await expect(black.locator('#opponentInfoPanel')).toHaveText('Your opponent has asked the arbiter for advice.');
+  // Black, at the board, hears it in their own chat; no notice of a raised hand.
+  await expect(messages(black)).toHaveCount(2);
+  await expect(messages(black).nth(0).locator('.advice-message-label')).toHaveText('White asked the arbiter');
+  await expect(messages(black).nth(1)).toContainText('The board registered that you touched the pawn on e2');
+  await expect(black.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
 
   // The arbiter is told that the clocks are stopped for this call, and explains from what the board
   // registered, not from what the page sent.
-  let request = fake.last();
-  expect(request.user).toContain('<situation>\nAsked in a running game by White, while the arbiter has stopped the'
-    + ' clocks for a call against White: "');
-  expect(request.user).toContain('While the clocks are stopped for this call, White may ask about this call only.'
-    + '\n</situation>');
-  expect(request.user).toContain('<game_record>\nRECORD OF THE GAME');
-  expect(request.user).toContain('White touched the pawn on e2.');
-  expect(request.user).toContain('Touch-move violation');
-  expect(request.user).toContain(`<message>\nPlease explain this call: "${call}"\n</message>`);
+  expect(fake.last().user).toContain('<situation>\nAsked in a running game by White, while the arbiter has stopped the'
+    + ' clocks for a call against White, the player who asks. The board told White: "');
+  expect(fake.last().user).toContain('While the clocks are stopped for this call, the players may ask about this call'
+    + ' only.\n</situation>');
+  expect(fake.last().user).toContain('White touched the pawn on e2.');
+  expect(fake.last().user).toContain(`<message>\nPlease explain this call: "${call}"\n</message>`);
 
-  // The text box stays open in the pause; Black, whom the call was not against, cannot ask.
-  await expect(textBox(white)).toBeVisible();
+  // Black asks in the pause; the reply is held back until the clocks have restarted.
+  let release = () => {};
+  fake.respond(() => new Promise(resolve => {
+    release = () => resolve({ conduct: 'NONE', scope: 'ANSWERED', text: 'White must now move the pawn on e2.' });
+  }));
   await black.locator('#arbiterAdviceBtn').click();
-  await expect(notice(black)).toHaveText(ONLY_ON_MOVE);
-  await expect(textBox(black)).toBeHidden();
-  expect(fake.calls).toHaveLength(1);
+  await expect(textBox(black)).toBeVisible();
+  await ask(black, 'What must White do now?');
+  await expect(messages(white).nth(2)).toContainText('What must White do now?');
+  await expect.poll(() => fake.calls.length).toBe(2);
+  // Black's arbiter knows what it told White in this pause.
+  expect(fake.last().user).toContain('by Black, while the arbiter has stopped the clocks for a call against White.');
+  expect(fake.last().user).toContain('White, the opponent, to the arbiter (heard during a pause): Please explain this call');
 
-  // White restores the position and the game continues: White's clock runs again. The pause is
-  // over, and the text box is requested again for the move - with a word why.
+  // White restores and the clock restarts on schedule, with the answer still outstanding.
   await clickRestore(white);
   await expectGameResumed(white);
-  await expect(textBox(white)).toBeVisible();
-  await expect(notice(white)).toHaveText('You have the move now. You can ask your question.');
-  // The call is still there to be explained, as long as White has not moved.
-  await expect(explain(white)).toBeVisible();
-  await ask(white, 'So which move with the e-pawn is best?');
-  await expect(messages(white).nth(2)).toHaveText('So which move with the e-pawn is best?');
-  await expect.poll(() => fake.calls.length).toBe(2);
-  await expect(messages(white).nth(3)).not.toHaveText('Waiting for the answer…');
-  expect(fake.calls).toHaveLength(2);
-  request = fake.last();
-  expect(request.user).toContain('<situation>\nAsked in a running game by White, who has the move and whose clock is'
-    + ' running.\n</situation>');
+  release();
+  await expect(messages(black).nth(3)).toHaveText('White must now move the pawn on e2.');
+  await expect(messages(white).nth(3)).toContainText('White must now move the pawn on e2.');
+  await expect(messages(white).nth(3).locator('.advice-message-label')).toHaveText('The arbiter to Black');
 
-  // White makes the required move: the call is dealt with, nothing is left to explain.
+  // Play has resumed: White asks about castling - privately, with the same grant.
+  fake.respond(call => ({ conduct: 'NONE', scope: 'ANSWERED', text: `Answer to: ${messageOf(call)}` }));
+  await expect(explain(white)).toBeVisible();
+  await ask(white, 'How do I castle?');
+  await expect(messages(white).nth(5)).toHaveText('Answer to: How do I castle?');
+  expect(fake.last().user).toContain('<situation>\nAsked in a running game by White, who has the move and whose clock is'
+    + ' running.\n</situation>');
+  await black.waitForTimeout(500);
+  await expect(messages(black)).toHaveCount(4);
+
+  // White makes the required move: the call is dealt with, nothing is left to explain. (The grown
+  // chat has scrolled the page; the board is brought back into view first.)
+  await white.evaluate(() => window.scrollTo(0, 0));
   await dragPiece(white, 'e2', 'e4');
   await pressClock(white);
   await expect(white.locator('#arbiterMessage')).toContainText('Move accepted');
   await expect(explain(white)).toBeHidden();
 });
 
-test('E-08: a call against the player who is not on move is explained on their next move', async ({ browser }) => {
-  const { white, black } = await startGame(browser);
+test('E-08: a call in the opponent\'s time is explained at once, the clocks run on and a flag can fall while an answer waits', async ({ browser }) => {
+  const white = await newPage(browser);
+  const black = await newPage(browser);
+  const gameId = await createGame(white, { timeMs: 12_000 });
+  await joinGame(black, gameId);
+  await expectGameStarted(white);
+  await expectGameStarted(black);
   await bothPlayersMove(white, black);
 
   // White is to move. Black claims a draw in White's time: a call against Black.
@@ -216,25 +228,25 @@ test('E-08: a call against the player who is not on move is explained on their n
   const call = (await black.locator('#arbiterMessage').textContent())!.trim();
   await expect(explain(black)).toBeVisible();
 
-  // Explain is a request to the arbiter like any other: refused in the opponent's time.
-  await explain(black).click();
-  await expect(panel(black)).toBeVisible();
-  await expect(notice(black)).toHaveText(ONLY_ON_MOVE);
-  await expect(textBox(black)).toBeHidden();
-  await expect(messages(black)).toHaveCount(0);
-  expect(fake.calls).toHaveLength(0);
-  // A refused request shows nothing to the opponent.
-  await expect(white.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
-
-  // White moves. Now Black has the move and the clock: the call can be explained.
-  await dragPiece(white, 'g1', 'f3');
-  await pressClock(white);
-  await expect(black.locator('#arbiterMessage')).toContainText('Your turn');
-  await expect(explain(black)).toBeVisible();
+  // Explained at once, in White's time; White sees nothing of it, and White's clock runs on.
   await explain(black).click();
   await expect(messages(black)).toHaveText([`Please explain this call: "${call}"`,
     `Answer to: Please explain this call: "${call}"`]);
-  expect(fake.last().user).toContain('Asked in a running game by Black');
+  expect(fake.last().user).toContain('Asked in a running game by Black, in the opponent\'s time: White has the move');
+  await expect(white.locator('#opponentInfoPanel')).not.toContainText('asked the arbiter');
+  await expect(panel(white)).toBeHidden();
+  expect(await white.evaluate(() => (window as any).game.clockRunning)).toBe('white');
+
+  // A further question waits for its answer; White's flag falls meanwhile and the game ends as always.
+  let release = () => {};
+  fake.respond(() => new Promise(resolve => {
+    release = () => resolve({ conduct: 'NONE', scope: 'ANSWERED', text: 'Late answer.' });
+  }));
+  await ask(black, 'What does a wrong claim cost?');
+  await expectGameResult(black, '0-1');
+  await expectGameResult(white, '0-1');
+  release();
+  await expect(messages(black).last()).toHaveText('Late answer.');
 });
 
 test('the verdict of the model is the penalty of the arbiter: notice, then the answer', async ({ browser }) => {

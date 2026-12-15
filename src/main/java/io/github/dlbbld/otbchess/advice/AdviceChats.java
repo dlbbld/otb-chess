@@ -40,7 +40,16 @@ public final class AdviceChats {
     PLAYER("player"),
     ADVISER("adviser"),
     /** The arbiter's penalty for an offense: a notice, a warning, the loss of the game, the end of the talk. */
-    PENALTY("penalty");
+    PENALTY("penalty"),
+    /**
+     * The opponent's question to the arbiter, heard at the board: sent while the arbiter had stopped the clocks for a
+     * call. {@link Message#who()} names the opponent.
+     */
+    OPPONENT("opponent"),
+    /** The arbiter's answer to such a question of the opponent. */
+    OPPONENT_REPLY("opponent-reply"),
+    /** The arbiter's penalty for such a question of the opponent. */
+    OPPONENT_PENALTY("opponent-penalty");
 
     private final String wireName;
 
@@ -53,7 +62,20 @@ public final class AdviceChats {
     }
   }
 
-  public record Message(From from, String text) {
+  /**
+   * @param who for a message of the opponent's exchange with the arbiter, the opponent as the record names them
+   *            ("White" or "Black"); {@code null} otherwise
+   */
+  public record Message(From from, String text, String who) {
+
+    public Message(From from, String text) {
+      this(from, text, null);
+    }
+
+    /** @return whether the message belongs to the opponent's exchange with the arbiter, heard during a pause */
+    public boolean ofOpponent() {
+      return from == From.OPPONENT || from == From.OPPONENT_REPLY || from == From.OPPONENT_PENALTY;
+    }
   }
 
   /** The two conversations of one browser tab, and what its visitor may currently do in them. */
@@ -89,8 +111,12 @@ public final class AdviceChats {
     }
 
     public synchronized void add(Adviser adviser, From from, String text) {
+      add(adviser, new Message(from, text));
+    }
+
+    public synchronized void add(Adviser adviser, Message message) {
       final List<Message> conversation = messages.computeIfAbsent(adviser, a -> new ArrayList<>());
-      conversation.add(new Message(from, text));
+      conversation.add(message);
       while (conversation.size() > MAX_MESSAGES) {
         conversation.remove(0);
       }

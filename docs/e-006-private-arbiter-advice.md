@@ -1,6 +1,7 @@
 # E-006 — Private arbiter advice during either player's time
 
-**Owner decision of 15 December 2026 · Ready for implementation on `advice`.**
+**Owner decision of 15 December 2026 · Implemented on `advice` on 15 December 2026** (Java and Playwright
+tests as listed under Acceptance; the real model not yet asked about the new situations).
 
 Either player may ask the arbiter a rules question while either clock runs. The conversation
 is private and the game continues. When the arbiter pauses the game for a call, either player

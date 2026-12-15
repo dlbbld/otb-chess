@@ -1,6 +1,6 @@
 import { test, expect, APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
 import { createGame, joinGame, expectGameStarted, expectGameResult } from './helpers/app';
-import { dragPiece, pressClock } from './helpers/board';
+import { clickSquare, dragPiece, pressClock } from './helpers/board';
 import { startIsolatedServer } from './helpers/isolated-server';
 
 /**
@@ -97,6 +97,34 @@ test('L-01 to L-03, L-11, R-01: notice, warning and the loss of the game, on bot
   // Nothing of the conversation is in the opponent's chat.
   await black.locator('#arbiterAdviceBtn').click();
   await expect(messages(black)).toHaveCount(0);
+});
+
+test('L-12: offenses in the opponent\'s time and in a pause count; only the pause is heard by the opponent', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+
+  // White has the move. Black writes in White's time: the notice, and White is told only that.
+  await black.locator('#arbiterAdviceBtn').click();
+  await say(black, '[conduct:moderate] Is en passant forced, you moron?');
+  await expect(penalties(black)).toHaveText([NOTICE]);
+  await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_NOTICE);
+  await expect(white.locator('#advicePanel')).toBeHidden();
+
+  // White touches the pawn on e2 and moves the d-pawn: the clocks stop for the call.
+  await clickSquare(white, 'e2');
+  await dragPiece(white, 'd2', 'd4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+
+  // Black's second offense, in the pause: the warning - and White, at the board, hears it as written.
+  await say(black, '[conduct:moderate] You are useless.');
+  await expect(penalties(black)).toHaveText([NOTICE, WARNING]);
+  await expect(white.locator('#opponentInfoPanel')).toHaveText(OPPONENT_WARNING);
+  await expect(messages(white)).toHaveCount(3);
+  await expect(messages(white).nth(0)).toContainText('[conduct:moderate] You are useless.');
+  await expect(messages(white).nth(1)).toContainText(WARNING);
+  await expect(messages(white).nth(2)).toContainText(STAND_IN);
+  await expect(messages(white).filter({ hasText: 'moron' })).toHaveCount(0);
+  await expect(white.locator('#gameResultPanel')).toBeHidden();
 });
 
 test('L-04, R-04, Q15: a gross offense loses the game at once, and the PGN carries the reason', async ({ browser }) => {

@@ -1046,6 +1046,26 @@ body:has(.game-layout) {
   font-weight: 600;
 }
 
+/* The opponent's exchange with the arbiter, heard during a pause for a call: set apart from the
+   player's own conversation, on the left, outlined instead of filled. */
+.advice-message.of-opponent {
+  align-self: flex-start;
+  background: #fff;
+  border: 1px dashed #b9b0a6;
+  color: #302e2c;
+}
+
+.advice-message.from-opponent-penalty {
+  color: #7a1f16;
+}
+
+.advice-message-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a8178;
+  margin-bottom: 2px;
+}
+
 .advice-message.waiting {
   color: #8a8178;
   font-style: italic;

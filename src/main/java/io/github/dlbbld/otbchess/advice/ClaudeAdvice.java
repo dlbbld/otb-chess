@@ -134,6 +134,11 @@ public final class ClaudeAdvice implements AdviceSource {
           case PLAYER -> "Player";
           case ADVISER -> adviser;
           case PENALTY -> "Arbiter (penalty stated by the application)";
+          // The opponent's exchange with the arbiter, heard by this player at the board during a pause.
+          case OPPONENT -> message.who() + ", the opponent, to the arbiter (heard during a pause)";
+          case OPPONENT_REPLY -> "Arbiter to " + message.who() + " (heard during a pause)";
+          case OPPONENT_PENALTY -> "Arbiter to " + message.who()
+              + " (penalty stated by the application, heard during a pause)";
         }).append(": ").append(clean(message.text())).append('\n');
       }
       out.append("</earlier_conversation>\n\n");
@@ -147,14 +152,22 @@ public final class ClaudeAdvice implements AdviceSource {
       return "Asked outside a game, on the start screen. There is no game.";
     }
     final Game g = game.get();
-    if (g.running() && g.pausedForCall() != null) {
-      return "Asked in a running game by " + g.askedBy() + ", while the arbiter has stopped the clocks for a call"
-          + " against " + g.askedBy() + (g.pausedForCall().isBlank() ? "" : ": \"" + clean(g.pausedForCall()) + "\"")
-          + ". While the clocks are stopped for this call, " + g.askedBy() + " may ask about this call only.";
+    if (!g.running()) {
+      return "Asked after the game has ended, by " + g.askedBy() + ".";
     }
-    return g.running()
-        ? "Asked in a running game by " + g.askedBy() + ", who has the move and whose clock is running."
-        : "Asked after the game has ended, by " + g.askedBy() + ".";
+    if (g.paused()) {
+      return "Asked in a running game by " + g.askedBy() + ", while the arbiter has stopped the clocks for a call"
+          + " against " + g.callAgainst() + (g.callAgainst().equals(g.askedBy()) ? ", the player who asks" : "")
+          + (g.pausedForCall() == null || g.pausedForCall().isBlank() ? ""
+              : ". The board told " + g.callAgainst() + ": \"" + clean(g.pausedForCall()) + "\"")
+          + ". While the clocks are stopped for this call, the players may ask about this call only.";
+    }
+    if (g.askedBy().equals(g.clockRunsFor())) {
+      return "Asked in a running game by " + g.askedBy() + ", who has the move and whose clock is running.";
+    }
+    return g.clockRunsFor() == null ? "Asked in a running game by " + g.askedBy() + "."
+        : "Asked in a running game by " + g.askedBy() + ", in the opponent's time: " + g.clockRunsFor()
+            + " has the move and " + g.clockRunsFor() + "'s clock is running.";
   }
 
   private static String clean(String text) {

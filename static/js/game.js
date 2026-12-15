@@ -65,7 +65,9 @@ class Game {
     }).then((advice) => {
       this.advice = advice;
       if (!advice) return;
-      advice.restore();
+      // In a game the chat is always opened: it shows what the opponent asks the arbiter while the
+      // clocks are stopped for a call.
+      advice.restore(true);
       // The player's right to have a call explained: "Explain" beside a call against them.
       document.getElementById('explainCallBtn').addEventListener('click', () => {
         if (this.callToExplain) advice.explain(this.callToExplain);
@@ -321,8 +323,7 @@ class Game {
     // (the lever is already down) — silence, exactly like a real clock.
     if (!this.isMyTurn) return;
 
-    // The arbiter is asked on the own move only: the press closes the text box at once.
-    if (this.advice) this.advice.onOwnClockPress();
+    // An open text box of the arbiter, and its draft, stay: the arbiter can be asked in either time.
     this.ws.sendClockPress(this.board.getBoardState());
   }
 
@@ -1390,14 +1391,7 @@ class Game {
 
   updateClocks(data) {
     this._lastClockData = data;
-    if (this.gameActive && data.running !== this.side && this.clockRunning !== data.running) {
-      this.advice?.onClockNotOwn(data.running);
-    }
-    const moveCame = this.gameActive && data.running === this.side && this.clockRunning !== data.running;
     this.clockRunning = data.running;
-    // A request for the arbiter refused in the opponent's time, or granted for the pause of a
-    // call, is made again now.
-    if (moveCame) this.advice?.onOwnMove();
 
     const bottomColor = this.bottomClockColor || this.side || 'white';
     const topColor = this.topClockColor || (this.side === 'white' ? 'black' : 'white');
@@ -1506,8 +1500,8 @@ class Game {
     el.textContent = message;
     el.className = 'arbiter-message';
     if (style) el.classList.add(style);
-    // A call against this player ('error') can be explained by the arbiter (E-006): in the pause
-    // the call caused, or on the player's move. It stays to be explained while later messages
+    // A call against this player ('error') can be explained by the arbiter (E-006), in either
+    // player's time and in the pause the call caused. It stays to be explained while later messages
     // replace it, until this player has completed a move (see moveAccepted) or a new game starts.
     if (style === 'error') this.offerExplanation(message);
   }
