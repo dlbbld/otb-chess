@@ -115,6 +115,10 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [x] Asked the real model about the new situations ($1.16, owner's approval 2026-12-15): S-20 and S-21
   in the opponent's time (new cases), E-09 to E-13 in the pause with both players, E-01 and E-02 - all as
   ruled. Results in `docs/e-006-advice-test-cases.md`.
+- [x] Ruling Q26: the arbiter offers nothing in place of a decline (E-10 offered to explain the call) and
+  answers only the part of a rule that was asked (S-20 added the pieces between king and rook). The
+  arbiter's instructions and the test cases; `TestClaudeAdvice`.
+- [ ] Check Q26 with the real model (S-20, E-10), on the owner's approval.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of

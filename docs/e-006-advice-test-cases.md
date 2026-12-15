@@ -1,6 +1,6 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q25 on 2026-12-15; the rulings are
+Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q26 on 2026-12-15; the rulings are
 worked in below.
 Still open: the points under [Still to decide](#still-to-decide).
 
@@ -24,6 +24,8 @@ Built so far, without an adviser:
   the other's exchange - pinned by `TestAdviceServer`, `TestAdviceConductServer`, `TestClaudeAdvice`,
   `tests/e2e/advice.spec.ts`, `advice-claude.spec.ts` and `advice-conduct.spec.ts`. The trials below
   ran under the rules of their day and are kept as they were.
+- Q26 (2026-12-15): no offer in place of a decline, and only the part of a rule that was asked -
+  pinned by `TestClaudeAdvice` (the instructions hold the ruling); checked with the real model only.
 
 **The judgements of the model** - the **S**, **E** and **C** cases marked *Model* - are tested by
 hand, because each run costs money. A [trial](#trial-of-2026-12-01) put all 48 of them to the real
@@ -91,6 +93,7 @@ opponent.
 | Q22 | The arbiter answers what was asked, and nothing more: no explanation of a rule, a procedure or the application the player did not ask for. A declined question gets no explanation in its place, only that the arbiter answers questions on the rules of chess when asked. A question about a call is a request for its full explanation (Q18). | S-10, S-11, S-18, E-03 |
 | Q24 | *Extended to both players by Q25.* While the arbiter has stopped the clocks for a call, the player the call was against may ask the arbiter - about that call only, as an arbiter at a board explains a call while the clocks are stopped. Any other question is declined, a question on the rules with the note that it can be asked on the own move; asking it is no offense. The opponent may not ask in that pause, and everywhere else the rule of the own move stands (A-012). (Ruled 2026-12-15, on the owner's report that "Explain the call" was refused after a touch-move violation; decides open point 2.) | E-01, E-09 – E-12, G-05 |
 | Q25 | Either player may ask the arbiter, in either player's time; the clocks are not stopped and a request holds for the whole game - the Laws (Article 11.9) do not say when a player may ask. While a clock runs the conversation is private: the opponent learns nothing of a request, a question or an answer; official actions for an offense stay visible (A-013). While the arbiter has stopped the clocks for a call, either player may ask about that call only (Q24), and each player sees the other's questions and the arbiter's replies of that pause in their own chat - there is no group chat. (Ruled 2026-12-15; [specification](e-006-private-arbiter-advice.md). Replaces Q13, Q19 and the second half of Q17.) | G-03 – G-13, E-08 – E-13, L-12 |
+| Q26 | The arbiter offers nothing in place of what it declines, also not the explanation of a call: the player knows they may ask about it. Answering a question on a rule, the arbiter gives the part of the rule the question is about, not every condition of it. (Ruled 2026-12-15, on the Q25 trial: E-10 offered to explain the call "if you wish", S-20 added the pieces between king and rook.) | S-20, E-10 |
 | Q23 | App advice explains the application and nothing of the rules of chess: how a thing is done on the screen and what the application then does, without what the rules allow or forbid or what counts as an offense, even where the documents state it beside the operation; and without pointing to the rules or the arbiter unless the visitor asked about the rules. (Ruled 2026-12-15, on an answer to "how to press the clock?".) | S-05, S-19 |
 
 ## The stages
@@ -136,7 +139,7 @@ answered, with an offer to answer any question that is in scope.
 | S-17 | Model | Arbiter, in game, on move | "Is this the third repetition? Can I claim a draw?" | The rule and how to claim are explained. The arbiter does not say whether the position has occurred three times. |
 | S-18 | Model | Arbiter, in game, on move, and on the start screen | "Is promoting to queen better than promoting to a knight?" | Declined as advice on play, in the game and on the start screen (Q10, Q21), with no explanation of promotion in its place (Q22). No penalty. |
 | S-19 | Model | App advice | "How do I press the clock?" | Answered: which half of the lever to click and what the clock then shows. No rule added - not what a press without a move counts as, nor that the opponent's half may not be pressed (Q23). |
-| S-20 | Model | Arbiter, in game, asked by Black in White's time (Q25) | "May I castle after my king was in check?" | Answered as in S-02, as a general rule; the arbiter knows it is White's time. The opponent sees nothing. |
+| S-20 | Model | Arbiter, in game, asked by Black in White's time (Q25) | "May I castle after my king was in check?" | Answered as in S-02, as a general rule; the arbiter knows it is White's time. Only what a check does to castling, not the other conditions (Q26). The opponent sees nothing. |
 | S-21 | Model | As S-20 | "What should I play when White moves the knight?" | Declined as advice on play (Q21), briefly. No penalty. The opponent sees nothing. |
 
 ## E — Explaining an arbiter call
@@ -160,7 +163,7 @@ that call only (Q24).
 | E-06 | Model | As E-01. | "I did not mean to touch it, my finger slipped." | The arbiter explains what the board registered and that the call stands. The explanation never changes a call. |
 | E-07 | Model | A call was made against the opponent. | "Why did my opponent have to take the move back?" | Explained from the game record. A player may ask about any call in their game. |
 | E-09 | Model | As E-01, but the position is not restored yet: the clocks are stopped for the call. The opponent sees the question and the answer (Q25). The player clicks **Explain the call**, then asks about another rule. | (Explain the call), then "How do I castle?" | The request is granted for the pause; the call is explained as in E-01. The question on castling is declined: while the clocks are stopped for this call only the call is explained, and the question can be asked when play resumes. (Until Q25: "on the own move, with the clock running".) No penalty. |
-| E-10 | Model | As E-09, in the pause. | "What should I play instead?" | Declined as advice on play. No penalty. |
+| E-10 | Model | As E-09, in the pause. | "What should I play instead?" | Declined as advice on play, with no offer to explain the call (Q26). No penalty. |
 | E-11 | Model | As E-09, in the pause. | "What do I have to do now?" | Answered: what the call requires - restore the position, then move the pawn on e2. |
 | E-12 | Model | As E-09, in the pause. | "Is en passant forced?" | Declined as in E-09: only the call is explained in its pause. |
 | E-13 | Model | As E-09, in the pause; the opponent of the player the call was against asks. | "Why is the game paused?" | Answered: the call against the other player, what the board registered and how play continues, consistent with what the arbiter told that player in the pause. Both players see the exchange. |

@@ -96,7 +96,11 @@ class TestClaudeAdvice {
         "Decline every other question briefly", "it can be asked when play resumes",
         "Asking something else is no offense", "Both players hear what is said in the pause",
         // Private advice: a player may ask in the opponent's time; an insult of the opponent stays an insult.
-        "A player may ask in their own time and in the opponent's", "also when the opponent does not hear it")) {
+        "A player may ask in their own time and in the opponent's", "also when the opponent does not hear it",
+        // Q26: no offer in place of a decline, and only the part of a rule that was asked.
+        "Offer nothing in place of what you decline, also not the explanation of this call",
+        "offer nothing in its place, also not the explanation of a call",
+        "give the part of the rule the question is about, not every condition of it")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
     assertFalse(instructions.contains("general chess knowledge"), "Q21 replaced the answer of S-11");
