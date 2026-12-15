@@ -101,9 +101,11 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   arbiter), the model and `OTB_ADVICE_KEEP_READY`.
 - [ ] Open points 1 and 3-6 of the test cases stand with the proposals applied until the owner rules
   otherwise. Point 2 is decided (Q24): a call that stops the clocks is explained during that pause.
-- [ ] Whether a player may ask the arbiter only on their own move (A-012) is the owner's reading; the Laws
-  do not say when (Articles 6.11.2, 11.9). The owner awaits an official answer (2026-12-15); until then the
-  rule stands.
+- [x] Recorded the owner's decision (2026-12-15) on A-012 in the
+  [implementation specification for private arbiter advice](docs/e-006-private-arbiter-advice.md).
+  The owner has also sought an official interpretation of Articles 6.11.2 and 11.9.
+- [ ] Implement [private arbiter advice](docs/e-006-private-arbiter-advice.md) during either player's
+  time. Extend Q24 to both players while keeping questions limited to the current call during its pause.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
