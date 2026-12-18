@@ -35,10 +35,11 @@ Long e2e runtimes are explicitly acceptable when the change has behavioral risk,
   branches, does not include `main`. Reason: on 17 December 2026 an assistant deleted this branch
   during a clean-up and switched the default branch; it was restored on 18 December 2026 at the
   exact commit.
-- **Published tags and releases are permanent.** Never move, delete or recreate a published
-  version tag, and never edit or delete a published GitHub release or its files.
-- **An exception needs Daniel's explicit, separate authorization**, naming this repository and the
-  operation. A general "clean up", an approval given for another repository, or a yes to a question
+- **Pushed version tags are permanent.** Never move, delete, recreate or reuse one, even in draft.
+  Use annotated tags as described in [RELEASING.md](RELEASING.md).
+  Never edit or delete a published GitHub release or its files.
+- **A branch or default-branch exception needs Daniel's explicit, separate authorization**, naming
+  this repository and the operation. A general "clean up", an approval given for another repository, or a yes to a question
   that bundles several steps does not count. Ask about such a step on its own, never as the default
   answer.
 - Before proposing to delete any branch, list every branch with its full commit ID and what it is

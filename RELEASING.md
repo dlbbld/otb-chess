@@ -54,9 +54,23 @@ The Maven project version and Git tag also contain only `VERSION`.
    (plain `start.bat` serves the default branch). Verify the version and the changed user journey
    manually before merging.
 2. Merge the PR into `main` only after automated and manual verification pass.
-3. Create the `VERSION` tag from the merge commit and publish a GitHub release titled `VERSION`.
-   Use the matching changelog entry as the release notes, beginning with `## NAME` rather than
-   repeating the version in that heading.
+3. Verify the full merge commit SHA on `main`. Check that `VERSION` is unused locally and on
+   GitHub. Create an annotated tag at that SHA and push only that tag. It is permanent from
+   first push, even in draft. Never move, delete, recreate or reuse it. Compare the GitHub
+   tag object and underlying commit with the local tag and verified merge commit. Stop on
+   any failed check or mismatch without overwriting tags.
+
+   Keep immutability enabled. Create the release against the existing tag with
+   `gh release create VERSION --verify-tag`, using `VERSION` as the title and the matching
+   changelog entry starting with `## NAME` as the notes. If attaching files, add `--draft`,
+   upload and verify them all before publication. Publication locks the assets. Never edit
+   or delete a published release or its files.
+
+   Daniel decides whether a name error is minor. If so, keep the tagged name everywhere.
+   Other draft-only text can be corrected. A substantive fix to tagged files or published
+   assets takes the next unused version. For an abandoned candidate, delete only its
+   unpublished draft if present, keep the tag, record the version as unreleased and never
+   publish, deploy or archive it.
 4. Deployment is separate from source publication: the host keeps serving the previous build until
    it is updated. Move the production checkout (`/Users/chess-server/Claude/otb-chess` on the iMac)
    to the new tag, rebuild, and restart the app daemon using

@@ -228,14 +228,40 @@ not enough — Maven's resource-copy step fails with `Operation not permitted` w
 file it does not own. If that happens anyway, `rm -rf target` first: a clean rebuild recreates
 every file under the grantee's own ownership and does not need `delete_child` again.
 
-- **Static** (HTML/JS/CSS): served `no-store` from disk → a normal browser refresh shows changes.
-- **Java**: move the checkout to the published tag, rebuild, restart the app daemon:
+- **Deploy or roll back.** Start with a clean checkout. Set `version` to a published GitHub
+  release. Run the whole block together. Stop on any error and investigate without overwriting
+  tags. For an annotated tag, the exact `^{}` ref gives the commit. Older lightweight tags
+  point directly to commits. Verify both the tag itself and the checked-out commit before
+  building. Static HTML, JS and CSS files are served directly from disk with `no-store`.
+  Refresh the browser after the checkout changes.
+
   ```bash
-  cd /Users/chess-server/Claude/otb-chess
-  git fetch origin --tags
-  git checkout --detach 0.5.1   # the tag being deployed
-  mvn -DskipTests package
-  sudo launchctl kickstart -k system/io.github.dlbbld.otbchess.app
+  (
+    set -eu
+    cd /Users/chess-server/Claude/otb-chess
+    version=0.5.1
+    ref="refs/tags/$version"
+    changes=$(git status --porcelain)
+    test -z "$changes"
+    published=$(gh api "repos/dlbbld/otb-chess/releases/tags/$version" \
+      --jq 'select(.draft == false and .published_at != null) | .tag_name')
+    test "$published" = "$version"
+    refs=$(git ls-remote --exit-code https://github.com/dlbbld/otb-chess.git "$ref" "$ref^{}")
+    tag=$(printf '%s\n' "$refs" | awk -v name="$ref" '$2 == name {print $1}')
+    peeled=$(printf '%s\n' "$refs" | awk -v name="$ref^{}" '$2 == name {print $1}')
+    test -n "$tag"
+    expected=${peeled:-$tag}
+    git fetch --no-tags --no-prune origin "$ref:$ref"
+    local_tag=$(git rev-parse --verify "$ref")
+    local_commit=$(git rev-parse --verify "$ref^{commit}")
+    test "$local_tag" = "$tag"
+    test "$local_commit" = "$expected"
+    git checkout --detach "$expected"
+    actual=$(git rev-parse --verify HEAD)
+    test "$actual" = "$expected"
+    mvn -DskipTests package
+    sudo launchctl kickstart -k system/io.github.dlbbld.otbchess.app
+  )
   ```
   The daemon is installed system-wide in `/Library/LaunchDaemons` and runs as `chess-server`, so
   the restart asks for an administrator password (unless the operator has the NOPASSWD grant
@@ -255,7 +281,7 @@ every file under the grantee's own ownership and does not need `delete_child` ag
   connections expire (`Address already in use` in `app.log`), gives up after 10 seconds, and is
   started again by launchd until it succeeds. The site answers 502 meanwhile. Nothing needs to be
   done; wait and check the version again.
-- **Roll back**: check out the previous tag and repeat the rebuild and restart. The game state is
+- **Roll back** by running the same block with the previous published version. The game state is
   in memory only, so a restart ends running games — deploy when the site is idle.
 
 ## Advice (E-006)
