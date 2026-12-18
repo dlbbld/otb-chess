@@ -69,8 +69,8 @@ The Maven project version and Git tag also contain only `VERSION`.
    Daniel decides whether a name error is minor. If so, keep the tagged name everywhere.
    Other draft-only text can be corrected. A substantive fix to tagged files or published
    assets takes the next unused version. For an abandoned candidate, delete only its
-   unpublished draft if present, keep the tag, record the version as unreleased and never
-   publish, deploy or archive it.
+   unpublished draft if present, keep the tag and record the version as unreleased in
+   [CHANGELOG.md](CHANGELOG.md). Never publish, deploy or archive it.
 4. Deployment is separate from source publication: the host keeps serving the previous build until
    it is updated. Move the production checkout (`/Users/chess-server/Claude/otb-chess` on the iMac)
    to the new tag, rebuild, and restart the app daemon using

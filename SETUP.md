@@ -228,7 +228,11 @@ not enough — Maven's resource-copy step fails with `Operation not permitted` w
 file it does not own. If that happens anyway, `rm -rf target` first: a clean rebuild recreates
 every file under the grantee's own ownership and does not need `delete_child` again.
 
-- **Deploy or roll back.** Start with a clean checkout. Set `version` to a published GitHub
+- **Deploy or roll back.** Both operations require access to GitHub and an authenticated
+  GitHub CLI (`gh`). If GitHub is unavailable or authentication fails, stop even for an
+  urgent rollback. Resume when the release and tag can be verified again.
+
+  Start with a clean checkout. Set `version` to a published GitHub
   release. Run the whole block together. Stop on any error and investigate without overwriting
   tags. For an annotated tag, the exact `^{}` ref gives the commit. Older lightweight tags
   point directly to commits. Verify both the tag itself and the checked-out commit before

@@ -138,7 +138,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   asked again after the review fixes on 2026-12-15: all as ruled.)
 - [x] **Release tags and deployment** (2026-12-18). Require permanent annotated tags from first
   push and verify assets before publication. Document published release and commit checks for
-  deployment and rollback, including older lightweight tags.
+  deployment and rollback, including older lightweight tags. Document the GitHub access
+  requirement for rollbacks and where to record abandoned versions in `CHANGELOG.md`.
 - [x] **`main` made permanent** (2026-12-18): `CLAUDE.md` and `AGENTS.md` forbid deleting `main`, changing the
   default branch or touching published tags and releases without the owner's explicit, separate
   authorization. Instructions only; no code and no test changed.
