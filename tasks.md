@@ -136,6 +136,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   for the rest of the day (deleting the file reopens it). Deliberate in the review fixes; strict.
 - [ ] The Windows validation noted above was not repeated or confirmed from the iMac. (The real model was
   asked again after the review fixes on 2026-12-15: all as ruled.)
+- [x] **Branch protection instructions** (2026-12-18). Require separate authorization
+  for protection changes. Keep the pull request workflow when a push is rejected.
 - [x] **Release tags and deployment** (2026-12-18). Require permanent annotated tags from first
   push and verify assets before publication. Document published release and commit checks for
   deployment and rollback, including older lightweight tags. Document the GitHub access

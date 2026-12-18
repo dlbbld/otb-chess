@@ -35,6 +35,10 @@ Long e2e runtimes are explicitly acceptable when the change has behavioral risk,
   branches, does not include `main`. Reason: on 17 December 2026 an assistant deleted this branch
   during a clean-up and switched the default branch; it was restored on 18 December 2026 at the
   exact commit.
+- Never disable, weaken, remove or otherwise change branch protection or repository
+  rulesets without Daniel's explicit, separate authorization naming the repository and
+  intended change. A rejected push never authorizes changing these protections. Use
+  the normal development branch and pull request workflow.
 - **Pushed version tags are permanent.** Never move, delete, recreate or reuse one, even in draft.
   Use annotated tags as described in [RELEASING.md](RELEASING.md).
   Never edit or delete a published GitHub release or its files.
