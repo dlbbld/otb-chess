@@ -29,6 +29,23 @@ Long e2e runtimes are explicitly acceptable when the change has behavioral risk,
 - **Never commit or push directly to `main`.** All changes, including documentation, `tasks.md`,
   and release metadata, must be made on a development branch and reach `main` through a PR.
   This also prohibits pushing another branch's HEAD directly to `main` (for example `HEAD:main`).
+- **`main` is permanent.** Never delete `main`, locally or on GitHub, never force-push to it, and
+  never change the GitHub default branch away from it. This holds even when every commit on `main`
+  is contained in another branch. A request to clean up, or to keep only the active development
+  branches, does not include `main`. Reason: on 17 December 2026 an assistant deleted this branch
+  during a clean-up and switched the default branch; it was restored on 18 December 2026 at the
+  exact commit.
+- **Published tags and releases are permanent.** Never move, delete or recreate a published
+  version tag, and never edit or delete a published GitHub release or its files.
+- **An exception needs Daniel's explicit, separate authorization**, naming this repository and the
+  operation. A general "clean up", an approval given for another repository, or a yes to a question
+  that bundles several steps does not count. Ask about such a step on its own, never as the default
+  answer.
+- Before proposing to delete any branch, list every branch with its full commit ID and what it is
+  for. `main` is never on that list.
+- If `main`, the default branch or a version tag is found missing or changed, stop, change nothing
+  and report it. The restore point is the commit that GitHub's branch activity log records before
+  the deletion, never a local branch, which may be stale.
 - **Commit and push every finished feature/fix — always, without being asked.** Commit locally per
   verified change on the development branch, and push that branch as soon as the feature/fix is done.
   Never leave completed work sitting only in a local branch or worktree. PRs only when asked.

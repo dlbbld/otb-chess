@@ -136,6 +136,9 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   for the rest of the day (deleting the file reopens it). Deliberate in the review fixes; strict.
 - [ ] The Windows validation noted above was not repeated or confirmed from the iMac. (The real model was
   asked again after the review fixes on 2026-12-15: all as ruled.)
+- [x] **`main` made permanent** (2026-12-18): `CLAUDE.md` and `AGENTS.md` forbid deleting `main`, changing the
+  default branch or touching published tags and releases without the owner's explicit, separate
+  authorization. Instructions only; no code and no test changed.
 
 ### The specification, checked against the code (2026-12-01)
 
