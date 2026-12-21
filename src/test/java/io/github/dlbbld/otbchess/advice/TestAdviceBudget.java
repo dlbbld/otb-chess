@@ -16,7 +16,7 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The owner's daily limit on what the advisers cost. */
+/** What the advisers cost in a day, and the owner's daily limit on it. */
 class TestAdviceBudget {
 
   /** A clock the test sets. */
@@ -66,6 +66,19 @@ class TestAdviceBudget {
   }
 
   @Test
+  void haikuCostsMoreForALongPrompt() {
+    final AdviceBudget.Prices haiku = AdviceBudget.Prices.of("claude-haiku-5-5");
+    // App advice, 40,000 tokens of documents kept ready: about half a cent.
+    assertEquals(0.005295, haiku.cost(new AdviceModel.Usage(200, 40_000, 0, 550)), 1e-9);
+    // The arbiter with the FIDE texts, 150,000 tokens: the prices of a long prompt, about 10 cents.
+    assertEquals(0.0951, haiku.cost(new AdviceModel.Usage(200, 150_000, 0, 500)), 1e-9);
+    assertEquals(0.00885, haiku.cost(new AdviceModel.Usage(200, 0, 150_000, 500)), 1e-9);
+    // Kept for an hour: a dollar a million for a long prompt, 20 cents for a short one.
+    assertEquals(0.15, haiku.keptAnHour().cost(new AdviceModel.Usage(0, 150_000, 0, 0)), 1e-9);
+    assertEquals(0.008, haiku.keptAnHour().cost(new AdviceModel.Usage(0, 40_000, 0, 0)), 1e-9);
+  }
+
+  @Test
   void anUnknownModelCountsWithTheHighestKnownPrices() {
     assertTrue(AdviceBudget.Prices.isKnown("claude-opus-5-5"));
     assertFalse(AdviceBudget.Prices.isKnown("some-later-model"));
@@ -99,9 +112,32 @@ class TestAdviceBudget {
   }
 
   @Test
-  void aLimitThatIsNotPositiveIsTheDefault() {
-    assertEquals(AdviceBudget.DEFAULT_DAILY_LIMIT_USD, new AdviceBudget(0, OPUS, clock, null).dailyLimitUsd());
-    assertEquals(AdviceBudget.DEFAULT_DAILY_LIMIT_USD, new AdviceBudget(-3, OPUS, clock, null).dailyLimitUsd());
+  void withoutALimitTheDaysSumIsOnlyCounted() throws Exception {
+    for (final double none : new double[] { 0, -3, AdviceBudget.NO_LIMIT }) {
+      assertFalse(new AdviceBudget(none, OPUS, clock, null).hasLimit());
+    }
+    final Path file = dir.resolve("advice-spend.txt");
+    final AdviceBudget budget = new AdviceBudget(AdviceBudget.NO_LIMIT, OPUS, clock, file);
+    budget.spend(new AdviceModel.Usage(0, 0, 0, 1_000_000)); // 20 dollars
+    assertFalse(budget.isExhausted());
+    assertEquals(20, budget.spentTodayUsd(), 1e-9);
+
+    // A call under way is not written as a closed day: there is no day to close.
+    assertTrue(budget.beginCall());
+    assertEquals("2026-12-01 20.000000", Files.readString(file).strip());
+    budget.finishCall(new AdviceModel.Usage(5_000, 0, 0, 500));
+    assertEquals(20.03, new AdviceBudget(AdviceBudget.NO_LIMIT, OPUS, clock, file).spentTodayUsd(), 1e-9);
+  }
+
+  @Test
+  void withoutALimitAnUnreadableSumCountsFromZero() throws Exception {
+    final Path file = dir.resolve("advice-spend.txt");
+    Files.writeString(file, "not a date and not a number\n");
+
+    final AdviceBudget budget = new AdviceBudget(AdviceBudget.NO_LIMIT, OPUS, clock, file);
+    assertFalse(budget.isExhausted());
+    assertEquals(0, budget.spentTodayUsd(), 1e-9);
+    assertEquals("2026-12-01 0.000000", Files.readString(file).strip());
   }
 
   @Test
@@ -122,6 +158,18 @@ class TestAdviceBudget {
     for (final Path invalid : java.util.List.of(dir, parentFile.resolve("spend"))) {
       assertTrue(new AdviceBudget(2, OPUS, clock, invalid).isExhausted());
       assertFalse(new AdviceBudget(2, OPUS, clock, invalid).beginCall());
+    }
+  }
+
+  @Test
+  void withoutALimitAnUnusableFileDoesNotCloseAdvice() throws Exception {
+    final Path parentFile = Files.createFile(dir.resolve("not-a-directory"));
+    for (final Path invalid : java.util.List.of(dir, parentFile.resolve("spend"))) {
+      final AdviceBudget budget = new AdviceBudget(AdviceBudget.NO_LIMIT, OPUS, clock, invalid);
+      assertFalse(budget.isExhausted());
+      assertTrue(budget.beginCall());
+      budget.finishCall(new AdviceModel.Usage(5_000, 0, 0, 500));
+      assertEquals(0.03, budget.spentTodayUsd(), 1e-9);
     }
   }
 

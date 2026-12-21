@@ -223,6 +223,28 @@ class TestAdviceSetup {
   }
 
   @Test
+  void withoutADailyLimitAdviceStaysOpenWhateverItCosts() throws Exception {
+    try (FakeAnthropicApi api = new FakeAnthropicApi()) {
+      // A million tokens read anew are four dollars at the prices of Opus: twice the former default limit.
+      api.respond(call -> FakeAnthropicApi.reply("end_turn",
+          "{\"conduct\":\"NONE\",\"scope\":\"ANSWERED\",\"text\":\"An answer.\"}", 1_000_000, 0, 0, 0));
+      env.put("ANTHROPIC_API_KEY", KEY);
+      env.put("ANTHROPIC_BASE_URL", api.baseUrl());
+      env.put("OTB_ADVICE_MODEL", "claude-opus-5-5");
+
+      final AdviceSource source = source(AdviceSettings.on());
+      for (int i = 0; i < 3; i++) {
+        source.answer(question(Adviser.APP, "Question " + i + "?"));
+        assertEquals(Optional.empty(), source.unavailable());
+      }
+      assertTrue(log().contains("no daily limit (spent today $0.00)"), log());
+      // The day's sum is still counted, and a restart carries it.
+      source(AdviceSettings.on());
+      assertTrue(log().contains("no daily limit (spent today $12.00)"), log());
+    }
+  }
+
+  @Test
   void theDailyLimitOfTheOwnerClosesAdvice() throws Exception {
     try (FakeAnthropicApi api = new FakeAnthropicApi()) {
       // 1200 tokens read and 80 written are about 0.6 cents at the prices of the default model.

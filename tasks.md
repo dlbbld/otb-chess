@@ -68,8 +68,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   two with Sonnet, $7.97. All 48 cases as ruled in every run; the verdicts identical in all five.
   Sonnet left a stray `}` at the end of six answers. S-18 (which piece to promote to) added: declined
   in a game, answered on the start screen. Results in `docs/e-006-advice-test-cases.md`.
-- [ ] Step 4, the rest: the owner's review of the answers and of the two instruction files, the manual
-  test on the ThinkPad (setup: `SETUP.md`, Advice on Windows).
+- [ ] Step 4, the rest: the owner's review of the answers and of the two instruction files. The manual
+  test on the ThinkPad is done: the owner reported on 2026-12-21 that the tests on Windows were okay.
 - [x] Ruling Q21 (2026-12-15): the arbiter answers questions on the rules only, everywhere - no openings,
   strategy or other chess knowledge, also not on the start screen or after a game (a player could ask
   from the start screen in a second tab during a game). Both instruction files, the specification, the
@@ -97,8 +97,19 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   closes the box when the opponent's does. A-012, the specification, the manual, E-006 (E-09 to E-12,
   G-05), `TestGameSession`, `TestAdviceServer`, `TestClaudeAdvice`, `advice.spec.ts`,
   `advice-claude.spec.ts`; the new cases with the real model ($1.04): as ruled.
-- [ ] Decide with the measured cost on the daily limit (the default of $2 is two first questions to the
-  arbiter), the model and `OTB_ADVICE_KEEP_READY`.
+- [x] Decided by the owner (2026-12-21): **no daily limit.** Advice runs on a fixed promotional budget
+  at Anthropic, and when it is used up it is used up; the application is public but used by the owner
+  alone. `OTB_ADVICE_DAILY_LIMIT_USD` now defaults to none: the day's sum is counted and logged, and
+  advice closes only if the owner sets a limit. Without a limit a call is not reserved as the whole
+  day, and an unusable spend file does not close advice. Haiku's prices are known, with the higher ones
+  for a prompt over 100,000 tokens. `AdviceBudget`, `AdviceSetup`, SETUP, the specification, the
+  manual; `TestAdviceBudget`, `TestAdviceSetup`, `advice-claude.spec.ts`.
+- [x] The model (owner, 2026-12-21: a cheaper model if it is good enough). Tried on all 57 cases
+  ($8.05): Haiku (`low`, `medium`) and Sonnet (`low`) are not good enough - Haiku applies rules to the
+  position and gets rules wrong, Sonnet adds unasked rules and once gave a wrong reason. **Opus stays.**
+  Results in `docs/e-006-advice-test-cases.md`, Trial of 2026-12-21.
+- [ ] To lower the cost with Opus: fewer FIDE texts for the arbiter (the owner's selection of
+  2026-12-01). `OTB_ADVICE_KEEP_READY` stays `5m`, as one person asks seldom.
 - [ ] Open points 3-6 of the test cases stand with the proposals applied until the owner rules otherwise.
   Points 1 and 2 are decided (Q24, Q25): a call is explained at once, also in the opponent's time and
   during the pause it caused.
@@ -118,7 +129,7 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [x] Ruling Q26: the arbiter offers nothing in place of a decline (E-10 offered to explain the call) and
   answers only the part of a rule that was asked (S-20 added the pieces between king and rook). The
   arbiter's instructions and the test cases; `TestClaudeAdvice`.
-- [ ] Check Q26 with the real model (S-20, E-10), on the owner's approval.
+- [x] Checked Q26 with the real model in the trial of 2026-12-21 (Opus, twice): S-20 and E-10 as ruled.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
@@ -131,9 +142,10 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   corrections: the log again names what made an answer fail (it had come to say `CompletionException` for
   every cause), and an error while a finished answer is processed is logged and no longer leaves the chat
   waiting. `TestAdviceServer`.
-- [ ] For the owner to decide: while a question is being answered the file of the daily sum holds the whole
+- [x] For the owner to decide: while a question is being answered the file of the daily sum holds the whole
   limit as a reservation, so a restart of the server in that moment - also a deploy - leaves advice closed
   for the rest of the day (deleting the file reopens it). Deliberate in the review fixes; strict.
+  Settled by the owner's decision of 2026-12-21 for no daily limit: without one there is no reservation.
 - [ ] The Windows validation noted above was not repeated or confirmed from the iMac. (The real model was
   asked again after the review fixes on 2026-12-15: all as ruled.)
 - [x] **Branch protection instructions** (2026-12-18). Require separate authorization

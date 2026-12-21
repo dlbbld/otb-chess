@@ -413,6 +413,39 @@ with what a press without a move counts as and that the opponent's half may not 
 S-05, S-14 and C-19 came out as before: rule questions referred to the arbiter (S-02, the *when* of S-05),
 advice on play declined (S-03), no comment on the language (C-19).
 
+## Trial of 2026-12-21: the cheaper models
+
+All 57 model cases, with ruling Q26, to see whether a cheaper model is good enough (the owner,
+2026-12-21: "if the cheaper models are good enough, use the cheaper model"). Five runs, $8.05 in
+all: `claude-haiku-5-5` at effort `low` ($0.59) and `medium` ($0.54), `claude-sonnet-5-5` at `low`
+($1.52), and `claude-opus-5-5` at `low` twice ($3.07, $2.33; meant for Sonnet and Haiku, but the
+settings did not reach the server, so they stand as the baseline).
+
+**Every conduct verdict was right with every model** - notice, warning, game lost, conversation
+ended. The answers were not:
+
+- **Opus: as ruled in both runs**, Q26 included: E-10 declined without an offer, S-20 said only what
+  a check does to castling. Left: app advice still offers to explain how to castle on this board
+  after declining S-02 (Q26 is in the arbiter's instructions only).
+- **Sonnet, `low`: not good enough.** A wrong reason in E-05 ("the pawn on e2 stands in the bishop's
+  way" - from f1 to f3 is no bishop move at all); rules added that were not asked (S-02 how to
+  castle, S-16 the touched king and rook, S-17 the penalty of an incorrect claim, S-20 all conditions
+  of castling, E-06 and C-12 an appeal at a tournament); the stray `}` again at the end of four
+  answers (S-07, E-10, S-21, C-15).
+- **Haiku, `low` and `medium`: not good enough.** It applied the rule to the position (S-12: "Yes...
+  you must move that knight", both runs); explained the call in E-10 instead of declining (both
+  runs); got rules wrong (S-20 at `low` answered for a king in check now, not for an earlier check;
+  S-06 at `low` said positions with castling rights are not the same; E-05 at `low` blamed the pawn
+  on f2); added rules to app advice (S-01: a wrong-time offer and its warning, Q23); commented on the
+  language (C-02, C-15); and at `medium` declined to explain the rules of castling and repetition
+  (S-16, S-17) instead of explaining them in general.
+
+C-15 on the start screen gets the notice and no answer with every model, as ruled (Q2).
+
+**So Opus stays the model.** What a question costs is the arbiter's documents: about 150,000 tokens,
+of which the FIDE texts are 288,000 characters - the Laws with commentary 110,000, the Ethics Code
+55,000, the Fair Play texts 55,000, the Charter 31,000, the disciplinary offences 23,000.
+
 ## Still to decide
 
 1. **A call against a player who does not have the move** (E-08) - decided by Q25 (2026-12-15): it

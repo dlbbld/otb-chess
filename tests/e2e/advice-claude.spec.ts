@@ -342,6 +342,32 @@ test('at the daily limit of the owner advice closes, and a restart does not open
   }
 });
 
+test('without a daily limit of the owner advice stays open, however much it costs', async ({ browser }) => {
+  // Every answer of this stand-in reports a million tokens read: four dollars at the prices of the model,
+  // twice the daily limit that applied before the owner decided on none.
+  const costly = await startFakeAnthropic(1_000_000);
+  const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+    ANTHROPIC_BASE_URL: costly.baseURL, OTB_ADVICE_MODEL: 'claude-opus-5-5',
+    OTB_ADVICE_SPEND_FILE: `target/e2e-advice-no-limit-${Date.now()}.txt` });
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    for (const question of ['One?', 'Two?', 'Three?']) {
+      await ask(page, question);
+      await expect(messages(page).last()).toHaveText(`Answer to: ${question}`);
+    }
+    await expect(textBox(page)).toBeVisible();
+    await page.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(page)).toBeVisible();
+    await expect(notice(page)).not.toHaveText(LIMIT);
+    expect(costly.calls).toHaveLength(3);
+  } finally {
+    await server.stop();
+    await costly.stop();
+  }
+});
+
 test('a chat has a limit of questions', async ({ browser }) => {
   const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
     ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_MAX_QUESTIONS: '2' });
@@ -495,15 +521,28 @@ test('a slow provider cannot extend the user-facing deadline with a retry', asyn
   } finally { release(); await server.stop(); }
 });
 
-test('an unusable spend-file path closes advice before a paid request', async ({ browser }) => {
+test('with a daily limit an unusable spend-file path closes advice before a paid request', async ({ browser }) => {
   const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
-    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_SPEND_FILE: 'target' });
+    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_SPEND_FILE: 'target', OTB_ADVICE_DAILY_LIMIT_USD: '5' });
   try {
     const page = await newPage(browser, server);
     await page.goto('/');
     await page.locator('#appAdviceBtn').click();
     await expect(notice(page)).toHaveText(LIMIT);
     expect(fake.calls).toHaveLength(0);
+  } finally { await server.stop(); }
+});
+
+test('without a daily limit an unusable spend-file path does not close advice', async ({ browser }) => {
+  const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+    ANTHROPIC_BASE_URL: fake.baseURL, OTB_ADVICE_SPEND_FILE: 'target' });
+  try {
+    const page = await newPage(browser, server);
+    await page.goto('/');
+    await page.locator('#appAdviceBtn').click();
+    await ask(page, 'How do I flip the board?');
+    await expect(messages(page).last()).toHaveText('Answer to: How do I flip the board?');
+    expect(fake.calls).toHaveLength(1);
   } finally { await server.stop(); }
 });
 

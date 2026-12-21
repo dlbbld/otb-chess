@@ -34,7 +34,8 @@ import io.github.dlbbld.otbchess.advice.NotConnectedAdvice;
  * {@code OTB_ADVICE_EFFORT} - low, medium or high (default low); {@code OTB_ADVICE_TIMEOUT_MS} - how long an answer
  * is waited for; {@code OTB_ADVICE_KEEP_READY} - {@code 5m} (default) or {@code 1h}: how long the API keeps the
  * advisers' documents ready between questions.</li>
- * <li>{@code OTB_ADVICE_DAILY_LIMIT_USD} - what the advisers may cost in a day (default 2);
+ * <li>{@code OTB_ADVICE_DAILY_LIMIT_USD} - what the advisers may cost in a day (default: no limit, the day's sum is
+ * only counted);
  * {@code OTB_ADVICE_PRICE_INPUT}, {@code _OUTPUT}, {@code _CACHE_READ}, {@code _CACHE_WRITE} - the prices in US dollars
  * per million tokens, where they differ from those known for the model; {@code OTB_ADVICE_SPEND_FILE} - where the
  * day's sum is kept.</li>
@@ -76,17 +77,22 @@ final class AdviceSetup {
 
     final AdviceBudget.Prices listed = AdviceBudget.Prices.of(model.model());
     final AdviceBudget.Prices known = model.keepAnHour() ? listed.keptAnHour() : listed;
-    final AdviceBudget.Prices prices = new AdviceBudget.Prices(number(env, "OTB_ADVICE_PRICE_INPUT", known.input()),
-        number(env, "OTB_ADVICE_PRICE_OUTPUT", known.output()),
-        number(env, "OTB_ADVICE_PRICE_CACHE_READ", known.cacheRead()),
-        number(env, "OTB_ADVICE_PRICE_CACHE_WRITE", known.cacheWrite()));
-    if (!AdviceBudget.Prices.isKnown(model.model()) && prices.equals(known)) {
+    // The owner's prices, where given, hold for every length of prompt; the known ones may differ for a long prompt.
+    final boolean ownPrices = List.of("OTB_ADVICE_PRICE_INPUT", "OTB_ADVICE_PRICE_OUTPUT",
+        "OTB_ADVICE_PRICE_CACHE_READ", "OTB_ADVICE_PRICE_CACHE_WRITE").stream()
+        .anyMatch(name -> text(env, name, null) != null);
+    final AdviceBudget.Prices prices = !ownPrices ? known
+        : new AdviceBudget.Prices(number(env, "OTB_ADVICE_PRICE_INPUT", known.input()),
+            number(env, "OTB_ADVICE_PRICE_OUTPUT", known.output()),
+            number(env, "OTB_ADVICE_PRICE_CACHE_READ", known.cacheRead()),
+            number(env, "OTB_ADVICE_PRICE_CACHE_WRITE", known.cacheWrite()));
+    if (!AdviceBudget.Prices.isKnown(model.model()) && !ownPrices) {
       System.err.println("[advice] no prices are known for the model " + model.model()
-          + ": the daily limit counts with the highest known prices. Set OTB_ADVICE_PRICE_INPUT, _OUTPUT,"
+          + ": the day's sum counts with the highest known prices. Set OTB_ADVICE_PRICE_INPUT, _OUTPUT,"
           + " _CACHE_READ and _CACHE_WRITE.");
     }
     final AdviceBudget budget = new AdviceBudget(
-        number(env, "OTB_ADVICE_DAILY_LIMIT_USD", AdviceBudget.DEFAULT_DAILY_LIMIT_USD), prices, clock,
+        number(env, "OTB_ADVICE_DAILY_LIMIT_USD", AdviceBudget.NO_LIMIT), prices, clock,
         Path.of(text(env, "OTB_ADVICE_SPEND_FILE", DEFAULT_SPEND_FILE)));
 
     final List<AdviceKnowledge.Document> app = AdviceKnowledge.app();
@@ -104,9 +110,11 @@ final class AdviceSetup {
     arbiter.addAll(fide);
 
     System.out.println(String.format(Locale.ROOT,
-        "[advice] connected: %s, daily limit $%.2f (spent today $%.2f); app advice knows %d documents (%,d"
+        "[advice] connected: %s, %s (spent today $%.2f); app advice knows %d documents (%,d"
             + " characters), the arbiter %d (%,d characters, %d of them FIDE texts)",
-        model, budget.dailyLimitUsd(), budget.spentTodayUsd(), app.size(), AdviceKnowledge.size(app), arbiter.size(),
+        model, budget.hasLimit() ? String.format(Locale.ROOT, "daily limit $%.2f", budget.dailyLimitUsd())
+            : "no daily limit",
+        budget.spentTodayUsd(), app.size(), AdviceKnowledge.size(app), arbiter.size(),
         AdviceKnowledge.size(arbiter), fide.size()));
     return new ClaudeAdvice(new AnthropicModel(model), budget, app, arbiter);
   }

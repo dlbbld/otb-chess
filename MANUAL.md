@@ -306,7 +306,7 @@ Advice is requested first, as you would raise your hand at a board: click the ic
 
 **Offensive language** towards the arbiter or about your opponent is penalised by the arbiter: a notice, then a warning, then the loss of the game; a gross insult loses the game at once.
 
-**Your data.** The questions are answered by an AI model (Claude, by Anthropic): what you write, and for the arbiter the record of your game, is sent there for the answer, without your address or other data about you. Do not enter personal data. The chat is kept only in the memory of the server, for your browser tab; **Delete chat** deletes it at once, and it is deleted after 30 minutes without use. Advice may be closed when the host's daily limit is reached.
+**Your data.** The questions are answered by an AI model (Claude, by Anthropic): what you write, and for the arbiter the record of your game, is sent there for the answer, without your address or other data about you. Do not enter personal data. The chat is kept only in the memory of the server, for your browser tab; **Delete chat** deletes it at once, and it is deleted after 30 minutes without use. Advice may be closed if the host has set a daily limit and it is reached.
 
 ## Things that may look odd
 
