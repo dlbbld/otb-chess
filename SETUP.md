@@ -351,7 +351,7 @@ At the start the log (`app.log`) names the model, the limit, what was spent toda
 the documents - never the key:
 
 ```text
-[advice] connected: model claude-opus-5-5, effort low, documents kept ready for five minutes, daily limit $2.00 (spent today $0.00); app advice knows 4 documents (169,775 characters), the arbiter 12 (446,488 characters, 10 of them FIDE texts)
+[advice] connected: model claude-opus-5-5, effort low, documents kept ready for five minutes, no daily limit (spent today $0.00); app advice knows 4 documents (169,775 characters), the arbiter 12 (446,488 characters, 10 of them FIDE texts)
 ```
 
 **What a question costs.** Nearly all of it is the documents that go along with every question:
@@ -364,12 +364,12 @@ iMac. Measured on 2026-12-01 with `claude-opus-5-5`, effort `low`, on 48 questio
 | A further question while the documents are kept ready | $0.02 | $0.03 to $0.05 |
 | Time to the answer | 1 to 4 seconds | 1 to 8 seconds |
 
-With the default daily limit of $2 that is two first questions to the arbiter. With
-`OTB_ADVICE_KEEP_READY=1h` a first question costs 1.6 times as much (about $0.48 and $1.20, not
+With `OTB_ADVICE_KEEP_READY=1h` a first question costs 1.6 times as much (about $0.48 and $1.20, not
 measured) and every question in the following hour the low price. That pays as soon as an adviser
 is asked a second time in an hour, but not within five minutes. Fewer or shorter texts, or a
-cheaper model, lower the cost; whether a cheaper model still judges well is for the test set to
-show.
+cheaper model, lower the cost. The test set of 2026-12-21 showed that `claude-sonnet-5-5` and
+`claude-haiku-5-5` do not answer well enough: they add rules that were not asked, apply rules to the
+position or get them wrong (`docs/e-006-advice-test-cases.md`).
 
 **Data protection.** With the advisers connected, a question, the conversation before it and - for
 the arbiter - the record of the game are sent to Anthropic. No address or other data of the
