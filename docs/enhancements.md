@@ -162,7 +162,7 @@ Separate options for the opponent's sounds, a control during the game, a volume 
 
 ## E-005 — Free placement of the pieces and J'adoube
 
-**Status**: Draft requirement, dictated by the owner on 2026-11-25 and written down the same day; the measure was replaced by the owner's inner circle later that day, and the open points were decided one by one in the same conversation. Reviewed on 2026-11-25. Built since 2026-11-26 and on by default: the capture that begins with the opponent's piece, the binding of an own piece let go unclearly, and J'adoube with its two ladders (see section 8 of the plan). Described since 2026-12-01 in `SPECIFICATION.md` (*Free Placement of the Pieces and J'adoube*), `MANUAL.md`, `CHANGELOG.md` and `fide-deviations.md` (D-004, A-012, A-013); the fuzzer's modes for free placement since the same day. A change requested by the owner on 2026-12-21 (*Change requested on 2026-12-21*, below) is written down and not built. Written against the released `main` at 0.4.0; `jadoube` now holds 0.5.1. The implementation plan is [`e-005-implementation-plan.md`](e-005-implementation-plan.md) (reviewed draft of 2026-11-25). The four rulings it asked about were decided by the owner on 2026-11-25 and are written into this entry, as are its two corrections (three squares, requirement 4). Where the owner's words left a choice, the reading taken is marked *(reading)*. The percentage is the owner's first value and is expected to change.
+**Status**: Draft requirement, dictated by the owner on 2026-11-25 and written down the same day; the measure was replaced by the owner's inner circle later that day, and the open points were decided one by one in the same conversation. Reviewed on 2026-11-25. Built since 2026-11-26 and on by default: the capture that begins with the opponent's piece, the binding of an own piece let go unclearly, and J'adoube with its two ladders (see section 8 of the plan). Described since 2026-12-01 in `SPECIFICATION.md` (*Free Placement of the Pieces and J'adoube*), `MANUAL.md`, `CHANGELOG.md` and `fide-deviations.md` (D-004, A-012, A-013); the fuzzer's modes for free placement since the same day. A change requested and decided by the owner on 2026-12-21 (*Change requested on 2026-12-21*, below) is written down and not built. Written against the released `main` at 0.4.0; `jadoube` now holds 0.5.1. The implementation plan is [`e-005-implementation-plan.md`](e-005-implementation-plan.md) (reviewed draft of 2026-11-25). The four rulings it asked about were decided by the owner on 2026-11-25 and are written into this entry, as are its two corrections (three squares, requirement 4). Where the owner's words left a choice, the reading taken is marked *(reading)*. The percentage is the owner's first value and is expected to change.
 
 **Relation to the Laws**: this entry is the path to compliance for [D-004](fide-deviations.md#d-004--jadoube--piece-adjustment) (FIDE 4.2.1, 4.2.2). The ruling on unclear placement is arbiter policy: [A-012](fide-deviations.md#a-012--a-piece-that-is-not-clearly-on-a-square). J'adoube at the wrong time and adjusting without J'adoube are [A-013](fide-deviations.md#a-013--jadoube-at-the-wrong-time-and-adjusting-without-jadoube).
 
@@ -253,49 +253,100 @@ A move that ends the game without a clock press today (checkmate, stalemate, …
 
 ### Change requested on 2026-12-21
 
-**Status**: requirement, not built. Dictated by the owner on 2026-12-21 after a pause in the work, and written down the same day. It changes the measure, the owner's decision Q1 of 2026-11-25 and the ruling on adjusting without J'adoube. The questions at the end are open; nothing below is decided beyond what the owner said. Where this section and the sections above disagree, this section is the owner's later word, but it applies only once the open questions are answered and it is built.
+**Status**: requirement, not built. Dictated by the owner on 2026-12-21 after a pause in the work, and decided point by point in the same conversation. It changes the measure, the owner's decision Q1 of 2026-11-25, the ruling on handling a piece after the move, and what happens when pieces overlap. Where this section and the sections above disagree, this section is the owner's later word; it applies once it is built. Passages marked *(reading)* or *(proposal)* are the writer's and were not confirmed one by one. What is still open stands at the end.
 
-**R1 — A piece that is assigned to a square but not inside it.**
+**The measure: three zones**
 
-- Between a clear and an unclear placement there is a **margin**: the piece is off its square, but it can still be assigned to that square by a measure.
-- The move is made with the piece on that square.
-- After the move the arbiter intervenes: the piece is clearly assigned to that square, but the player should place it inside the square. The piece need not be centred; its area (the inner circle) only has to lie inside the square.
-- *Today*: there is one line. An inner circle inside the square is clear and gets no remark, however far off the centre the piece is; an inner circle over a border by a single unit is unclear (see *The measure: the inner circle*). The first draft of this entry had lines at 80% and 60% with a "sloppy" placement that the arbiter only reminded of; the inner circle replaced it on 2026-11-25. R1 brings back a measure with three zones: inside the square, assigned to the square, between squares.
+The inner circle is the **foot** of the piece: the part that stands on the board (a radius of 14 pixels on a square of 64). The images of two pieces may overlap, as the heads of real pieces do. Their feet may not.
 
-**R2 — A piece between two squares.**
+- **Inside the square**: the foot lies completely inside one square. There is nothing to say, however far off the centre the piece is.
+- **On the square, but over the line** (R1): the foot reaches over a border by at most **about a quarter of its width**, about 7 pixels. The piece counts for its square.
+- **Between squares** (R2): the foot reaches farther over a border. The piece is on no square, as in an unclear placement today.
+- **The values depend on each other.** A piece that is over the line by the margin must never reach the foot of a centred piece on the neighbouring square, or that piece could not be centred with J'adoube. So the radius of the foot and the margin together must stay below half a square (today 14 + 7 = 21 of 32 pixels). The server checks this when it starts and refuses values that break it; a test pins it.
+- *(Reading)* At the rim of the board the same margin holds towards the border of the board. The exact numbers in units are for the plan.
 
-- Beyond the margin the arbiter says that the destination of the piece is not clear and asks the player to decide, naming the squares to choose from. They are also shown on the board (today the blue circles).
-- **The arbiter gives no information about legality.** He names every square the piece lies on, also one that would give an illegal move. If the player places the piece there and presses the clock, that is an illegal move, ruled on as any other.
-- *Today*: the call exists, but by Q1 (2026-11-25) the arbiter names only the squares that give a legal move, and no square when none does. R2 reverses Q1. With it the binding (*During the turn*) has to be stated again: today it binds to the legal moves that end on one of the squares. To be settled with it: the case where none of the squares gives a legal move, the square the piece came from among the squares (Q2), castling, en passant and promotion, and the fuzzer's check that whatever the arbiter tells the player is then accepted ([A-010](fide-deviations.md#a-010--a-release-and-a-touch-are-judged-in-the-order-they-happened)), which no longer holds for this call.
+**R1 — On the square, but over the line**
 
-**R3 — Adjusting without J'adoube after the move.**
+Example: White plays e2-e4 and lets go of the pawn mostly on e4, a little over the line towards e5.
 
-- Example: in the starting position White plays e2-e4, releases the pawn on e4, and then adjusts it without saying J'adoube. It is White's own time. The piece stays where it is, and White gets a warning: pieces are not adjusted without saying J'adoube.
-- The same when White, after e2-e4, adjusts the knight on b1.
-- *Today*: built as described under *J'adoube* (*Adjusting without J'adoube, after the move is made*): the call at once, a short pause, the piece stays, the move stands, also for an opponent's piece. The difference: the owner speaks of a warning, while the ladder built is admonition, warning and loss of the game at the third time.
+- **The move is made.** The pawn is on e4 and cannot go to another square any more. A move that ends the game without a clock press (checkmate, …) ends it at the release; *(reading)* there is then no call and no step on the ladder.
+- **At the clock press** the arbiter pauses the game and says: *"Your pawn is on e4. Place it inside the square."* The opponent reads: *"Your opponent's pawn is on e4, but not inside the square."* Not at the release: until the clock press the player can still correct the placement with J'adoube.
+- **The clock does not pass to the opponent.** The player places the piece inside the square on their own running clock and presses again. The piece need not be centred. The arbiter does not place it for the player.
+- A press with the piece still over the line: the same call again, and it counts again.
+- **Correcting the piece the arbiter named needs no J'adoube** and is no adjustment: it is done at the arbiter's request. Any other piece that is handled is ruled on as usual.
+- A ladder of its own with **five steps** (see *The ladders*).
+- **The turn passes only when every piece stands inside its square.** So at the start of every turn all feet are inside their squares, and an overlap during a turn can only be caused by the player to move.
 
-**R4 — An adjustment or a displacement.**
+**R2 — Between squares**
 
-- A shift of a piece on its square after the move counts as an **adjustment only if the piece stands better centred than before** the shift.
-- A shift that leaves the piece less well centred is a **displacement**, not an adjustment: the player gets a warning that pieces are not to be moved off their square, in place of the warning of R3. As long as the inner circle stays inside the square (with the margin of R1 near enough to the centre) the piece is still on its square.
-- The owner: this is a rather unusual case, and not all such cases can be caught.
-- *Today*: every shift that leaves the piece clearly on the same square is adjusting without J'adoube, whether the piece ends better or worse centred; nothing compares with where it stood before (`PlacementBoard.Release.shifted`). A shift that takes the piece over a border gets no call at once; it is the unclear placement at the clock press and counts on that ladder. A piece moved to another square after the move gets no call at once either; the clock press rules on the board as it then is.
+The call at the clock press stays as it is, with its pause, the correction on the running clock and its ladder. What changes is which squares the arbiter names.
 
-**Open questions**
+- **The arbiter says nothing about legality.** If at least one of the squares the piece lies on gives a legal move, he names every one of them that is free or holds an opponent's piece - not only the legal ones. Check, pins and the way the piece moves are not looked at. A player who chooses a square that gives no legal move and presses the clock has made an illegal move, ruled on as any other. This replaces Q1. Example: c4 and d4 are free and only Bc4 is legal; the call is *"… Place it on c4 or on d4 …"*.
+- **A square on which an own piece stands is not named**: everybody sees that the piece cannot stand there. Example: the bishop from f1 between c4 and d3, with an own pawn on d3: only c4 is named.
+- **None of the squares gives a legal move**: no square is named, and the release binds to nothing, as today. The player decides alone: one of the squares, which is an illegal move at the clock press, or another legal move with the piece. Example: the bishop from c1 between c4 and d4, which it cannot reach.
+- **The square the piece came from is among the squares**: as today (Q2). The release binds to nothing and no square is named. The pawn from e2 let go between e2 and e3 is touched; e2-e3 and e2-e4 both remain.
+- **The bound piece placed clearly on another square**: the second call of today, which names the squares the piece was let go between and asks the player to decide for one of them.
+- The ladder stays at **three steps**. Its option leaves the entry screen (see *The ladders*).
 
-1. R1: when does the arbiter intervene, at the release or at the clock press? Does the game pause for it, does it count on a ladder, and must the player correct the placement before the clock press, or is it a remark and the move stands as it is?
-2. R1: how wide is the margin, that is, how far may the inner circle reach over the border while the piece is still assigned to its square?
-3. R2: when none of the squares gives a legal move, are they still all named, the player then having no way to follow the call without an illegal move? And when the square the piece came from is among them (Q2: today the release binds to nothing)?
-4. R3 and R4: a warning every time, or a ladder ending in the loss of the game as built?
-5. R4: "better centred" measured how - the distance of the piece's centre to the centre of its square? A shift that changes nothing measurable, or by a unit or two, is nothing?
-6. R4: does "better centred" also apply to an adjustment after saying J'adoube: is an announced adjustment that leaves the piece worse centred undone, accepted, or a displacement?
-7. R4: before the move is made a shift on the square is a touch today. Does that stay?
-8. R1 and R4 together: a shift after the move that ends in the margin of R1, or across a border, or on another square - which call?
-9. The wording of the new calls (R1, R2 and the displacement of R4).
+**After the move is made: handling a piece without J'adoube (R3, R4)**
+
+After the move is made - e2-e4 is released and only the clock press is left - the arbiter intervenes **at once** when the player handles a piece without J'adoube: the piece that was moved, another own one, or one of the opponent. He judges what happened to the piece, not what the player meant.
+
+| What the hand did | The call | Ladder |
+|---|---|---|
+| **Touched**: picked up, or shifted by up to about 5 pixels | *"You cannot touch pieces without saying J'adoube."* | R3 |
+| **Adjusted**: shifted farther, ending nearer the centre of its square | *"You cannot adjust pieces without saying J'adoube."* The piece stays. | R3 |
+| **Displaced**: shifted farther, ending farther from the centre but still on its square | *"You may not displace pieces."* The piece stays. | R4 |
+| **Pushed off its square**: more than the margin over the line, or onto another square | *"You may not displace pieces. Put your knight back on b1."* | R4 |
+| **The moved piece let go between squares** (the pawn from e4 between e4 and e5) | *"You have already released your pawn on e4. Put it back on e4."* | R4 |
+
+- **R3** - touching or adjusting without J'adoube - is the lesser offence: a ladder of its own with **five steps**.
+- **R4** - displacing - is unsporting, there is no reason to do it: a ladder of its own with **three steps** (admonition, warning, loss of the game).
+- The call for a displacement does not mention J'adoube: J'adoube would not have allowed it either.
+- **Before the move is made** nothing changes: a piece that is picked up is touched and must be moved or captured, as today.
+- *(Reading)* A displaced piece that ends over the line by no more than the margin stays there and is called at the clock press as R1.
+- **Relation to the Laws**: touch-move ends when the move is made. Intervening against a touch after the move is arbiter policy and belongs in [A-013](fide-deviations.md#a-013--jadoube-at-the-wrong-time-and-adjusting-without-jadoube).
+
+**Pieces do not act on each other; a piece knocked off**
+
+- **Nothing is pushed and nothing falls.** A piece is lifted, carried in the air and set down. The path of the mouse in between does not count: a bishop carried over f7 and back has touched nothing on f7.
+- **Two feet never overlap on the board.** A piece set down so that its foot overlaps the foot of another piece, without standing on that piece's square, has knocked that piece off: it goes to the side of the board. The arbiter intervenes **at once**: *"You knocked your pawn off d3. Put it back on d3."* For a piece of the opponent: *"You knocked your opponent's pawn off d3. Put it back on d3."* The knocked-off piece is not captured.
+- Even an accident, repeated, disturbs the opponent: a ladder of its own with **five steps**.
+- The rule is the same for both colours. It can only hit the player who caused the overlap, because every piece stands inside its square when a turn begins.
+- **A piece set down on the square of another piece** is what it is today: on an opponent's piece it is the capture, which mirrors a capture made with one hand; on an own piece (Ra1-a2 in the starting position) the own piece goes to the side and the clock press is an illegal move.
+- This replaces, under *Captures and overlapping pieces*, the piece let go over an occupied square that removes nothing and lies on top.
+
+**J'adoube**
+
+- **An adjustment that leaves the piece worse centred is undone**, like one that does not end on its square today: the piece lies again where it lay, without penalty. J'adoube is for straightening pieces.
+- **An adjustment that would make two feet overlap is undone** in the same way. Nothing is pushed. The player straightens the pieces in the order a hand would: J'adoube, the piece in the way; J'adoube again, the other piece.
+- **In a pause** the button stays usable, and the arbiter answers a press: the game is paused, and pieces cannot be adjusted while it is paused; they can be adjusted when the game goes on. *(Proposal)* It arms nothing and costs no step on a ladder. Today the server ignores the press and the page shows nothing.
+- Resigning stays possible in a pause, as today.
+
+**The ladders**
+
+| Ruling | Steps |
+|---|---|
+| R1: on the square, but over the line | five |
+| R2: between squares | three, as today |
+| R3: touching or adjusting without J'adoube, after the move | five |
+| R4: displacing a piece, after the move | three |
+| A piece knocked off | five |
+| J'adoube in the opponent's time | three, as today |
+
+- Each ladder is separate, per player for the whole game.
+- **Five steps**: the call; the call; the call with the notice that the next time is a warning; the warning that the next time loses the game; the loss of the game.
+- **No setting on the entry screen.** The numbers are fixed defaults. *Number of unclear placements causing game loss* leaves the entry screen; the entry screen keeps only the most important settings. The numbers must be changeable for testing, not by the player. A screen for such settings may come later.
+
+**Still open**
+
+1. **A shift after the move that ends as far from the centre as before** (more than about 5 pixels, neither nearer nor farther). The owner: a click is a touch; moving a piece around should be answered with "do not move your pieces around"; to be looked at. *(Proposal)* It is a displacement (R4): the piece is not better placed, and the call *"You may not displace pieces."* says exactly that.
+2. **The wording of the answer to J'adoube in a pause.** *(Proposal)* *"The game is paused. You cannot adjust pieces while the game is paused. You can adjust them when the game continues."* The owner also wants the player pointed to the arbiter to say what the problem is; whether that is part of the text depends on the arbiter's advice, which is built on the branch `advice` and not here.
+3. **For the plan**, the writer's and not discussed: the exact margin and the limit of a touch in units; the order at the clock press (between squares, over the line, then the move) and a piece over the line in an illegal move; whether the call for a knocked-off piece pauses the game like the other calls made at once, and what follows when the player captures the knocked-off piece instead of putting it back; the texts of the five steps; how the numbers of the ladders are changed for testing.
 
 ### Open points
 
-No ruling of the first version is open; the change requested on 2026-12-21 (above) has its own open questions. The four found while writing the implementation plan (whether the arbiter may name a square that gives no legal move, a piece let go across the border of its own square, a second unclear release on other squares, an unclear placement of an opponent's piece) were decided by the owner on 2026-11-25 by accepting the proposals of the plan as they stood. The owner decided the earlier open points on the same day; the last five (area of the piece, edge of the board, the two J'adoube ladders, no limit on J'adoube, promotion and the like) also by accepting the proposals as they stood. The passages marked *(reading)* or *(proposed)* here, and the details marked *(proposal)* in section 2 of the plan, are the writer's and were not confirmed one by one.
+No ruling of the first version is open; what the change requested on 2026-12-21 leaves open stands at the end of that section (above). The four found while writing the implementation plan (whether the arbiter may name a square that gives no legal move, a piece let go across the border of its own square, a second unclear release on other squares, an unclear placement of an opponent's piece) were decided by the owner on 2026-11-25 by accepting the proposals of the plan as they stood. The owner decided the earlier open points on the same day; the last five (area of the piece, edge of the board, the two J'adoube ladders, no limit on J'adoube, promotion and the like) also by accepting the proposals as they stood. The passages marked *(reading)* or *(proposed)* here, and the details marked *(proposal)* in section 2 of the plan, are the writer's and were not confirmed one by one.
 
 ### Not part of this
 

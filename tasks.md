@@ -96,10 +96,18 @@ merged `fixes-and-improvements`.
   squares names every square, legal or not (reverses Q1); R3 adjusting without J'adoube after the move gets a
   warning (built, with a ladder ending in loss); R4 a shift counts as an adjustment only if the piece ends better
   centred, otherwise it is a displacement with a warning of its own.
-- [ ] Owner answers the nine open questions of the change of 2026-12-21.
-- [ ] Then: amend the implementation plan, build R1, R2 and R4 (and R3 if the ladder changes) with Java and
-  browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`, `fide-deviations.md` (A-012, A-013) and
-  `CHANGELOG.md` up to date.
+- [x] Owner answers the open questions of the change of 2026-12-21 (the same day, recorded in E-005): three
+  zones of the measure with a margin of about a quarter of the foot; R1 called at the clock press, the turn does
+  not pass until the piece is inside its square, five steps; R2 names every free or opponent-held square without
+  a word on legality, three steps; after the move a touch or an adjustment without J'adoube (five steps) and a
+  displacement (three steps) are called at once; a piece whose foot is overlapped is knocked off and called at
+  once (five steps); nothing is pushed; no ladder has a setting, the option for unclear placements leaves the
+  entry screen; J'adoube in a pause is answered by the arbiter.
+- [ ] Owner decides what E-005 still lists as open: a shift after the move that ends as far from the centre as
+  before, and the wording of the answer to J'adoube in a pause.
+- [ ] Amend the implementation plan for the change of 2026-12-21, with the details E-005 leaves to it.
+- [ ] Build the change with Java and browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`,
+  `fide-deviations.md` (A-012, A-013) and `CHANGELOG.md` up to date.
 
 ## 0.5.1 — Quick Restart
 
