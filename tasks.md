@@ -91,6 +91,15 @@ merged `fixes-and-improvements`.
 - [x] Two more faults of the same kind, found while checking the review (2026-12-01): a page that comes back
   inside the pause for a call stays locked and reads the call (a known gap until now), and a call that came with
   a draw offer no longer tells the opponent of a clock press.
+- [x] Write down the owner's change of 2026-12-21 in E-005 (*Change requested on 2026-12-21*): R1 a margin in
+  which a piece off its square is still assigned to it, with a call to place it inside; R2 the call between two
+  squares names every square, legal or not (reverses Q1); R3 adjusting without J'adoube after the move gets a
+  warning (built, with a ladder ending in loss); R4 a shift counts as an adjustment only if the piece ends better
+  centred, otherwise it is a displacement with a warning of its own.
+- [ ] Owner answers the nine open questions of the change of 2026-12-21.
+- [ ] Then: amend the implementation plan, build R1, R2 and R4 (and R3 if the ladder changes) with Java and
+  browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`, `fide-deviations.md` (A-012, A-013) and
+  `CHANGELOG.md` up to date.
 
 ## 0.5.1 — Quick Restart
 
