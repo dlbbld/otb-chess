@@ -352,3 +352,54 @@ As in E-005: playing by touch on a phone, and any change to the rulings that exi
 - The loss for unclear placements says that the limit was reached.
 
 Nothing of section 4 is left unbuilt.
+
+---
+
+## 9. The change of 2026-12-21
+
+The owner's change is written down in E-005 (*Change requested on 2026-12-21*). This section says how it is built and decides the details E-005 leaves to the plan. They are the writer's and marked *(plan)*.
+
+### 9.1 The measure
+
+- **Margin** *(plan)*: a quarter of the width of the foot is half its radius, **113 units** (7 pixels). `PlacementMeasure.marginFor(radius)`.
+- **Three zones**, by the distance of the centre to the nearest border of its square: at least the radius (226) - *inside*; at least radius minus margin (113) - *on the square, over the line*; less - *between squares*. Towards the border of the board the same numbers hold.
+- In the code a piece that is on its square stays `CLEAR`, with a new flag `inside`; `UNCLEAR` is a piece between squares. So everything that asks "on which square" is unchanged, and only the R1 call reads the flag.
+- `PlacementMeasure.verify(radius, margin)` refuses values with radius + margin of half a square or more. The server calls it when it starts.
+- **Two feet overlap** when their centres are less than two radii apart; touching is no overlap. `PlacementMeasure.overlap`.
+- **A touch** *(plan)*: a shift of at most **80 units** (5 pixels). The page sets a piece down exactly where it lay when the mouse travelled 4 pixels or less, as before.
+- **Nearer the centre**: the squared distance of the piece's centre to the centre of its square, before and after, in whole numbers.
+- The pages are sent the margin with the radius (`placementMargin`) and measure as the server does (`placement.js`); the shared sample file has the new zone.
+
+### 9.2 The placement layer (`PlacementBoard`)
+
+- A release says what the hand did to a piece that stood on a square (`Release.handling`): touched, adjusted, moved around, displaced, or pushed off its square (between squares, on another square, off the board), with the square it stood on. The rules use it only after the move is made.
+- **A piece knocked off**: after a release, every other piece whose foot the released piece overlaps leaves the board. If it counted on a square it *keeps counting there* for the rules (`knockedOff`), so the position does not change and nothing looks captured; it is shown at the side. It is back when a piece of its kind from the side is placed on that square. A piece placed on that square instead captures it, as a piece standing there. A knocked-off piece that counted on no square (already captured for the rules, or a piece from the side let go between squares) simply goes to the side.
+- A piece placed on the square of another piece is not a knock-off (E-005): the capture of today, or the own piece that goes to the side.
+- While a position is restored by hand nothing is ruled on: an overlapped piece goes to the side and has to be put back like any other.
+- **J'adoube** (`adjust`): undone also when the piece would end farther from the centre than it was, or with its foot over another foot.
+- **Pieces the arbiter asked to be corrected** (`excuse`): the pieces named in an R1 call and a piece that has to be put back. Handling them is not ruled on until they stand on their square again, or the turn ends.
+- A restored position keeps a piece that is on its square, also over the line; it is called at the next clock press.
+
+### 9.3 The rules (`GameSession`, `ArbiterEngine`)
+
+- **Order at the clock press** *(plan)*: a piece between squares (R2, counted); a bound piece on a square it is not bound to; a knocked-off piece that is not back (the call again, counted again); the move as in every game; and only when the move would be accepted, a piece over the line (R1): the move is then not yet taken and the clock does not pass. So an illegal move or a touch-move violation is ruled on first, and R1 is the last gate before the turn passes.
+- **A draw offer with a move** does not pass the turn: the offer is made as in every game, and R1 follows at the clock press. A game that ends at the release ends with a piece over the line.
+- **R2**: `UnclearBinding.squares` are the squares the arbiter names: every square the piece was let go across that was free or held an opponent's piece - when at least one gives a legal move. The moves of the binding stay the legal ones. A piece placed on a named square that gives no legal move passes the second call and is an illegal move in the ordinary evaluation. Where touch-move or a move owed after a rejected claim narrows the binding, the squares stay those of the remaining moves, as before: these are obligations the arbiter imposed, not a hint on legality.
+- **After the move is made** (`ruleOnHandling`): one call for one release, at once, with the pause for a call; each part counts on its ladder. A release that is ruled on otherwise at once (a moved opponent's piece) gets that ruling only.
+- **The moved piece** is the piece of the latched move on the square that move puts it on (for castling the king and the rook).
+- **A knocked-off piece** is called at once in the same way, before and after the move is made, and pauses the game *(plan)*. Capturing a knocked-off opponent's piece by placing a piece on its square is allowed; the call that was made stands.
+- **The ladders** (`PlacementLadders`): steps 5, 3, 5, 3, 5 as in E-005. A ladder of five says in its third call *"The next time you will be warned."* and in its fourth *"Warning: the next time you lose the game."*; a ladder of three warns in its second. The numbers are set per game by the code that creates it (`GameSession.setPlacementLadders`) and by `maxUnclearPlacements` in `createGame`, which the page no longer sends: for tests, not for players.
+- **New results**: `NOT_INSIDE_SQUARE_GAME_LOST` (R1), `DISPLACED_PIECE_GAME_LOST` (R4), `KNOCKED_OFF_PIECE_GAME_LOST`. R3 keeps `ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`.
+- **J'adoube in a pause**: answered with the approved text to the player who pressed; nothing is armed or counted.
+
+### 9.4 Texts *(plan, where E-005 gives none)*
+
+- R1 with several pieces: *"Your pawn is on e4 and your knight is on f3. Place them inside their squares."*
+- Undone adjustments: *"The adjustment is undone: an adjusted piece must not stand worse than before."* and *"The adjustment is undone: the piece would stand on another piece."*
+- What the opponent reads: *"Your opponent touched a piece without saying J'adoube."*, *"… adjusted a piece without saying J'adoube."*, *"… moved a piece around on its square."*, *"… displaced a piece."*, *"… knocked a piece off the board."*
+
+### 9.5 The page and the tests
+
+- The entry screen loses *Number of unclear placements causing game loss*; the pages show no such number.
+- `RuleFuzzer`: the check that what the arbiter names is then accepted holds only for the squares that give a legal move; in the comparison of the two games nothing is handled after the move is made, because only the game with free placement rules on that.
+- Java tests for the measure, the layer, each call and each ladder; browser journeys for R1, the squares of R2, the calls after the move, a knocked-off piece and J'adoube in a pause.
