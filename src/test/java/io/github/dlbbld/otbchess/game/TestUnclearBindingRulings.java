@@ -57,7 +57,7 @@ class TestUnclearBindingRulings {
   /** The piece counting on {@code on} is let go across the border of {@code across}; it lies there from now on. */
   private List<PlacedPiece> letGoAcross(String on, Piece piece, String... across) {
     session.recordEvent(Side.WHITE, BoardEvent.releaseUnclear(sq(on), piece, squares(across), time++));
-    return List.of(new PlacedPiece(1, piece, 0, 0, sq(on), sq(on), false, squares(across)));
+    return List.of(new PlacedPiece(1, piece, 0, 0, sq(on), sq(on), false, squares(across), false));
   }
 
   private void move(String from, String to, Piece piece) {
@@ -103,7 +103,32 @@ class TestUnclearBindingRulings {
   }
 
   @Test
-  void theCallNamesOnlyTheSquareThatGivesALegalMove() {
+  void theCallNamesEveryFreeSquareAndSaysNothingAboutLegality() {
+    // The rook from a1 reaches c1, not c2. Both are free: both are named, and the arbiter does not say which one
+    // gives a legal move (the owner's change of 2026-12-21, in place of Q1).
+    start(ROOK);
+    final ArbiterResponse call = pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "c1", "c2"));
+    assertEquals("It is not clear on which square your rook is. Place it on c1 or on c2, and place your pieces more"
+        + " carefully.", call.renderedPlayerMessage());
+    assertEquals(blue("c1", "c2"), session.getBoardMarks());
+    restartClock();
+    // The rook is placed on c2, as the arbiter allowed: he does not send it to c1. It is an illegal move.
+    move("a1", "c2", Piece.WHITE_ROOK);
+    final ArbiterResponse ruling = press(with(Piece.WHITE_ROOK, "a1", "c2"), List.of());
+    assertEquals(ArbiterResponseType.ILLEGAL_MOVE, ruling.type());
+    assertEquals(1, session.getUnclearPlacementCount(Side.WHITE), "only the unclear placement counted on its ladder");
+  }
+
+  @Test
+  void aSquareThatHoldsAnOpponentsPieceIsNamedToo() {
+    // Black bishop on c2: the rook from a1 cannot capture it, but the square is named like a free one.
+    start("4k3/8/8/8/8/8/2b1K3/R7 w - - 0 1");
+    assertEquals("It is not clear on which square your rook is. Place it on c1 or on c2, and place your pieces more"
+        + " carefully.", pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "c1", "c2")).renderedPlayerMessage());
+  }
+
+  @Test
+  void theCallNamesNoSquareOnWhichAnOwnPieceStands() {
     start("4k3/8/8/8/8/8/8/R3K3 w - - 0 1"); // the king is on e1
     final ArbiterResponse call = pressUnclear(letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1"));
     assertEquals("It is not clear on which square your rook is. Place it on d1, and place your pieces more"
@@ -155,7 +180,7 @@ class TestUnclearBindingRulings {
     session.recordEvent(Side.WHITE,
         BoardEvent.releaseUnclear(sq("d1"), Piece.WHITE_ROOK, squares("f1", "g1"), time++));
     final List<PlacedPiece> rook = List.of(
-        new PlacedPiece(1, Piece.WHITE_ROOK, 0, 0, sq("d1"), sq("d1"), false, squares("f1", "g1")));
+        new PlacedPiece(1, Piece.WHITE_ROOK, 0, 0, sq("d1"), sq("d1"), false, squares("f1", "g1"), false));
     assertEquals("It is not clear on which square your rook is. It was released on d1. Place it on d1. Place your"
         + " pieces more carefully.", press(with(Piece.WHITE_ROOK, "a1", "d1"), rook).renderedPlayerMessage());
   }
@@ -165,7 +190,7 @@ class TestUnclearBindingRulings {
     start(ROOK);
     final PlacedPiece rook = letGoAcross("a1", Piece.WHITE_ROOK, "d1", "e1").get(0);
     final PlacedPiece king = new PlacedPiece(2, Piece.WHITE_KING, 0, 0, sq("e2"), sq("e2"), false,
-        squares("e2", "f2"));
+        squares("e2", "f2"), false);
     assertEquals("It is not clear on which square your rook is. Place it on d1 or on e1. It is not clear on which"
         + " square your king is. Place your pieces more carefully.",
         pressUnclear(List.of(rook, king)).renderedPlayerMessage());

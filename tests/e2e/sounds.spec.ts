@@ -109,17 +109,18 @@ test('a capture and a piece brought back from the side sound, a piece taken off 
   await expectPiece(white, 'a1', 'BLACK_PAWN');
   await expectBothHeard(white, black, 1, 0);
 
-  // A piece from the side set down on an occupied square (the queen onto the pawn).
-  await dragFromSideArea(black, 'BLACK_QUEEN', 'a1');
-  await expectPiece(white, 'a1', 'BLACK_QUEEN');
-  await expectBothHeard(white, black, 2, 0);
-
-  // A piece lifted off the board is put down beside it, not on it.
+  // A piece lifted off the board is put down beside it, not on it. (The pawn: the promotion is not
+  // complete yet, so the move is not made - once it is, the arbiter intervenes when a piece is handled.)
   await removePiece(black, 'a1');
   await expectEmpty(white, 'a1');
-  await expectBothHeard(white, black, 2, 0);
+  await expectBothHeard(white, black, 1, 0);
 
   // A piece from the side set down on an empty square.
+  await dragFromSideArea(black, 'BLACK_PAWN', 'a1');
+  await expectPiece(white, 'a1', 'BLACK_PAWN');
+  await expectBothHeard(white, black, 2, 0);
+
+  // A piece from the side set down on an occupied square (the queen onto the pawn).
   await dragFromSideArea(black, 'BLACK_QUEEN', 'a1');
   await expectPiece(white, 'a1', 'BLACK_QUEEN');
   await expectBothHeard(white, black, 3, 0);

@@ -19,6 +19,7 @@ import io.github.dlbbld.ashlarchess.board.enums.Side;
 import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.ashlarchess.board.MoveSpecification;
 import io.github.dlbbld.ashlarchess.pgn.PgnCreate;
+import io.github.dlbbld.otbchess.placement.PlacementBoard;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.PlacedPiece;
 import io.github.dlbbld.otbchess.arbiter.ArbiterEngine;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponse;
@@ -297,8 +298,26 @@ public class GameSession {
    */
   public synchronized ArbiterResponse pressClockButton(Side side, BitboardPosition afterPosition,
       List<PlacedPiece> unclearPieces) {
+    return pressClockButton(side, afterPosition, new PlacementReport(unclearPieces, List.of(), List.of()));
+  }
+
+  /**
+   * What the placement layer reports with a clock press (E-005).
+   *
+   * @param unclear     the pieces that lie between squares
+   * @param overTheLine the pieces that count for their square but are not inside it
+   * @param knockedOff  the pieces that were knocked off the board and are not back on their square
+   */
+  public record PlacementReport(List<PlacedPiece> unclear, List<PlacedPiece> overTheLine,
+      List<PlacementBoard.KnockedOff> knockedOff) {
+    public static final PlacementReport NOTHING = new PlacementReport(List.of(), List.of(), List.of());
+  }
+
+  /** The clock press of a game with free placement, with everything the placement layer has to report. */
+  public synchronized ArbiterResponse pressClockButton(Side side, BitboardPosition afterPosition,
+      PlacementReport report) {
     clockPressRegistered = false;
-    return markRuling(ruleOnClockPress(side, afterPosition, unclearPieces));
+    return markRuling(ruleOnClockPress(side, afterPosition, report));
   }
 
   /**
@@ -329,8 +348,7 @@ public class GameSession {
     return boardMarks.stream().filter(mark -> mark.color() == color).toList();
   }
 
-  private ArbiterResponse ruleOnClockPress(Side side, BitboardPosition afterPosition,
-      List<PlacedPiece> unclearPieces) {
+  private ArbiterResponse ruleOnClockPress(Side side, BitboardPosition afterPosition, PlacementReport report) {
     if (state != GameState.IN_PROGRESS) {
       return ArbiterResponse.incompleteMove("The game is not in progress.");
     }
@@ -360,18 +378,28 @@ public class GameSession {
 
     // Free placement: a piece that lies unclear, or a bound piece that is not on a square it is bound to, comes
     // before everything else - there is no move to rule on.
-    final Optional<ArbiterResponse> placementCall = ruleOnPlacement(side, unclearPieces, false);
+    final Optional<ArbiterResponse> placementCall = ruleOnPlacement(side, report, false);
     if (placementCall.isPresent()) {
       return placementCall.get();
     }
 
     // Special case: must execute specified move (after rejected draw claim)
     if (mustExecuteMove != null) {
+      // The last gate before the turn passes: the owed move is on the board, but a piece is over a line.
+      if (!report.overTheLine().isEmpty()
+          && positionBeforeTurn.afterMove(mustExecuteMove, board.getSideToMove()).equals(afterPosition)) {
+        return ruleOnPiecesOverTheLine(side, report.overTheLine());
+      }
       return evaluateMustExecuteMove(afterPosition);
     }
 
     // Normal evaluation
     final ArbiterResponse response = evaluateMove(afterPosition);
+    // The last gate before the turn passes (E-005, R1): the move is made, but a piece that counts for its square
+    // is not inside it. The move is not taken yet and the clock does not pass to the opponent.
+    if (response.type() == ArbiterResponseType.MOVE_ACCEPTED && !report.overTheLine().isEmpty()) {
+      return ruleOnPiecesOverTheLine(side, report.overTheLine());
+    }
     final boolean keepDrawOffer = drawOfferManager.isDrawOffered() && drawOfferManager.getOfferingSide() == side;
 
     return handleArbiterResponse(response, side, keepDrawOffer);
@@ -496,17 +524,25 @@ public class GameSession {
    */
   public synchronized Optional<ArbiterResponse> offerDrawWithPlacementCall(Side side,
       List<PlacedPiece> unclearPieces) {
+    return offerDrawWithPlacementCall(side, new PlacementReport(unclearPieces, List.of(), List.of()));
+  }
+
+  /**
+   * A draw offer with everything the placement layer has to report. A piece over a line is not ruled on here: the
+   * offer does not pass the turn, the clock press does.
+   */
+  public synchronized Optional<ArbiterResponse> offerDrawWithPlacementCall(Side side, PlacementReport report) {
     if (state != GameState.IN_PROGRESS || side != board.getSideToMove()) {
       return Optional.empty();
     }
-    if (unclearPieces.isEmpty() && misplacedBinding().isEmpty()) {
+    if (report.unclear().isEmpty() && misplacedBinding().isEmpty() && report.knockedOff().isEmpty()) {
       return Optional.empty();
     }
     if (waitingForRestoration || waitingForReady || restorationResumePending || clock.getRunningFor() == Side.NONE
         || checkFlagFall().isPresent()) {
       return Optional.of(ArbiterResponse.incompleteMove("The game is paused. Please wait until the clock restarts."));
     }
-    return ruleOnPlacement(side, unclearPieces, true);
+    return ruleOnPlacement(side, report, true);
   }
 
   /** @return whether the board is locked because the arbiter is making a call about a placement */
@@ -518,12 +554,244 @@ public class GameSession {
    * The two calls about a placement at the clock press (E-005), in this order: a piece lies unclear, or a piece
    * bound by an unclear release stands on a square it is not bound to.
    */
-  private Optional<ArbiterResponse> ruleOnPlacement(Side side, List<PlacedPiece> unclearPieces,
-      boolean byDrawOffer) {
-    if (!unclearPieces.isEmpty()) {
-      return Optional.of(ruleOnUnclearPlacement(side, unclearPieces, byDrawOffer));
+  private Optional<ArbiterResponse> ruleOnPlacement(Side side, PlacementReport report, boolean byDrawOffer) {
+    if (!report.unclear().isEmpty()) {
+      return Optional.of(ruleOnUnclearPlacement(side, report.unclear(), byDrawOffer));
     }
-    return misplacedBinding().map(binding -> ruleOnMisplacedBoundPiece(side, binding));
+    final Optional<ArbiterEngine.UnclearBinding> misplaced = misplacedBinding();
+    if (misplaced.isPresent()) {
+      return Optional.of(ruleOnMisplacedBoundPiece(side, misplaced.get()));
+    }
+    // A piece that was knocked off the board and is not back on its square: the call again, and it counts again.
+    if (!report.knockedOff().isEmpty()) {
+      return Optional.of(makePlacementCall(side, List.of(knockedOffCall(side, report.knockedOff()))));
+    }
+    return Optional.empty();
+  }
+
+  // ===== Free placement (E-005), the change of 2026-12-21: the ladders of the new calls =====
+
+  /** The ladders of the calls about handling the pieces, each per player for the whole game. */
+  public enum PlacementLadder {
+    /** R1: a clock press with a piece that counts for its square but is not inside it. */
+    OVER_THE_LINE(5, GameResultType.NOT_INSIDE_SQUARE_GAME_LOST,
+        " loses the game by repeatedly leaving pieces not inside their squares."),
+    /** R3: a piece touched, adjusted or moved around on its square without J'adoube, after the move is made. */
+    HANDLING(5, GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST,
+        " loses the game by repeatedly handling pieces without saying J'adoube."),
+    /** R4: a piece displaced after the move is made. */
+    DISPLACING(3, GameResultType.DISPLACED_PIECE_GAME_LOST, " loses the game by repeatedly displacing pieces."),
+    /** A piece knocked off the board. */
+    KNOCKED_OFF(5, GameResultType.KNOCKED_OFF_PIECE_GAME_LOST,
+        " loses the game by repeatedly knocking pieces off the board.");
+
+    private final int defaultSteps;
+    private final GameResultType lostAs;
+    private final String lossDescription;
+
+    PlacementLadder(int defaultSteps, GameResultType lostAs, String lossDescription) {
+      this.defaultSteps = defaultSteps;
+      this.lostAs = lostAs;
+      this.lossDescription = lossDescription;
+    }
+
+    public int defaultSteps() {
+      return defaultSteps;
+    }
+  }
+
+  private final Map<PlacementLadder, Integer> placementLadderSteps = new EnumMap<>(PlacementLadder.class);
+  private final Map<PlacementLadder, Map<Side, Integer>> placementLadderCounts = new EnumMap<>(
+      PlacementLadder.class);
+
+  /**
+   * Sets the number of steps of a ladder: the step that loses the game. The numbers are fixed for the players
+   * (E-005: no setting); this is for tests.
+   */
+  public synchronized void setPlacementLadderSteps(PlacementLadder ladder, int steps) {
+    if (steps < 1) {
+      throw new IllegalArgumentException("a ladder has at least one step");
+    }
+    placementLadderSteps.put(ladder, steps);
+  }
+
+  public synchronized int getPlacementLadderCount(PlacementLadder ladder, Side side) {
+    return placementLadderCounts.getOrDefault(ladder, Map.of()).getOrDefault(side, 0);
+  }
+
+  /** One part of a call about handling the pieces: what is said to each player, and the ladder it counts on. */
+  private record CallPart(String call, String opponentInfo, PlacementLadder ladder) {
+  }
+
+  private static final String NEXT_TIME_WARNED = " The next time you will be warned.";
+  private static final String OPPONENT_WARNED = " Your opponent has been warned: the next time loses them the game.";
+
+  /**
+   * Makes a call about handling the pieces: every part counts on its ladder; the game is paused for the call, or
+   * lost when a ladder has reached its last step. A ladder of five says in its third call that the next time is a
+   * warning, and warns in its fourth; a ladder of three warns in its second.
+   */
+  private ArbiterResponse makePlacementCall(Side side, List<CallPart> parts) {
+    final StringBuilder call = new StringBuilder();
+    final StringBuilder opponentInfo = new StringBuilder();
+    PlacementLadder lost = null;
+    for (final CallPart part : parts) {
+      final int steps = placementLadderSteps.getOrDefault(part.ladder(), part.ladder().defaultSteps);
+      final int count = placementLadderCounts.computeIfAbsent(part.ladder(), ladder -> new EnumMap<>(Side.class))
+          .merge(side, 1, Integer::sum);
+      if (call.length() > 0) {
+        call.append(' ');
+        opponentInfo.append(' ');
+      }
+      call.append(part.call());
+      opponentInfo.append(part.opponentInfo());
+      if (count >= steps) {
+        lost = lost == null ? part.ladder() : lost;
+      } else if (count == steps - 1) {
+        call.append(LADDER_WARNING);
+        opponentInfo.append(OPPONENT_WARNED);
+      } else if (steps > 3 && count == steps - 2) {
+        call.append(NEXT_TIME_WARNED);
+      }
+    }
+    if (lost != null) {
+      terminationActor = side;
+      endGame(new GameResult(lost.lostAs, side.getOppositeSide(), sideName(side) + lost.lossDescription));
+      return ArbiterResponse.unclearPlacementGameLost(call.toString());
+    }
+    pauseForPlacementCall();
+    return ArbiterResponse.unclearPlacement(call.toString(), opponentInfo.toString());
+  }
+
+  /** "your pawn", "your opponent's pawn": a piece as the player to move is told of it. */
+  private static String yours(Side side, io.github.dlbbld.ashlarchess.board.enums.Piece piece) {
+    return (piece.getSide() == side ? "your " : "your opponent's ") + pieceName(piece);
+  }
+
+  /** The same piece as the opponent is told of it. */
+  private static String theirs(Side side, io.github.dlbbld.ashlarchess.board.enums.Piece piece) {
+    return (piece.getSide() == side ? "your opponent's " : "your ") + pieceName(piece);
+  }
+
+  private static String capitalised(String sentence) {
+    return Character.toUpperCase(sentence.charAt(0)) + sentence.substring(1);
+  }
+
+  private static String joined(List<String> items) {
+    final StringBuilder joined = new StringBuilder(items.get(0));
+    for (int i = 1; i < items.size(); i++) {
+      joined.append(i == items.size() - 1 ? " and " : ", ").append(items.get(i));
+    }
+    return joined.toString();
+  }
+
+  /**
+   * R1: the move is made, but a piece that counts for its square is not inside it. The arbiter says so at the
+   * clock press, the clock does not pass to the opponent, and the player places the piece inside its square on
+   * their own running clock. It need not be centred. Every press with a piece still over a line counts again.
+   */
+  private ArbiterResponse ruleOnPiecesOverTheLine(Side side, List<PlacedPiece> pieces) {
+    final List<String> mine = new ArrayList<>();
+    final List<String> other = new ArrayList<>();
+    for (final PlacedPiece piece : pieces) {
+      mine.add(yours(side, piece.piece()) + " is on " + piece.square().getName());
+      other.add(theirs(side, piece.piece()) + " is on " + piece.square().getName());
+    }
+    final boolean one = pieces.size() == 1;
+    piecesOverTheLineCalled = true;
+    return makePlacementCall(side,
+        List.of(new CallPart(
+            capitalised(joined(mine)) + (one ? ". Place it inside the square." : ". Place them inside their squares."),
+            capitalised(joined(other)) + (one ? ", but not inside the square." : ", but not inside their squares."),
+            PlacementLadder.OVER_THE_LINE)));
+  }
+
+  // The last call named pieces that are not inside their squares: the player corrects them at the arbiter's request.
+  private boolean piecesOverTheLineCalled;
+
+  /** @return whether the last clock press was answered with the call for pieces that are not inside their squares */
+  public synchronized boolean consumePiecesOverTheLineCalled() {
+    final boolean called = piecesOverTheLineCalled;
+    piecesOverTheLineCalled = false;
+    return called;
+  }
+
+  /** A piece knocked off the board by a piece set down over its foot: it is to be put back on its square. */
+  private CallPart knockedOffCall(Side side, List<PlacementBoard.KnockedOff> knocked) {
+    final StringBuilder call = new StringBuilder();
+    for (final PlacementBoard.KnockedOff off : knocked) {
+      if (call.length() > 0) {
+        call.append(' ');
+      }
+      call.append("You knocked ").append(yours(side, off.piece())).append(" off ").append(off.square().getName())
+          .append(". Put it back on ").append(off.square().getName()).append('.');
+    }
+    return new CallPart(call.toString(), "Your opponent knocked a piece off the board.",
+        PlacementLadder.KNOCKED_OFF);
+  }
+
+  /**
+   * What the player to move did to the pieces with one release, apart from what it is for the rules (E-005, the
+   * change of 2026-12-21). The arbiter intervenes at once and pauses the game for the call:
+   * <ul>
+   * <li>After the move is made, a piece handled without J'adoube - the moved piece, another own one or one of the
+   * opponent: touched, adjusted or moved around on its square (R3), or displaced (R4). A piece pushed off its
+   * square is to be put back.</li>
+   * <li>At any time, a piece knocked off the board by a piece set down over its foot.</li>
+   * </ul>
+   *
+   * @param moveWasMade whether the move was made before this release
+   * @param handling    what the hand did to the piece
+   * @param piece       the piece that was handled
+   * @param square      the square it stood on
+   * @param knocked     the pieces the release knocked off
+   * @return the call, or empty when there is none to make
+   */
+  public synchronized Optional<ArbiterResponse> ruleOnHandling(Side side, boolean moveWasMade,
+      PlacementBoard.Handling handling, io.github.dlbbld.ashlarchess.board.enums.Piece piece, Square square,
+      List<PlacementBoard.KnockedOff> knocked) {
+    if (state != GameState.IN_PROGRESS || side != board.getSideToMove() || isPausedForARuling()
+        || checkFlagFall().isPresent()) {
+      return Optional.empty();
+    }
+    final List<CallPart> parts = new ArrayList<>();
+    if (moveWasMade && finalMoveCommitment != null) {
+      switch (handling) {
+        case TOUCHED -> parts.add(new CallPart("You cannot touch pieces without saying J'adoube.",
+            "Your opponent touched a piece without saying J'adoube.", PlacementLadder.HANDLING));
+        case ADJUSTED -> parts.add(new CallPart("You cannot adjust pieces without saying J'adoube.",
+            "Your opponent adjusted a piece without saying J'adoube.", PlacementLadder.HANDLING));
+        case MOVED_AROUND -> parts.add(new CallPart("Do not move your pieces around.",
+            "Your opponent moved a piece around on its square.", PlacementLadder.HANDLING));
+        case DISPLACED -> parts.add(new CallPart("You may not displace pieces.", "Your opponent displaced a piece.",
+            PlacementLadder.DISPLACING));
+        case PUSHED_OFF -> parts.add(new CallPart(
+            isMovedPiece(piece, square)
+                ? "You have already released " + yours(side, piece) + " on " + square.getName() + ". Put it back on "
+                    + square.getName() + "."
+                : "You may not displace pieces. Put " + yours(side, piece) + " back on " + square.getName() + ".",
+            "Your opponent displaced a piece.", PlacementLadder.DISPLACING));
+        default -> {
+        }
+      }
+    }
+    if (!knocked.isEmpty()) {
+      parts.add(knockedOffCall(side, knocked));
+    }
+    return parts.isEmpty() ? Optional.empty() : Optional.of(makePlacementCall(side, parts));
+  }
+
+  /** Whether this is the piece of the move that was made, on the square the move put it on. */
+  private boolean isMovedPiece(io.github.dlbbld.ashlarchess.board.enums.Piece piece, Square square) {
+    if (finalMoveCommitment == null || piece.getSide() != board.getSideToMove()) {
+      return false;
+    }
+    final MoveSpecification spec = finalMoveCommitment.move().moveSpecification();
+    if (!spec.isCastling()) {
+      return spec.toSquare() == square;
+    }
+    final Side side = board.getSideToMove();
+    return spec.castlingMove().kingToSquare(side) == square || spec.castlingMove().rookToSquare(side) == square;
   }
 
   /**
@@ -554,6 +822,11 @@ public class GameSession {
     final Side side = board.getSideToMove();
     return piece.getPieceType() == io.github.dlbbld.ashlarchess.board.enums.PieceType.KING
         ? spec.castlingMove().kingToSquare(side) : spec.castlingMove().rookToSquare(side);
+  }
+
+  /** @return the binding of an unclear release that the player has to honour now; for tests and tools */
+  public synchronized Optional<ArbiterEngine.UnclearBinding> getUnclearBinding() {
+    return bindingInForce();
   }
 
   /** The binding in force whose piece does not stand on one of the squares it is bound to. */
@@ -716,12 +989,13 @@ public class GameSession {
   // The player to move has said J'adoube: the next piece of the board they pick up is adjusted, not touched.
   private boolean jadoubeArmed;
   private final Map<Side, Integer> jadoubeWrongTimeCounts = new EnumMap<>(Side.class);
-  private final Map<Side, Integer> adjustedWithoutJadoubeCounts = new EnumMap<>(Side.class);
 
   /** What a press of the J'adoube button did. */
   public enum JadoubeKind {
-    /** Nothing: the game is paused or over, or J'adoube is said already. */
+    /** Nothing: the game is over, or J'adoube is said already. */
     IGNORED,
+    /** The game is paused: no clock is running, so nobody may adjust (FIDE 6.2.5). The arbiter says so. */
+    PAUSED,
     /** Said in the own time: the next piece picked up is adjusted. Both players are told. */
     ARMED,
     /** Pressed in the opponent's time: nothing is armed, the arbiter admonishes or warns. */
@@ -745,8 +1019,12 @@ public class GameSession {
    * is armed and the press is a step on a ladder of its own. While the game is paused the button does nothing.
    */
   public synchronized JadoubeOutcome pressJadoube(Side side) {
-    if (state != GameState.IN_PROGRESS || checkFlagFall().isPresent() || isPausedForARuling()) {
+    if (state != GameState.IN_PROGRESS || checkFlagFall().isPresent()) {
       return JadoubeOutcome.IGNORED;
+    }
+    if (isPausedForARuling()) {
+      // Nothing is armed and nothing is counted, for either player.
+      return new JadoubeOutcome(JadoubeKind.PAUSED, JADOUBE_IN_A_PAUSE, null);
     }
     if (side != board.getSideToMove()) {
       final int count = jadoubeWrongTimeCounts.merge(side, 1, Integer::sum);
@@ -768,6 +1046,9 @@ public class GameSession {
     return new JadoubeOutcome(JadoubeKind.ARMED, sideName(side) + ": J'adoube.", null);
   }
 
+  /** The owner's wording of 2026-12-21; the rule is FIDE 6.2.5. */
+  public static final String JADOUBE_IN_A_PAUSE = "The game is paused. You can only adjust pieces while your clock is"
+      + " running.";
   private static final String LADDER_WARNING = " Warning: the next time you lose the game.";
   private static final String OPPONENT_LADDER_WARNING = " and has been warned: the next time loses them the game.";
 
@@ -806,41 +1087,14 @@ public class GameSession {
     return jadoubeWrongTimeCounts.getOrDefault(side, 0);
   }
 
+  /** @return the calls for handling a piece without J'adoube after the move (R3) */
   public synchronized int getAdjustedWithoutJadoubeCount(Side side) {
-    return adjustedWithoutJadoubeCounts.getOrDefault(side, 0);
+    return getPlacementLadderCount(PlacementLadder.HANDLING, side);
   }
 
   /** @return whether the player to move has made their move: a legal move is completed, only the clock is left */
   public synchronized boolean isMoveMade() {
     return state == GameState.IN_PROGRESS && finalMoveCommitment != null;
-  }
-
-  /**
-   * The player has made their move and then shifted a piece on its square without saying J'adoube - the piece
-   * they moved, another own one, or one of the opponent. The arbiter intervenes at once: the game is paused for
-   * the call and then goes on; the move stands and the piece stays where it was shifted to. A ladder of its own,
-   * per player for the whole game: admonition, warning, loss of the game. Before the move is made the same
-   * handling is a touch, as in every game, and not ruled on here.
-   *
-   * @return the call, or empty when there is none to make
-   */
-  public synchronized Optional<ArbiterResponse> ruleOnAdjustingWithoutJadoube(Side side) {
-    if (state != GameState.IN_PROGRESS || side != board.getSideToMove() || finalMoveCommitment == null
-        || isPausedForARuling() || checkFlagFall().isPresent()) {
-      return Optional.empty();
-    }
-    final String call = "You cannot adjust pieces without saying J'adoube.";
-    final int count = adjustedWithoutJadoubeCounts.merge(side, 1, Integer::sum);
-    if (count >= JADOUBE_LADDER_LIMIT) {
-      terminationActor = side;
-      endGame(new GameResult(GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST, side.getOppositeSide(),
-          sideName(side) + " loses the game by repeatedly adjusting pieces without saying J'adoube."));
-      return Optional.of(ArbiterResponse.unclearPlacementGameLost(call));
-    }
-    pauseForPlacementCall();
-    final boolean warned = count == JADOUBE_LADDER_LIMIT - 1;
-    return Optional.of(ArbiterResponse.unclearPlacement(call + (warned ? LADDER_WARNING : ""),
-        "Your opponent adjusted a piece without saying J'adoube" + (warned ? OPPONENT_LADDER_WARNING : ".")));
   }
 
   private ArbiterResponse handleArbiterResponse(ArbiterResponse response, Side side, boolean keepDrawOffer) {

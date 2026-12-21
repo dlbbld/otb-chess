@@ -20,6 +20,7 @@ import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.otbchess.event.BoardEvent;
 import io.github.dlbbld.otbchess.event.BoardEventType;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.Adjustment;
+import io.github.dlbbld.otbchess.placement.PlacementBoard.Handling;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.PlacedPiece;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.Release;
 
@@ -246,10 +247,13 @@ class TestPlacementBoard {
   }
 
   @Test
-  void anUnclearReleaseOverAnOccupiedSquareRemovesNothing() {
+  void anUnclearReleaseBesideAPieceRemovesNothing() {
+    // On the line between d5 and e5: the images overlap, the feet do not.
     final int pawn = idOn("e4");
-    final Release release = board.release(Side.WHITE, pawn, x("d5") + 400, y("d5"));
+    final Release release = board.release(Side.WHITE, pawn, x("d5") + 512, y("d5"));
     assertEquals(0, release.capturedId());
+    assertTrue(release.knockedOff().isEmpty());
+    assertFalse(release.othersLeft());
     assertEquals(32, board.pieces().size());
     assertEquals(pawn, board.pieces().get(31).id(), "the piece set down last lies on top");
   }
@@ -373,39 +377,214 @@ class TestPlacementBoard {
     assertEquals(x("f1") - 120, piece(bishop).x());
   }
 
-  // ===== J'adoube: the adjustment, and a piece shifted on its square =====
+  // ===== What the hand did to a piece that stood on a square =====
 
   @Test
-  void aPieceSetDownOnItsSquareAtAnotherSpotIsShiftedAndAClickIsNot() {
+  void aPieceSetDownOnItsSquareIsTouchedAdjustedMovedAroundOrDisplaced() {
     final int knight = idOn("g1");
     final Release click = releaseOn(knight, "g1");
     assertEvent(click, BoardEventType.CLICK, "g1", null, Piece.WHITE_KNIGHT, Piece.NONE);
-    assertFalse(click.shifted(), "set down exactly where it stood");
+    assertEquals(Handling.TOUCHED, click.handling(), "set down exactly where it stood");
+    assertEquals(Handling.TOUCHED, board.release(Side.WHITE, knight, x("g1") + 80, y("g1")).handling(),
+        "a shift of five pixels is a touch");
 
-    final Release shifted = board.release(Side.WHITE, knight, x("g1") + 200, y("g1") - 100);
-    assertEvent(shifted, BoardEventType.CLICK, "g1", null, Piece.WHITE_KNIGHT, Piece.NONE);
-    assertTrue(shifted.shifted());
+    final Release displaced = board.release(Side.WHITE, knight, x("g1") + 200, y("g1") - 100);
+    assertEvent(displaced, BoardEventType.CLICK, "g1", null, Piece.WHITE_KNIGHT, Piece.NONE);
+    assertEquals(Handling.DISPLACED, displaced.handling(), "farther from the centre than before");
+    assertEquals(Handling.MOVED_AROUND, board.release(Side.WHITE, knight, x("g1") - 200, y("g1") + 100).handling(),
+        "as far from the centre as before");
+    assertEquals(Handling.ADJUSTED, board.release(Side.WHITE, knight, x("g1") + 20, y("g1")).handling(),
+        "nearer to the centre than before");
+  }
 
-    assertFalse(releaseOn(knight, "f3").shifted(), "a move to another square");
-    assertFalse(releaseOnLeftBorderOf(idOn("f2"), "g2").shifted(), "let go across a border");
+  @Test
+  void aPieceTakenOffItsSquareIsPushedOffWithTheSquareItStoodOn() {
+    final Release moved = releaseOn(idOn("g1"), "f3");
+    assertEquals(Handling.PUSHED_OFF, moved.handling(), "onto another square");
+    assertEquals(Square.parse("g1"), moved.home());
+    final Release across = releaseOnLeftBorderOf(idOn("f2"), "g2");
+    assertEquals(Handling.PUSHED_OFF, across.handling(), "between squares");
+    assertEquals(Square.parse("f2"), across.home());
+    final Release off = board.release(Side.WHITE, idOn("a2"), -300, y("a2"));
+    assertEquals(Handling.PUSHED_OFF, off.handling(), "off the board");
+    assertEquals(Square.parse("a2"), off.home());
+
     final int pawn = idOn("d2");
     board.release(Side.WHITE, pawn, x("d2") - 500, y("d2"));
-    assertFalse(releaseOn(pawn, "d2").shifted(), "an unclear piece placed clearly is finished, not adjusted");
+    assertEquals(Handling.NONE, releaseOn(pawn, "d2").handling(),
+        "a piece that lay between squares stood on no square");
+    assertEquals(Handling.NONE, board.placeFromSide(Side.WHITE, 200, Piece.WHITE_QUEEN, x("d4"), y("d4")).handling(),
+        "a piece from the side");
   }
+
+  @Test
+  void aPieceTheArbiterAskedToBeCorrectedIsNotRuledOnUntilItStandsOnItsSquareAgain() {
+    final int knight = idOn("g1");
+    releaseOn(knight, "f3");
+    board.excuse(knight, Square.parse("g1"));
+    assertEquals(Handling.NONE, releaseOn(knight, "h3").handling(), "still on its way back");
+    assertEquals(Handling.NONE, releaseOn(knight, "g1").handling(), "back on its square");
+    assertEquals(Handling.TOUCHED, releaseOn(knight, "g1").handling(), "from now on it is ruled on again");
+
+    board.excuse(knight, Square.parse("g1"));
+    board.startTurn();
+    assertEquals(Handling.TOUCHED, releaseOn(knight, "g1").handling(), "a new turn: nothing is left to correct");
+  }
+
+  @Test
+  void aPieceOverTheLineCountsForItsSquareAndIsReported() {
+    final int pawn = idOn("c2");
+    // Over the line to c5 by a little: the move c2-c4 for the rules, and a piece that is not inside its square.
+    final Release move = board.release(Side.WHITE, pawn, x("c4"), y("c4") + 512 - RADIUS + 100);
+    assertEvent(move, BoardEventType.DRAG_MOVE, "c2", "c4", Piece.WHITE_PAWN, Piece.NONE);
+    assertTrue(piece(pawn).clear());
+    assertFalse(piece(pawn).inside());
+    assertFalse(board.hasUnclearPiece());
+    assertEquals(List.of(pawn), board.piecesOverTheLine().stream().map(PlacedPiece::id).toList());
+    // Placed inside the square, not centred: nothing is left to say.
+    board.release(Side.WHITE, pawn, x("c4") + 250, y("c4") + 250);
+    assertTrue(piece(pawn).inside());
+    assertTrue(board.piecesOverTheLine().isEmpty());
+  }
+
+  // ===== A piece knocked off: two feet never overlap =====
+
+  @Test
+  void aPieceSetDownOverTheFootOfAnotherKnocksItOffAndItKeepsCountingOnItsSquare() {
+    // The knight from g1 is let go between f2 and g2, nearer to f2: over the foot of the pawn on f2.
+    final int knight = idOn("g1");
+    final int pawn = idOn("f2");
+    final Release release = board.release(Side.WHITE, knight, x("f2") + 420, y("f2"));
+    assertEquals(List.of(new PlacementBoard.KnockedOff(pawn, Piece.WHITE_PAWN, Square.parse("f2"))), release.knockedOff());
+    assertTrue(release.othersLeft());
+    assertFalse(board.isOnBoard(pawn), "it lies at the side");
+    assertEquals(31, board.pieces().size());
+    assertEquals(Piece.WHITE_PAWN, board.countedPosition().get(Square.parse("f2")), "for the rules it still stands on f2");
+    assertEquals(1, board.knockedOff().size());
+
+    // The knight is taken away and the pawn is put back from the side: nothing happened for the rules.
+    releaseOn(knight, "g1");
+    final Release back = board.placeFromSide(Side.WHITE, 100, Piece.WHITE_PAWN, x("f2") + 50, y("f2"));
+    assertTrue(back.event().isEmpty());
+    assertTrue(back.knockedOff().isEmpty());
+    assertTrue(board.knockedOff().isEmpty());
+    assertTrue(board.showsClearly(start));
+    assertEquals(32, board.pieces().size());
+  }
+
+  @Test
+  void twoPiecesInsideNeighbouringSquaresNeverKnockEachOtherOff() {
+    // As close as two feet inside their squares can be: both touch the line between f2 and g2.
+    final Release pawn = board.release(Side.WHITE, idOn("f2"), x("f2") + 512 - RADIUS, y("f2"));
+    assertTrue(pawn.knockedOff().isEmpty());
+    final Release other = board.release(Side.WHITE, idOn("g2"), x("g2") - 512 + RADIUS, y("g2"));
+    assertTrue(other.knockedOff().isEmpty());
+    assertFalse(other.othersLeft());
+    assertEquals(32, board.pieces().size());
+  }
+
+  @Test
+  void aPiecePlacedOnTheSquareOfAnotherPieceCapturesItAndKnocksNothingOff() {
+    final Release capture = releaseOn(idOn("e4"), "d5");
+    assertEvent(capture, BoardEventType.DRAG_CAPTURE, "e4", "d5", Piece.WHITE_PAWN, Piece.BLACK_PAWN);
+    assertTrue(capture.knockedOff().isEmpty());
+    assertTrue(board.knockedOff().isEmpty());
+  }
+
+  @Test
+  void aPiecePlacedOnTheSquareOfAKnockedOffOpponentsPieceCapturesIt() {
+    // The bishop from f1 is let go between c5 and d5 over the foot of the black pawn on d5: knocked off.
+    final int bishop = idOn("f1");
+    final int victim = idOn("d5");
+    final Release knocking = board.release(Side.WHITE, bishop, x("d5") - 420, y("d5"));
+    assertEquals(List.of(new PlacementBoard.KnockedOff(victim, Piece.BLACK_PAWN, Square.parse("d5"))), knocking.knockedOff());
+    // The bishop is then placed on d5: for the rules the capture of the pawn that still counted there.
+    final Release capture = releaseOn(bishop, "d5");
+    assertEvent(capture, BoardEventType.DRAG_CAPTURE, "f1", "d5", Piece.WHITE_BISHOP, Piece.BLACK_PAWN);
+    assertTrue(board.knockedOff().isEmpty());
+    assertEquals(Piece.WHITE_BISHOP, board.countedPosition().get(Square.parse("d5")));
+  }
+
+  @Test
+  void aPieceThatCountsOnNoSquareSimplyGoesToTheSide() {
+    // A queen from the side is let go between d4 and e4; a rook set down over her foot puts her to the side.
+    board.placeFromSide(Side.WHITE, 200, Piece.WHITE_QUEEN, x("e4") - 512, y("e4") - 300);
+    final Release rook = board.release(Side.WHITE, idOn("a1"), x("e4") - 512, y("e4") - 512);
+    assertTrue(rook.knockedOff().isEmpty(), "nothing to put back");
+    assertTrue(rook.othersLeft(), "the boards are shown that she left");
+    assertFalse(board.isOnBoard(200));
+    assertTrue(board.knockedOff().isEmpty());
+  }
+
+  @Test
+  void whileAPositionIsRestoredAnOverlappedPieceGoesToTheSideAndNothingIsRuledOn() {
+    final int knight = idOn("g1");
+    final Release release = board.release(Side.WHITE, knight, x("f2") + 420, y("f2"), true);
+    assertTrue(release.knockedOff().isEmpty());
+    assertTrue(release.othersLeft());
+    assertEquals(Handling.NONE, release.handling());
+    assertEquals(Piece.NONE, board.countedPosition().get(Square.parse("f2")), "it does not count on its square");
+    assertTrue(board.knockedOff().isEmpty());
+  }
+
+  @Test
+  void aRestoredPositionPutsAKnockedOffPieceBackAndKeepsAPieceOverTheLine() {
+    board.release(Side.WHITE, idOn("g1"), x("f2") + 420, y("f2"));
+    final int pawn = idOn("c2");
+    board.release(Side.WHITE, pawn, x("c2"), y("c2") + 512 - RADIUS + 100);
+    board.arrange(start);
+    assertTrue(board.knockedOff().isEmpty());
+    assertTrue(board.showsClearly(start));
+    assertEquals(32, board.pieces().size());
+    assertEquals(y("c2") + 512 - RADIUS + 100, piece(pawn).y(), "on its square, though over the line: it stays");
+  }
+
+  // ===== J'adoube: the adjustment =====
 
   @Test
   void anAdjustmentMovesThePieceOnItsSquareAndIsNoEvent() {
     final int knight = idOn("g1");
-    final PlacementBoard.Adjustment adjusted = board.adjust(knight, x("g1") + 200, y("g1") - 100);
+    // Off the centre first, by an ordinary release; then straightened with J'adoube.
+    board.release(Side.WHITE, knight, x("g1") + 200, y("g1") - 100);
+    final PlacementBoard.Adjustment adjusted = board.adjust(knight, x("g1") + 30, y("g1") - 10);
     assertTrue(adjusted.accepted());
-    assertEquals(x("g1") + 200, piece(knight).x());
-    assertEquals(y("g1") - 100, piece(knight).y());
+    assertEquals(x("g1") + 30, piece(knight).x());
+    assertEquals(y("g1") - 10, piece(knight).y());
     assertTrue(piece(knight).clear());
     assertEquals(knight, board.pieces().get(board.pieces().size() - 1).id(), "set down last, it lies on top");
     assertTrue(board.showsClearly(start), "nothing changed for the rules");
 
-    // An opponent's piece can be adjusted as well.
-    assertTrue(board.adjust(idOn("d5"), x("d5") - 150, y("d5")).accepted());
+    // An opponent's piece can be adjusted as well; as far from the centre as before is no worse.
+    final int theirs = idOn("d5");
+    board.release(Side.WHITE, theirs, x("d5") - 150, y("d5"));
+    assertTrue(board.adjust(theirs, x("d5") + 150, y("d5")).accepted());
+    assertTrue(board.adjust(theirs, x("d5"), y("d5")).accepted());
+  }
+
+  @Test
+  void anAdjustmentThatLeavesThePieceWorseCentredIsUndone() {
+    final int knight = idOn("g1");
+    final PlacementBoard.Adjustment undone = board.adjust(knight, x("g1") + 200, y("g1") - 100);
+    assertFalse(undone.accepted());
+    assertEquals(PlacementBoard.Undone.WORSE, undone.undone());
+    assertEquals(x("g1"), piece(knight).x(), "it lies where it lay");
+    assertEquals(y("g1"), piece(knight).y());
+  }
+
+  @Test
+  void anAdjustmentThatWouldPutTheFootOnAnotherFootIsUndone() {
+    // The pawn on f2 lies over the line towards g2; the pawn on g2, off its centre towards f2, cannot be centred
+    // better by a spot that touches it.
+    final int f2 = idOn("f2");
+    board.release(Side.WHITE, f2, x("f2") + 512 - RADIUS + 100, y("f2"));
+    final int g2 = idOn("g2");
+    board.release(Side.WHITE, g2, x("g2") - 100, y("g2") + 280);
+    final PlacementBoard.Adjustment undone = board.adjust(g2, x("g2") - 250, y("g2"));
+    assertFalse(undone.accepted());
+    assertEquals(PlacementBoard.Undone.ON_ANOTHER_PIECE, undone.undone());
+    assertEquals(32, board.pieces().size(), "nothing is pushed and nothing is knocked off");
+    // Centred it is clear of the other foot, as the measure guarantees.
+    assertTrue(board.adjust(g2, x("g2"), y("g2")).accepted());
   }
 
   @Test
@@ -414,7 +593,7 @@ class TestPlacementBoard {
     for (final int[] to : new int[][] { { x("f3"), y("f3") }, { x("g1") - 500, y("g1") }, { -300, y("g1") } }) {
       final PlacementBoard.Adjustment undone = board.adjust(knight, to[0], to[1]);
       assertFalse(undone.accepted());
-      assertFalse(undone.wasUnclear());
+      assertEquals(PlacementBoard.Undone.OFF_ITS_SQUARE, undone.undone());
       assertEquals(x("g1"), undone.x(), "it lies where it lay");
       assertEquals(y("g1"), undone.y());
       assertEquals(x("g1"), piece(knight).x());
@@ -429,7 +608,7 @@ class TestPlacementBoard {
     releaseOnLeftBorderOf(knight, "g3");
     final PlacementBoard.Adjustment undone = board.adjust(knight, x("g1"), y("g1"));
     assertFalse(undone.accepted());
-    assertTrue(undone.wasUnclear());
+    assertEquals(PlacementBoard.Undone.UNCLEAR_PIECE, undone.undone());
     assertEquals(x("g3") - 512, piece(knight).x(), "it lies where it lay, across the border");
     assertThrows(IllegalArgumentException.class, () -> board.adjust(999, 0, 0), "an unknown number");
   }

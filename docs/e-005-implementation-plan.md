@@ -357,7 +357,7 @@ Nothing of section 4 is left unbuilt.
 
 ## 9. The change of 2026-12-21
 
-The owner's change is written down in E-005 (*Change requested on 2026-12-21*). This section says how it is built and decides the details E-005 leaves to the plan. They are the writer's and marked *(plan)*.
+**Built on 2026-12-21**, on `jadoube`. The owner's change is written down in E-005 (*Change requested on 2026-12-21*). This section says how it is built and decides the details E-005 leaves to the plan. They are the writer's and marked *(plan)*.
 
 ### 9.1 The measure
 
@@ -368,7 +368,7 @@ The owner's change is written down in E-005 (*Change requested on 2026-12-21*). 
 - **Two feet overlap** when their centres are less than two radii apart; touching is no overlap. `PlacementMeasure.overlap`.
 - **A touch** *(plan)*: a shift of at most **80 units** (5 pixels). The page sets a piece down exactly where it lay when the mouse travelled 4 pixels or less, as before.
 - **Nearer the centre**: the squared distance of the piece's centre to the centre of its square, before and after, in whole numbers.
-- The pages are sent the margin with the radius (`placementMargin`) and measure as the server does (`placement.js`); the shared sample file has the new zone.
+- The margin follows from the radius on both sides (`marginFor`), so the pages need nothing new sent; they measure as the server does (`placement.js`), and the shared sample file has the new zone.
 
 ### 9.2 The placement layer (`PlacementBoard`)
 
@@ -388,7 +388,7 @@ The owner's change is written down in E-005 (*Change requested on 2026-12-21*). 
 - **After the move is made** (`ruleOnHandling`): one call for one release, at once, with the pause for a call; each part counts on its ladder. A release that is ruled on otherwise at once (a moved opponent's piece) gets that ruling only.
 - **The moved piece** is the piece of the latched move on the square that move puts it on (for castling the king and the rook).
 - **A knocked-off piece** is called at once in the same way, before and after the move is made, and pauses the game *(plan)*. Capturing a knocked-off opponent's piece by placing a piece on its square is allowed; the call that was made stands.
-- **The ladders** (`PlacementLadders`): steps 5, 3, 5, 3, 5 as in E-005. A ladder of five says in its third call *"The next time you will be warned."* and in its fourth *"Warning: the next time you lose the game."*; a ladder of three warns in its second. The numbers are set per game by the code that creates it (`GameSession.setPlacementLadders`) and by `maxUnclearPlacements` in `createGame`, which the page no longer sends: for tests, not for players.
+- **The ladders** (`GameSession.PlacementLadder`): steps 5, 3, 5, 3, 5 as in E-005. A ladder of five says in its third call *"The next time you will be warned."* and in its fourth *"Warning: the next time you lose the game."*; a ladder of three warns in its second. The numbers can be set per game by the code that creates it (`GameSession.setPlacementLadderSteps`) and by `maxUnclearPlacements` in `createGame`, which the page sends only when the address carries `maxUnclear` - the start screen never puts it there: for tests, not for players.
 - **New results**: `NOT_INSIDE_SQUARE_GAME_LOST` (R1), `DISPLACED_PIECE_GAME_LOST` (R4), `KNOCKED_OFF_PIECE_GAME_LOST`. R3 keeps `ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`.
 - **J'adoube in a pause**: answered with the approved text to the player who pressed; nothing is armed or counted.
 
@@ -401,5 +401,6 @@ The owner's change is written down in E-005 (*Change requested on 2026-12-21*). 
 ### 9.5 The page and the tests
 
 - The entry screen loses *Number of unclear placements causing game loss*; the pages show no such number.
-- `RuleFuzzer`: the check that what the arbiter names is then accepted holds only for the squares that give a legal move; in the comparison of the two games nothing is handled after the move is made, because only the game with free placement rules on that.
-- Java tests for the measure, the layer, each call and each ladder; browser journeys for R1, the squares of R2, the calls after the move, a knocked-off piece and J'adoube in a pause.
+- `RuleFuzzer`: the check that what the arbiter names is then accepted holds only for the squares that give a legal move, and at least one named square must give one; in the comparison of the two games nothing is handled after the move is made, because only the game with free placement rules on that; a move that has to be accepted is pressed through the arbiter's last gate (the pieces are put in order and the clock is pressed again).
+- Java tests for the measure, the layer, each call and each ladder (`TestPlacementMeasure`, `TestPlacementBoard`, `TestJadoube`, `TestUnclearBinding`, `TestUnclearBindingRulings`, `TestFreePlacementServer`); browser journeys for R1, the squares of R2, the calls after the move, a knocked-off piece and J'adoube in a pause (`tests/e2e/placement-calls.spec.ts`).
+- **The older browser journeys of the released-piece rule** handle pieces after the move is made. In a game with free placement the arbiter now intervenes at once there, so these journeys are played with centred pieces, where the rule is unchanged.

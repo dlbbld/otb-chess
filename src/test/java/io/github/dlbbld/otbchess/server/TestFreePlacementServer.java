@@ -28,6 +28,7 @@ import io.github.dlbbld.ashlarchess.board.enums.Piece;
 import io.github.dlbbld.ashlarchess.board.enums.Side;
 import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.otbchess.game.GameSession;
+import io.github.dlbbld.otbchess.game.GameSession.PlacementLadder;
 import io.github.dlbbld.otbchess.game.model.GameResultType;
 import io.github.dlbbld.otbchess.game.model.GameState;
 import io.github.dlbbld.otbchess.placement.PlacementBoard.PlacedPiece;
@@ -184,6 +185,28 @@ class TestFreePlacementServer {
 
   private void releaseOn(Client client, String from, String to) {
     release(client, idOn(from), x(to), y(to));
+  }
+
+  /** Lets go of the piece from {@code from} on {@code to}, off its centre by this many units. */
+  private void releaseOn(Client client, String from, String to, int dx, int dy) {
+    release(client, idOn(from), x(to) + dx, y(to) + dy);
+  }
+
+  private void releaseOn(Client client, int id, String to) {
+    release(client, id, x(to), y(to));
+  }
+
+  private void placeFromSide(Client client, int id, Piece piece, int x, int y) {
+    final JsonObject event = new JsonObject();
+    event.addProperty("eventType", "RELEASE");
+    event.addProperty("id", id);
+    event.addProperty("x", x);
+    event.addProperty("y", y);
+    event.addProperty("fromSide", piece.name());
+    final JsonObject message = new JsonObject();
+    message.addProperty("type", "boardEvent");
+    message.add("event", event);
+    server.onMessage(client.socket, message.toString());
   }
 
   /** White lets go of the pawn from d5 on the line between d5 and e5. */
@@ -545,7 +568,7 @@ class TestFreePlacementServer {
     unlimited.setMaxUnclearPlacements(GameSession.UNLIMITED_UNCLEAR_PLACEMENTS);
     unlimited.startGame();
     final List<PlacedPiece> knight = List.of(
-        new PlacedPiece(1, Piece.WHITE_KNIGHT, x("g3") - 512, y("g3"), Square.G1, Square.G1, false, List.of(Square.F3, Square.G3)));
+        new PlacedPiece(1, Piece.WHITE_KNIGHT, x("g3") - 512, y("g3"), Square.G1, Square.G1, false, List.of(Square.F3, Square.G3), false));
     for (int press = 1; press <= 12; press++) {
       assertEquals("It is not clear on which square your knight is. Place your pieces more carefully.",
           unlimited.pressClockButton(Side.WHITE, unlimited.getPositionBeforeTurn(), knight).renderedPlayerMessage());
@@ -782,6 +805,14 @@ class TestFreePlacementServer {
     return client.last("opponentBoardEvent").getAsJsonObject("event");
   }
 
+  /**
+   * The piece lies off the centre of its square, as an earlier turn left it: set on the board directly, without a
+   * frame and without a ruling.
+   */
+  private void lieOffCentre(int id, int dx, int dy) {
+    room.getPlacements().release(Side.WHITE, id, piece(id).x() + dx, piece(id).y() + dy);
+  }
+
   @Test
   void jadoubeInTheOwnTimeAdjustsOnePieceWithoutTouchingIt() throws Exception {
     start(createMessage());
@@ -793,11 +824,12 @@ class TestFreePlacementServer {
     }
 
     final int knight = idOn("g1");
-    release(white, knight, x("g1") + 200, y("g1") - 100);
-    assertEquals(x("g1") + 200, piece(knight).x(), "the knight lies where it was set down");
-    assertEquals(y("g1") - 100, piece(knight).y());
+    lieOffCentre(knight, 200, -100);
+    release(white, knight, x("g1") + 30, y("g1") - 10);
+    assertEquals(x("g1") + 30, piece(knight).x(), "the knight lies where it was set down");
+    assertEquals(y("g1") - 10, piece(knight).y());
     assertTrue(lastMirror(black).get("adjusted").getAsBoolean());
-    assertEquals(x("g1") + 200, lastMirror(black).get("x").getAsInt());
+    assertEquals(x("g1") + 30, lastMirror(black).get("x").getAsInt());
     assertFalse(armed(white), "one J'adoube, one piece: the button is enabled again");
     assertFalse(armed(black));
     assertFalse(room.getSession().isJadoubeArmed());
@@ -825,8 +857,9 @@ class TestFreePlacementServer {
     startAfterE4D5();
     send(white, "jadoube");
     final int pawn = idOn("d5");
-    release(white, pawn, x("d5") - 150, y("d5") + 100);
-    assertEquals(x("d5") - 150, piece(pawn).x());
+    lieOffCentre(pawn, -150, 100);
+    release(white, pawn, x("d5") - 20, y("d5") + 10);
+    assertEquals(x("d5") - 20, piece(pawn).x());
     assertEquals(0, room.getHalfRemovedPieceId());
     // Touched, the pawn would have to be captured (exd5 is possible). Adjusted, any move remains.
     releaseOn(white, "g1", "f3");
@@ -925,21 +958,22 @@ class TestFreePlacementServer {
   }
 
   @Test
-  void afterTheMoveIsMadeAPieceShiftedWithoutJadoubeIsCalledAtOnceAndTheMoveStands() throws Exception {
+  void afterTheMoveIsMadeAPieceAdjustedWithoutJadoubeIsCalledAtOnceAndTheMoveStands() throws Exception {
     start(createMessage());
     setLong("wrongClockPauseMs", 30);
+    final int knight = idOn("g1");
+    lieOffCentre(knight, 200, -100);
     releaseOn(white, "e2", "e4");
-    final int pawn = idOn("e4");
     final long resumed = white.count("gameResumed");
-    release(white, pawn, x("e4") + 150, y("e4") + 100);
+    release(white, knight, x("g1") + 30, y("g1") - 10); // nearer to the centre: adjusted
     assertEquals(NO_ADJUSTING + " The game is paused and will continue shortly.", white.lastMessage(CALL));
     assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent adjusted a piece without saying"
         + " J'adoube."), black.lastMessage("opponentInfo"));
     assertEquals(1, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE));
     assertEquals(0, unclearCount(Side.WHITE), "a ladder of its own");
     assertEquals(Side.NONE, clockRunsFor(), "the game is paused for the call");
-    assertEquals(x("e4") + 150, piece(pawn).x(), "the pawn stays where it was shifted to");
-    assertEquals(x("e4") + 150, lastMirror(black).get("x").getAsInt());
+    assertEquals(x("g1") + 30, piece(knight).x(), "the knight stays where it was shifted to");
+    assertEquals(x("g1") + 30, lastMirror(black).get("x").getAsInt());
     awaitRestart(resumed);
 
     press(white);
@@ -948,7 +982,81 @@ class TestFreePlacementServer {
   }
 
   @Test
-  void theThirdAdjustmentWithoutJadoubeLosesTheGameWhateverPieceIsShifted() throws Exception {
+  void afterTheMoveIsMadeATouchAPieceMovedAroundAndADisplacedPieceHaveACallEach() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    final int knight = idOn("g1");
+    lieOffCentre(knight, 200, 0);
+    releaseOn(white, "e2", "e4");
+    long resumed = white.count("gameResumed");
+    release(white, idOn("e4"), x("e4"), y("e4")); // the moved piece, set down exactly where it stands
+    assertEquals("You cannot touch pieces without saying J'adoube. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent touched a piece without saying"
+        + " J'adoube."), black.lastMessage("opponentInfo"));
+    awaitRestart(resumed);
+
+    resumed = white.count("gameResumed");
+    release(white, knight, x("g1") - 200, y("g1")); // as far from the centre as before
+    assertEquals("Do not move your pieces around. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertEquals(2, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE), "the ladder of a touch");
+    awaitRestart(resumed);
+
+    resumed = white.count("gameResumed");
+    final int theirs = idOn("e7");
+    release(white, theirs, x("e7"), y("e7") - 150); // a piece of the opponent, farther from the centre
+    assertEquals("You may not displace pieces. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent displaced a piece."),
+        black.lastMessage("opponentInfo"));
+    assertEquals(y("e7") - 150, piece(theirs).y(), "it stays where it was shifted to");
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+    assertEquals(2, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE), "a ladder of its own");
+    awaitRestart(resumed);
+
+    press(white);
+    assertEquals(1, white.count("move_accepted"), "the move stands");
+  }
+
+  @Test
+  void aPiecePushedOffItsSquareAfterTheMoveIsToBePutBackAndPuttingItBackIsNotCalled() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    releaseOn(white, "e2", "e4");
+    final int knight = idOn("b1");
+    long resumed = white.count("gameResumed");
+    release(white, knight, x("a3"), y("a3"));
+    assertEquals("You may not displace pieces. Put your knight back on b1. The game is paused and will continue"
+        + " shortly.", white.lastMessage(CALL));
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+    awaitRestart(resumed);
+    final long calls = white.count(CALL);
+    release(white, knight, x("b1") + 100, y("b1")); // at the arbiter's request: no J'adoube is needed
+    assertEquals(calls, white.count(CALL), "putting it back is not ruled on");
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+    assertEquals("e4", room.getSession().getBoard().getPerformedMovesAsSan().get(0));
+  }
+
+  @Test
+  void theMovedPieceLetGoBetweenSquaresWasReleasedAlready() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    releaseOn(white, "e2", "e4");
+    final int pawn = idOn("e4");
+    final long resumed = white.count("gameResumed");
+    release(white, pawn, x("e4"), y("e4") + 512);
+    assertEquals("You have already released your pawn on e4. Put it back on e4. The game is paused and will"
+        + " continue shortly.", white.lastMessage(CALL));
+    awaitRestart(resumed);
+    release(white, pawn, x("e4"), y("e4"));
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+  }
+
+  @Test
+  void theThirdDisplacementLosesTheGame() throws Exception {
     start(createMessage());
     setLong("wrongClockPauseMs", 30);
     releaseOn(white, "e2", "e4");
@@ -957,33 +1065,163 @@ class TestFreePlacementServer {
     awaitRestart(resumed);
     resumed = white.count("gameResumed");
     release(white, idOn("g1"), x("g1") - 150, y("g1")); // another own piece
-    assertEquals(NO_ADJUSTING + " Warning: the next time you lose the game. The game is paused and will continue"
-        + " shortly.", white.lastMessage(CALL));
+    assertEquals("You may not displace pieces. Warning: the next time you lose the game. The game is paused and"
+        + " will continue shortly.", white.lastMessage(CALL));
     awaitRestart(resumed);
     release(white, idOn("e7"), x("e7"), y("e7") - 150); // a piece of the opponent
-    assertEquals(GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST, room.getSession().getResult().type());
+    assertEquals(GameResultType.DISPLACED_PIECE_GAME_LOST, room.getSession().getResult().type());
     for (final Client client : List.of(white, black)) {
-      assertEquals("ADJUSTED_WITHOUT_JADOUBE_GAME_LOST",
-          client.last("gameEnded").get("resultType").getAsString());
+      assertEquals("DISPLACED_PIECE_GAME_LOST", client.last("gameEnded").get("resultType").getAsString());
       assertEquals("black", client.last("gameEnded").get("winner").getAsString());
       assertEquals("white", client.last("gameEnded").get("actor").getAsString());
     }
   }
 
   @Test
-  void afterTheMoveIsMadeAClickAndAnAdjustmentWithJadoubeAreNotCalled() throws Exception {
+  void afterTheMoveIsMadeAnAdjustmentWithJadoubeIsNotCalled() throws Exception {
     start(createMessage());
-    releaseOn(white, "e2", "e4");
+    releaseOn(white, "e2", "e4", 150, 100);
     final int pawn = idOn("e4");
-    release(white, pawn, x("e4"), y("e4")); // a click: set down exactly where it stands
-    assertEquals(0, white.count(CALL));
     send(white, "jadoube");
-    release(white, pawn, x("e4") + 150, y("e4") + 100);
+    release(white, pawn, x("e4") + 20, y("e4") + 10);
     assertEquals(0, white.count(CALL));
     assertEquals(0, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE));
-    assertEquals(x("e4") + 150, piece(pawn).x());
+    assertEquals(x("e4") + 20, piece(pawn).x());
     press(white);
     assertEquals(1, white.count("move_accepted"));
+  }
+
+  @Test
+  void anAdjustmentThatLeavesThePieceWorseCentredIsUndone() throws Exception {
+    start(createMessage());
+    send(white, "jadoube");
+    final int knight = idOn("g1");
+    release(white, knight, x("g1") + 200, y("g1") - 100);
+    assertEquals("The adjustment is undone: an adjusted piece must not stand worse than before.",
+        white.lastMessage("adjustmentUndone"));
+    assertEquals(x("g1"), piece(knight).x(), "the knight lies where it lay");
+    assertEquals(1, white.count("placementsSync"), "the page is shown where the pieces lie");
+    assertFalse(room.getSession().isJadoubeArmed(), "J'adoube is used up all the same");
+    releaseOn(white, "e2", "e4");
+    press(white);
+    assertEquals(1, white.count("move_accepted"), "the knight was not touched");
+  }
+
+  // ===== R1: on the square, but over the line =====
+
+  /** How far over the line to e5 the pawn on e4 lies: by less than the margin. */
+  private static final int OVER_THE_LINE = 512 - 226 + 100;
+
+  @Test
+  void aPieceOverTheLineIsCalledAtTheClockPressAndTheTurnPassesOnceItIsInside() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    releaseOn(white, "e2", "e4", 0, OVER_THE_LINE);
+    final int pawn = idOn("e4");
+    assertTrue(piece(pawn).clear(), "the pawn is on e4");
+    assertFalse(piece(pawn).inside());
+    assertEquals(0, white.count(CALL), "nothing is said before the clock press: J'adoube could still correct it");
+
+    long resumed = white.count("gameResumed");
+    press(white);
+    assertEquals("Your pawn is on e4. Place it inside the square. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent's pawn is on e4, but not inside the"
+        + " square."), black.lastMessage("opponentInfo"));
+    assertEquals(0, white.count("move_accepted"), "the turn has not passed");
+    assertEquals(Side.WHITE, room.getSession().getHavingMove());
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.WHITE));
+    assertEquals(0, unclearCount(Side.WHITE), "a ladder of its own");
+    awaitRestart(resumed);
+    assertEquals(Side.WHITE, clockRunsFor(), "the player corrects on their own running clock");
+
+    // Pressed again with the pawn still over the line: the same call, and it counts again.
+    resumed = white.count("gameResumed");
+    press(white);
+    assertEquals(2, room.getSession().getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.WHITE));
+    awaitRestart(resumed);
+
+    // Correcting the pawn the arbiter named needs no J'adoube and is no adjustment. It need not be centred.
+    final long calls = white.count(CALL);
+    release(white, pawn, x("e4") + 200, y("e4") + 200);
+    assertEquals(calls, white.count(CALL));
+    assertEquals(0, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE));
+    assertTrue(piece(pawn).inside());
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+    assertEquals(Side.BLACK, room.getSession().getHavingMove());
+  }
+
+  @Test
+  void aCheckmateWithThePieceOverTheLineEndsTheGameAtTheRelease() throws Exception {
+    // Fool's mate: 1.f3 e5 2.g4 Qh4#. The queen is let go on h4 over the line: the game is over, nothing is said.
+    start(createMessage());
+    releaseOn(white, "f2", "f3");
+    press(white);
+    releaseOn(black, "e7", "e5");
+    press(black);
+    releaseOn(white, "g2", "g4");
+    press(white);
+    releaseOn(black, "d8", "h4", 0, OVER_THE_LINE);
+    assertEquals(GameResultType.CHECKMATE, room.getSession().getResult().type());
+    assertEquals(0, black.count(CALL));
+    assertEquals(0, room.getSession().getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.BLACK));
+  }
+
+  // ===== A piece knocked off =====
+
+  @Test
+  void aPieceKnockedOffIsCalledAtOnceLiesAtTheSideAndIsPutBack() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    final int knight = idOn("g1");
+    final int pawn = idOn("f2");
+    long resumed = white.count("gameResumed");
+    // The knight is let go between f2 and g2, over the foot of the pawn on f2.
+    release(white, knight, x("f2") + 420, y("f2"));
+    assertEquals("You knocked your pawn off f2. Put it back on f2. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent knocked a piece off the board."),
+        black.lastMessage("opponentInfo"));
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
+    assertFalse(room.getPlacements().isOnBoard(pawn));
+    for (final Client client : List.of(white, black)) {
+      assertEquals(31, client.last("placementsSync").getAsJsonArray("placements").size(),
+          "both boards are shown that the pawn left");
+    }
+    awaitRestart(resumed);
+
+    // Pressed without putting it back: the call again, counted again. It is no illegal move.
+    resumed = white.count("gameResumed");
+    releaseOn(white, knight, "f3");
+    press(white);
+    assertTrue(white.lastMessage(CALL).startsWith("You knocked your pawn off f2. Put it back on f2."),
+        white.lastMessage(CALL));
+    assertEquals(2, room.getSession().getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
+    assertEquals(0, white.count("illegal_move"));
+    awaitRestart(resumed);
+
+    placeFromSide(white, 100, Piece.WHITE_PAWN, x("f2"), y("f2"));
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+    assertEquals("Nf3", room.getSession().getBoard().getPerformedMovesAsSan().get(0));
+  }
+
+  // ===== J'adoube in a pause =====
+
+  @Test
+  void jadoubeInAPauseIsAnsweredByTheArbiterAndArmsNothing() throws Exception {
+    start(createMessage());
+    press(white); // a press without a move: the game is paused
+    assertEquals(Side.NONE, clockRunsFor());
+    for (final Client client : List.of(white, black)) {
+      send(client, "jadoube");
+      assertEquals("The game is paused. You can only adjust pieces while your clock is running.",
+          client.lastMessage("jadoubePaused"));
+    }
+    assertEquals(0, white.count("jadoube"), "nothing is armed and nobody is told of a J'adoube");
+    assertEquals(0, black.count("jadoubeWrongTime"));
+    assertEquals(0, room.getSession().getJadoubeWrongTimeCount(Side.BLACK));
   }
 
   @Test
@@ -1053,9 +1291,10 @@ class TestFreePlacementServer {
     send(white, "jadoube");
     final int knight = idOn("g1");
     pickUp(white, knight);
-    release(white, knight, x("g1") + 150, y("g1"));
+    lieOffCentre(knight, 200, 0);
+    release(white, knight, x("g1") + 50, y("g1"));
     assertTrue(lastMirror(black).get("adjusted").getAsBoolean());
-    assertEquals(x("g1") + 150, piece(knight).x());
+    assertEquals(x("g1") + 50, piece(knight).x());
     assertFalse(room.getSession().isJadoubeArmed());
     // The next piece is picked up without J'adoube: it is touched.
     pickUp(white, idOn("e2"));

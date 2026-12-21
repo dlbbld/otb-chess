@@ -78,7 +78,9 @@ test('the page measures a placement exactly as the server does', async ({ browse
   );
   expect(file.samples.length).toBeGreaterThanOrEqual(20);
   file.samples.forEach((sample: any, i: number) => {
-    expect(measured[i], sample.name).toEqual({ kind: sample.kind, square: sample.square, squares: sample.squares });
+    expect(measured[i], sample.name).toEqual({
+      kind: sample.kind, square: sample.square, squares: sample.squares, inside: sample.inside,
+    });
   });
   // The radius the page was sent is the one of the sample file.
   expect(await game.white.evaluate(() => (window as any).game.board.placementRadius)).toBe(file.radius);
@@ -354,15 +356,11 @@ test('with the option off the capture that starts with the victim works as befor
   await expectEmpty(black, 'e4');
 });
 
-test('the entry screen offers free placement with its limit, on by default', async ({ page }) => {
+test('the entry screen offers free placement, on by default', async ({ page }) => {
   await page.goto('/');
   const option = page.locator('#freePlacement');
   await expect(option).toBeChecked();
-  await expect(page.locator('#maxUnclearPlacementsRow')).toBeVisible();
-  await expect(page.locator('#maxUnclearPlacements')).toHaveValue('3');
-  await page.locator('#maxUnclearPlacements').selectOption('5');
   await page.locator('#createGameBtn').click();
-  await expect(page).toHaveURL(/maxUnclear=5/);
   await expect(page).not.toHaveURL(/free=false/);
   await expect(page.locator('#board .free-piece')).toHaveCount(32);
 });
@@ -370,7 +368,6 @@ test('the entry screen offers free placement with its limit, on by default', asy
 test('the entry screen with free placement switched off starts a game with centred pieces', async ({ page }) => {
   await page.goto('/');
   await page.locator('#freePlacement').uncheck();
-  await expect(page.locator('#maxUnclearPlacementsRow')).toBeHidden();
   await page.locator('#createGameBtn').click();
   await expect(page).toHaveURL(/free=false/);
   await expect(page.locator('#board .piece')).toHaveCount(32);
@@ -548,7 +545,11 @@ test('a rook that was released on d1, set on b1 and then left across a border is
     game = await startTwoPlayerGame(browser, { fen: ROOK });
     const { white, black } = game;
     await dragFree(white, 'a1', 'd1'); // Rd1 is made
+    // Carried on to b1 after the move is made: the arbiter says so at once and wants it back on d1.
     await dragFree(white, 'd1', 'b1');
+    const already = 'You have already released your rook on d1. Put it back on d1.';
+    await expect(white.locator('#arbiterMessage')).toHaveText(already + PAUSED);
+    await expect(white.locator('#arbiterMessage')).toHaveText(already + RESTARTED, { timeout: 15_000 });
     await releaseAt(white, freePiece(white, 'b1'), await between(white, 'b1', 'c1'));
     const call = 'It is not clear on which square your rook is. It was released on d1. Place it on d1. Place your'
       + ' pieces more carefully.';

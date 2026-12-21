@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,12 +20,16 @@ import io.github.dlbbld.ashlarchess.board.enums.Square;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponse;
 import io.github.dlbbld.otbchess.arbiter.ArbiterResponseType;
 import io.github.dlbbld.otbchess.core.BitboardPositions;
+import io.github.dlbbld.otbchess.core.UpdateSquare;
 import io.github.dlbbld.otbchess.event.BoardEvent;
 import io.github.dlbbld.otbchess.game.GameSession.JadoubeKind;
 import io.github.dlbbld.otbchess.game.GameSession.JadoubeOutcome;
+import io.github.dlbbld.otbchess.game.GameSession.PlacementLadder;
 import io.github.dlbbld.otbchess.game.model.GameResultType;
 import io.github.dlbbld.otbchess.game.model.GameState;
 import io.github.dlbbld.otbchess.game.model.TimeControl;
+import io.github.dlbbld.otbchess.placement.PlacementBoard;
+import io.github.dlbbld.otbchess.placement.PlacementBoard.PlacedPiece;
 
 /**
  * J'adoube (free placement, E-005; FIDE 4.2.1): the button in the own time and in the opponent's time, when a
@@ -109,11 +114,12 @@ class TestJadoube {
   }
 
   @Test
-  void theButtonDoesNothingWhileTheGameIsPaused() {
+  void theButtonArmsNothingWhileTheGameIsPaused() {
     session.pressClockButton(Side.WHITE, session.getPositionBeforeTurn()); // press without a move: paused
     assertEquals(Side.NONE, session.getClock().getRunningFor());
-    assertEquals(JadoubeKind.IGNORED, session.pressJadoube(Side.WHITE).kind());
-    assertEquals(JadoubeKind.IGNORED, session.pressJadoube(Side.BLACK).kind(), "and costs the opponent nothing");
+    assertEquals(JadoubeKind.PAUSED, session.pressJadoube(Side.WHITE).kind());
+    assertFalse(session.isJadoubeArmed());
+    assertEquals(JadoubeKind.PAUSED, session.pressJadoube(Side.BLACK).kind(), "and costs the opponent nothing");
     assertEquals(0, session.getJadoubeWrongTimeCount(Side.BLACK));
   }
 
@@ -155,47 +161,146 @@ class TestJadoube {
     assertEquals(JadoubeKind.ARMED, session.pressJadoube(Side.BLACK).kind(), "in the own time it is said");
   }
 
-  // ===== Adjusting without J'adoube =====
+  // ===== Handling a piece without J'adoube, after the move is made (R3, R4) =====
+
+  private Optional<ArbiterResponse> handle(Side side, boolean moveWasMade, PlacementBoard.Handling handling,
+      Piece piece, Square square) {
+    return session.ruleOnHandling(side, moveWasMade, handling, piece, square, List.of());
+  }
+
+  private Optional<ArbiterResponse> adjustWithoutJadoube() {
+    return handle(Side.WHITE, true, PlacementBoard.Handling.ADJUSTED, Piece.WHITE_PAWN, Square.NONE);
+  }
 
   @Test
-  void beforeTheMoveIsMadeAShiftedPieceIsNotRuledOn() {
+  void beforeTheMoveIsMadeAHandledPieceIsNotRuledOn() {
     assertFalse(session.isMoveMade());
-    assertTrue(session.ruleOnAdjustingWithoutJadoube(Side.WHITE).isEmpty(), "it is a touch, as in every game");
+    assertTrue(handle(Side.WHITE, false, PlacementBoard.Handling.ADJUSTED, Piece.WHITE_PAWN, Square.NONE).isEmpty(),
+        "it is a touch, as in every game");
     assertEquals(0, session.getAdjustedWithoutJadoubeCount(Side.WHITE));
   }
 
   @Test
-  void afterTheMoveIsMadeAdjustingWithoutJadoubeIsCalledAtOnceAndTheThirdTimeLosesTheGame() {
+  void afterTheMoveIsMadeAdjustingWithoutJadoubeIsCalledAtOnceOnALadderOfFive() {
     playE4WithoutPressing();
-    final ArbiterResponse first = session.ruleOnAdjustingWithoutJadoube(Side.WHITE).orElseThrow();
+    final ArbiterResponse first = adjustWithoutJadoube().orElseThrow();
     assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT, first.type());
     assertEquals("You cannot adjust pieces without saying J'adoube.", first.renderedPlayerMessage());
     assertEquals(Optional.of("Your opponent adjusted a piece without saying J'adoube."),
         first.renderedOpponentMessage());
     assertEquals(Side.NONE, session.getClock().getRunningFor(), "the game is paused for the call");
-    assertTrue(session.ruleOnAdjustingWithoutJadoube(Side.WHITE).isEmpty(), "nothing is ruled on in the pause");
+    assertTrue(adjustWithoutJadoube().isEmpty(), "nothing is ruled on in the pause");
     restartClock();
     assertTrue(session.isMoveMade(), "the move stands");
 
-    final ArbiterResponse second = session.ruleOnAdjustingWithoutJadoube(Side.WHITE).orElseThrow();
+    assertEquals("You cannot adjust pieces without saying J'adoube.",
+        adjustWithoutJadoube().orElseThrow().renderedPlayerMessage());
+    restartClock();
+    final ArbiterResponse third = adjustWithoutJadoube().orElseThrow();
+    assertEquals("You cannot adjust pieces without saying J'adoube. The next time you will be warned.",
+        third.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent adjusted a piece without saying J'adoube."),
+        third.renderedOpponentMessage());
+    restartClock();
+    final ArbiterResponse fourth = adjustWithoutJadoube().orElseThrow();
     assertEquals("You cannot adjust pieces without saying J'adoube. Warning: the next time you lose the game.",
-        second.renderedPlayerMessage());
-    assertEquals(Optional.of("Your opponent adjusted a piece without saying J'adoube and has been warned: the next"
-        + " time loses them the game."), second.renderedOpponentMessage());
+        fourth.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent adjusted a piece without saying J'adoube. Your opponent has been warned:"
+        + " the next time loses them the game."), fourth.renderedOpponentMessage());
     restartClock();
 
-    final ArbiterResponse third = session.ruleOnAdjustingWithoutJadoube(Side.WHITE).orElseThrow();
-    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST, third.type());
+    final ArbiterResponse fifth = adjustWithoutJadoube().orElseThrow();
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST, fifth.type());
     assertEquals(GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST, session.getResult().type());
     assertEquals(Side.BLACK, session.getResult().winner());
     assertEquals(Side.WHITE, session.getTerminationActor());
     assertEquals(0, session.getUnclearPlacementCount(Side.WHITE), "a ladder of its own");
+    assertEquals(0, session.getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+  }
+
+  @Test
+  void aTouchAnAdjustmentAndAPieceMovedAroundShareTheLadderAndHaveACallEach() {
+    playE4WithoutPressing();
+    assertEquals("You cannot touch pieces without saying J'adoube.",
+        handle(Side.WHITE, true, PlacementBoard.Handling.TOUCHED, Piece.WHITE_KNIGHT, Square.NONE).orElseThrow()
+            .renderedPlayerMessage());
+    restartClock();
+    final ArbiterResponse around = handle(Side.WHITE, true, PlacementBoard.Handling.MOVED_AROUND,
+        Piece.BLACK_PAWN, Square.NONE).orElseThrow();
+    assertEquals("Do not move your pieces around.", around.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent moved a piece around on its square."), around.renderedOpponentMessage());
+    restartClock();
+    assertEquals(2, session.getPlacementLadderCount(PlacementLadder.HANDLING, Side.WHITE));
+  }
+
+  @Test
+  void displacingAPieceIsCalledOnALadderOfThree() {
+    playE4WithoutPressing();
+    final ArbiterResponse first = handle(Side.WHITE, true, PlacementBoard.Handling.DISPLACED, Piece.WHITE_KNIGHT,
+        Square.NONE).orElseThrow();
+    assertEquals("You may not displace pieces.", first.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent displaced a piece."), first.renderedOpponentMessage());
+    restartClock();
+    // Pushed off its square, it has to be put back: another piece, and the piece that was moved.
+    assertEquals("You may not displace pieces. Put your knight back on b1. Warning: the next time you lose the"
+        + " game.", handle(Side.WHITE, true, PlacementBoard.Handling.PUSHED_OFF, Piece.WHITE_KNIGHT, Square.B1)
+            .orElseThrow().renderedPlayerMessage());
+    restartClock();
+    final ArbiterResponse third = handle(Side.WHITE, true, PlacementBoard.Handling.PUSHED_OFF, Piece.WHITE_PAWN,
+        Square.E4).orElseThrow();
+    assertEquals("You have already released your pawn on e4. Put it back on e4.", third.renderedPlayerMessage());
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST, third.type());
+    assertEquals(GameResultType.DISPLACED_PIECE_GAME_LOST, session.getResult().type());
+    assertEquals(0, session.getAdjustedWithoutJadoubeCount(Side.WHITE), "a ladder of its own");
+  }
+
+  @Test
+  void anOpponentsPiecePushedOffItsSquareIsNamedAsTheirs() {
+    playE4WithoutPressing();
+    assertEquals("You may not displace pieces. Put your opponent's knight back on b8.",
+        handle(Side.WHITE, true, PlacementBoard.Handling.PUSHED_OFF, Piece.BLACK_KNIGHT, Square.B8).orElseThrow()
+            .renderedPlayerMessage());
+  }
+
+  @Test
+  void aKnockedOffPieceIsCalledAtOnceAlsoBeforeTheMoveOnALadderOfFive() {
+    final List<PlacementBoard.KnockedOff> pawn = List
+        .of(new PlacementBoard.KnockedOff(12, Piece.WHITE_PAWN, Square.D2));
+    final ArbiterResponse first = session.ruleOnHandling(Side.WHITE, false, PlacementBoard.Handling.NONE,
+        Piece.WHITE_BISHOP, Square.NONE, pawn).orElseThrow();
+    assertEquals("You knocked your pawn off d2. Put it back on d2.", first.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent knocked a piece off the board."), first.renderedOpponentMessage());
+    assertEquals(Side.NONE, session.getClock().getRunningFor(), "the game is paused for the call");
+    restartClock();
+    // Still not back at the clock press: the call again, and it counts again.
+    final ArbiterResponse atThePress = session.pressClockButton(Side.WHITE, session.getPositionBeforeTurn(),
+        new GameSession.PlacementReport(List.of(), List.of(), pawn));
+    assertEquals("You knocked your pawn off d2. Put it back on d2.", atThePress.renderedPlayerMessage());
+    assertEquals(2, session.getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
+    restartClock();
+    final List<PlacementBoard.KnockedOff> theirs = List
+        .of(new PlacementBoard.KnockedOff(20, Piece.BLACK_PAWN, Square.D5));
+    assertEquals("You knocked your opponent's pawn off d5. Put it back on d5. The next time you will be warned.",
+        session.ruleOnHandling(Side.WHITE, false, PlacementBoard.Handling.NONE, Piece.WHITE_BISHOP, Square.NONE,
+            theirs).orElseThrow().renderedPlayerMessage());
+  }
+
+  @Test
+  void oneReleaseThatDisplacesAndKnocksOffIsOneCallThatCountsOnBothLadders() {
+    playE4WithoutPressing();
+    final ArbiterResponse call = session.ruleOnHandling(Side.WHITE, true, PlacementBoard.Handling.DISPLACED,
+        Piece.WHITE_KNIGHT, Square.NONE,
+        List.of(new PlacementBoard.KnockedOff(12, Piece.WHITE_PAWN, Square.D2))).orElseThrow();
+    assertEquals("You may not displace pieces. You knocked your pawn off d2. Put it back on d2.",
+        call.renderedPlayerMessage());
+    assertEquals(1, session.getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+    assertEquals(1, session.getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
   }
 
   @Test
   void afterTheCallTheMoveIsAcceptedWithTheClockPress() {
     playE4WithoutPressing();
-    session.ruleOnAdjustingWithoutJadoube(Side.WHITE);
+    adjustWithoutJadoube();
     restartClock();
     assertEquals(ArbiterResponseType.MOVE_ACCEPTED, session.pressClockButton(Side.WHITE, afterE4()).type());
     assertEquals(1, session.getAdjustedWithoutJadoubeCount(Side.WHITE), "the count stays for the whole game");
@@ -204,6 +309,113 @@ class TestJadoube {
   @Test
   void onlyThePlayerToMoveIsRuledOn() {
     playE4WithoutPressing();
-    assertTrue(session.ruleOnAdjustingWithoutJadoube(Side.BLACK).isEmpty());
+    assertTrue(handle(Side.BLACK, true, PlacementBoard.Handling.ADJUSTED, Piece.BLACK_PAWN, Square.NONE).isEmpty());
+  }
+
+  // ===== R1: a piece that counts for its square but is not inside it =====
+
+  private static PlacedPiece overTheLine(int id, Piece piece, Square square) {
+    return new PlacedPiece(id, piece, 0, 0, square, square, true, List.of(square), false);
+  }
+
+  private ArbiterResponse pressWithOverTheLine(BitboardPosition position, PlacedPiece... pieces) {
+    return session.pressClockButton(Side.WHITE, position,
+        new GameSession.PlacementReport(List.of(), List.of(pieces), List.of()));
+  }
+
+  @Test
+  void aPieceOverTheLineIsCalledAtTheClockPressAndTheTurnDoesNotPass() {
+    playE4WithoutPressing();
+    final ArbiterResponse call = pressWithOverTheLine(afterE4(), overTheLine(13, Piece.WHITE_PAWN, Square.E4));
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT, call.type());
+    assertEquals("Your pawn is on e4. Place it inside the square.", call.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent's pawn is on e4, but not inside the square."),
+        call.renderedOpponentMessage());
+    assertEquals(Side.NONE, session.getClock().getRunningFor(), "the game is paused for the call");
+    assertEquals(Side.WHITE, session.getHavingMove(), "the turn has not passed");
+    assertTrue(session.isMoveMade(), "the move stands");
+    restartClock();
+    assertEquals(Side.WHITE, session.getClock().getRunningFor(), "corrected on the own running clock");
+    // Inside the square now: the move is taken.
+    assertEquals(ArbiterResponseType.MOVE_ACCEPTED, session.pressClockButton(Side.WHITE, afterE4()).type());
+    assertEquals(1, session.getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.WHITE));
+    assertEquals(0, session.getUnclearPlacementCount(Side.WHITE), "a ladder of its own");
+  }
+
+  @Test
+  void everyPressWithAPieceStillOverTheLineCountsAndTheFifthLosesTheGame() {
+    playE4WithoutPressing();
+    final PlacedPiece pawn = overTheLine(13, Piece.WHITE_PAWN, Square.E4);
+    final String call = "Your pawn is on e4. Place it inside the square.";
+    assertEquals(call, pressWithOverTheLine(afterE4(), pawn).renderedPlayerMessage());
+    restartClock();
+    assertEquals(call, pressWithOverTheLine(afterE4(), pawn).renderedPlayerMessage());
+    restartClock();
+    assertEquals(call + " The next time you will be warned.",
+        pressWithOverTheLine(afterE4(), pawn).renderedPlayerMessage());
+    restartClock();
+    final ArbiterResponse fourth = pressWithOverTheLine(afterE4(), pawn);
+    assertEquals(call + " Warning: the next time you lose the game.", fourth.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent's pawn is on e4, but not inside the square. Your opponent has been"
+        + " warned: the next time loses them the game."), fourth.renderedOpponentMessage());
+    restartClock();
+    final ArbiterResponse fifth = pressWithOverTheLine(afterE4(), pawn);
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST, fifth.type());
+    assertEquals(GameResultType.NOT_INSIDE_SQUARE_GAME_LOST, session.getResult().type());
+    assertEquals(Side.BLACK, session.getResult().winner());
+  }
+
+  @Test
+  void severalPiecesOverTheLineAreNamedInOneCallAlsoAnOpponentsPiece() {
+    playE4WithoutPressing();
+    final ArbiterResponse call = pressWithOverTheLine(afterE4(), overTheLine(13, Piece.WHITE_PAWN, Square.E4),
+        overTheLine(20, Piece.BLACK_PAWN, Square.D7));
+    assertEquals("Your pawn is on e4 and your opponent's pawn is on d7. Place them inside their squares.",
+        call.renderedPlayerMessage());
+    assertEquals(Optional.of("Your opponent's pawn is on e4 and your pawn is on d7, but not inside their squares."),
+        call.renderedOpponentMessage());
+    assertEquals(1, session.getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.WHITE), "it counts once");
+  }
+
+  @Test
+  void anIllegalMoveIsRuledOnBeforeAPieceOverTheLine() {
+    // The pawn from e2 stands on e5: no legal move. The ruling is the illegal move; nothing is said about the line.
+    session.recordEvent(Side.WHITE, BoardEvent.dragMove(Square.E2, Square.E5, Piece.WHITE_PAWN, 1));
+    final BitboardPosition illegal = BitboardPositions.withUpdates(session.getPositionBeforeTurn(),
+        List.of(new UpdateSquare(Square.E2, Piece.NONE), new UpdateSquare(Square.E5, Piece.WHITE_PAWN)));
+    final ArbiterResponse ruling = pressWithOverTheLine(illegal, overTheLine(13, Piece.WHITE_PAWN, Square.E5));
+    assertEquals(ArbiterResponseType.ILLEGAL_MOVE, ruling.type());
+    assertEquals(0, session.getPlacementLadderCount(PlacementLadder.OVER_THE_LINE, Side.WHITE));
+  }
+
+  @Test
+  void theStepsOfALadderCanBeSetForATest() {
+    session.setPlacementLadderSteps(PlacementLadder.OVER_THE_LINE, 1);
+    playE4WithoutPressing();
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST,
+        pressWithOverTheLine(afterE4(), overTheLine(13, Piece.WHITE_PAWN, Square.E4)).type());
+    assertEquals(5, PlacementLadder.OVER_THE_LINE.defaultSteps());
+    assertEquals(5, PlacementLadder.HANDLING.defaultSteps());
+    assertEquals(3, PlacementLadder.DISPLACING.defaultSteps());
+    assertEquals(5, PlacementLadder.KNOCKED_OFF.defaultSteps());
+  }
+
+  // ===== J'adoube in a pause =====
+
+  @Test
+  void jadoubeInAPauseIsAnsweredAndArmsNothingForEitherPlayer() {
+    playE4WithoutPressing();
+    adjustWithoutJadoube();
+    assertEquals(Side.NONE, session.getClock().getRunningFor());
+    for (final Side side : new Side[] { Side.WHITE, Side.BLACK }) {
+      final GameSession.JadoubeOutcome outcome = session.pressJadoube(side);
+      assertEquals(JadoubeKind.PAUSED, outcome.kind());
+      assertEquals("The game is paused. You can only adjust pieces while your clock is running.",
+          outcome.message());
+    }
+    assertFalse(session.isJadoubeArmed());
+    assertEquals(0, session.getJadoubeWrongTimeCount(Side.BLACK), "nothing is counted");
+    restartClock();
+    assertEquals(JadoubeKind.ARMED, session.pressJadoube(Side.WHITE).kind(), "with the clock running it is said");
   }
 }

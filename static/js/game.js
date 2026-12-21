@@ -77,8 +77,9 @@ class Game {
       const maxIllegalMoves = parseInt(params.get('maxIllegal') || '2');
       const autoResumeAfterRestore = params.get('autoResumeAfterRestore') !== 'false';
       const fen = params.get('fen') || '';
-      // Free placement of the pieces (E-005) unless the creator switched it off, and its limit:
-      // 1..10, -1 = unlimited, missing = 3.
+      // Free placement of the pieces (E-005) unless the creator switched it off. The number of
+      // unclear placements that loses the game is fixed at 3 for the players; the entry screen
+      // offers no setting, and "maxUnclear" in the address is for tests only.
       const freePlacement = params.get('free') !== 'false';
       const maxUnclearPlacements = parseInt(params.get('maxUnclear') || '3');
       this.ws.createGame(this.side, initialTimeMs, incrementMs, maxIllegalMoves,
@@ -553,8 +554,10 @@ class Game {
       this.showArbiterMessage(data.message, 'error');
     });
 
-    // Free placement (E-005): the clock was pressed while a piece lay across a border. The
-    // arbiter has stopped the clock for the call; the board is locked until it restarts.
+    // Free placement (E-005): a call about how the pieces are placed or handled - a piece between
+    // squares or not inside its square at the clock press, a piece handled without J'adoube after
+    // the move, a piece knocked off. The arbiter has stopped the clock for the call; the board is
+    // locked until it restarts.
     this.ws.on('unclear_placement', (data) => {
       this.showArbiterMessage(data.message, 'error');
       this.board.setEnabled(false);
@@ -608,6 +611,14 @@ class Game {
       this.jadoubePending = false;
       this.settleUnconfirmedAdjustment(false);
       this.showArbiterMessage(data.message, 'error');
+    });
+
+    // The button was pressed while the game is paused: no clock is running, so nobody may adjust
+    // (FIDE 6.2.5). Nothing is armed and nothing is counted.
+    this.ws.on('jadoubePaused', (data) => {
+      this.jadoubePending = false;
+      this.settleUnconfirmedAdjustment(false);
+      this.showArbiterMessage(data.message, 'info');
     });
 
     // The adjusted piece was let go on another square or across a border: it is put back (the
@@ -1050,12 +1061,33 @@ class Game {
         : 'Your opponent has, despite the warnings, repeatedly said J\'adoube in your time, and so has'
           + ' lost the game.');
     } else if (data.resultType === 'ADJUSTED_WITHOUT_JADOUBE_GAME_LOST') {
-      // Third adjustment without J'adoube despite the warning (E-005).
+      // A piece handled without J'adoube after the move, despite the warning (E-005).
       this.showArbiterMessage(data.actor === this.side
-        ? 'You have been warned that you will lose the game when you adjust a piece without saying'
+        ? 'You have been warned that you will lose the game when you handle a piece without saying'
           + ' J\'adoube again. As you have done it again, you lose the game.'
-        : 'Your opponent has, despite the warnings, repeatedly adjusted pieces without saying J\'adoube,'
+        : 'Your opponent has, despite the warnings, repeatedly handled pieces without saying J\'adoube,'
           + ' and so has lost the game.');
+    } else if (data.resultType === 'NOT_INSIDE_SQUARE_GAME_LOST') {
+      // A piece left over a line at the clock press, despite the warning (E-005).
+      this.showArbiterMessage(data.actor === this.side
+        ? 'You have been warned that you will lose the game when you press the clock again with a'
+          + ' piece that is not inside its square. As you have done it again, you lose the game.'
+        : 'Your opponent has, despite the warnings, repeatedly left pieces not inside their squares,'
+          + ' and so has lost the game.');
+    } else if (data.resultType === 'DISPLACED_PIECE_GAME_LOST') {
+      // A piece displaced after the move, despite the warning (E-005).
+      this.showArbiterMessage(data.actor === this.side
+        ? 'You have been warned that you will lose the game when you displace a piece again. As you'
+          + ' have done it again, you lose the game.'
+        : 'Your opponent has, despite the warnings, repeatedly displaced pieces, and so has lost the'
+          + ' game.');
+    } else if (data.resultType === 'KNOCKED_OFF_PIECE_GAME_LOST') {
+      // A piece knocked off the board, despite the warning (E-005).
+      this.showArbiterMessage(data.actor === this.side
+        ? 'You have been warned that you will lose the game when you knock a piece off the board'
+          + ' again. As you have done it again, you lose the game.'
+        : 'Your opponent has, despite the warnings, repeatedly knocked pieces off the board, and so'
+          + ' has lost the game.');
     } else if (data.resultType === 'MOVED_OPPONENT_PIECE_GAME_LOST') {
       // Third moved opponent piece despite the warning (see A-007).
       this.showArbiterMessage(data.actor === this.side

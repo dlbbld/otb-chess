@@ -49,6 +49,8 @@ tests/e2e/
   helpers/free.ts        # free placement: letting go of a piece at a point of a square
   jadoube.spec.ts        # E-005: J'adoube, in the own and in the opponent's time, and adjusting without it
   board-rim.spec.ts      # E-005: the border of the board, the coordinates on it, a piece let go on it
+  placement-calls.spec.ts # E-005, change of 2026-12-21: a piece over the line, the named squares, a piece
+                         # handled after the move, a piece knocked off, J'adoube in a pause
 ```
 
 The suite runs as two projects. `chromium` is what the players get: free placement of the pieces

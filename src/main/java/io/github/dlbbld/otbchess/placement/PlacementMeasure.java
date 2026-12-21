@@ -10,8 +10,14 @@ import io.github.dlbbld.ashlarchess.board.enums.Square;
 /**
  * The measure of free placement (E-005): where a piece lies is the centre of its image, in whole units with
  * {@value #UNITS_PER_SQUARE} to a square, {@code x} along the files from a to h and {@code y} along the ranks from 1
- * to 8. The inner circle around that centre decides: inside one square the placement is clear, across a border it is
- * unclear, and with the centre outside the board the piece is off the board.
+ * to 8. The inner circle around that centre - the foot of the piece - decides. There are three zones (the owner's
+ * change of 2026-12-21): the foot inside one square; the foot over a border by no more than the margin, where the
+ * piece still counts for its square; and the foot farther over a border, where the piece lies between squares and
+ * counts for none. With the centre outside the board the piece is off the board.
+ *
+ * <p>
+ * A piece that counts for its square is {@link Kind#CLEAR}, with {@link Measured#inside()} saying whether its foot
+ * is inside the square; a piece between squares is {@link Kind#UNCLEAR}.
  *
  * <p>
  * The page draws a border around the 64 squares that is as wide as the radius of the inner circle. So a piece can
@@ -36,13 +42,18 @@ public final class PlacementMeasure {
     CLEAR, UNCLEAR, OFF_BOARD
   }
 
+  /** A shift of a piece on its square by no more than this is a touch, not a shift: 5 pixels of a square of 64. */
+  public static final int TOUCH_UNITS = 80;
+
   /**
-   * @param kind    clear, unclear or off the board
+   * @param kind    clear (the piece counts for its square), unclear (between squares) or off the board
    * @param square  the square the centre is on; {@link Square#NONE} off the board
    * @param squares the squares of the board the inner circle lies on, by file and then by rank; exactly the one
    *                square of a clear placement, none off the board
+   * @param inside  whether the inner circle lies completely inside the square; a clear placement that is not
+   *                inside is over the line by no more than the margin
    */
-  public record Measured(Kind kind, Square square, List<Square> squares) {
+  public record Measured(Kind kind, Square square, List<Square> squares, boolean inside) {
 
     public boolean liesOn(Square other) {
       return squares.contains(other);
@@ -60,6 +71,40 @@ public final class PlacementMeasure {
     return (int) Math.round(PIECE_IMAGE_SHARE * Math.sqrt(exactnessPercent / 100.0 / Math.PI) * UNITS_PER_SQUARE);
   }
 
+  /** @return the margin in units: how far the inner circle may reach over a border while the piece still counts
+   *         for its square - a quarter of the circle's width */
+  public static int marginFor(int radius) {
+    return radius / 2;
+  }
+
+  /**
+   * The values depend on each other: a piece that is over the line by the margin must never reach the foot of a
+   * centred piece on the neighbouring square, or that piece could not be centred with J'adoube. So radius and
+   * margin together must stay below half a square.
+   *
+   * @throws IllegalStateException when they do not
+   */
+  public static void verify(int radius) {
+    if (radius < 1 || radius + marginFor(radius) >= UNITS_PER_SQUARE / 2) {
+      throw new IllegalStateException("placement measure: radius " + radius + " and margin " + marginFor(radius)
+          + " must together stay below half a square (" + UNITS_PER_SQUARE / 2 + " units)");
+    }
+  }
+
+  /** @return whether two inner circles of this radius overlap; circles that only touch do not */
+  public static boolean overlap(int x1, int y1, int x2, int y2, int radius) {
+    final long dx = x1 - x2;
+    final long dy = y1 - y2;
+    return dx * dx + dy * dy < 4L * radius * radius;
+  }
+
+  /** @return the squared distance of a placement to the centre of a square, in units */
+  public static long squaredDistanceToCentre(int x, int y, Square square) {
+    final long dx = x - centreOfFile(square);
+    final long dy = y - centreOfRank(square);
+    return dx * dx + dy * dy;
+  }
+
   public static int centreOfFile(Square square) {
     return fileIndex(square) * UNITS_PER_SQUARE + UNITS_PER_SQUARE / 2;
   }
@@ -70,7 +115,7 @@ public final class PlacementMeasure {
 
   public static Measured measure(int x, int y, int radius) {
     if (x < 0 || x >= BOARD_UNITS || y < 0 || y >= BOARD_UNITS) {
-      return new Measured(Kind.OFF_BOARD, Square.NONE, List.of());
+      return new Measured(Kind.OFF_BOARD, Square.NONE, List.of(), false);
     }
     final int file = x / UNITS_PER_SQUARE;
     final int rank = y / UNITS_PER_SQUARE;
@@ -79,9 +124,11 @@ public final class PlacementMeasure {
     final int below = y % UNITS_PER_SQUARE;
     final int above = UNITS_PER_SQUARE - below;
     final Square square = squareAt(file, rank);
-    // A centre exactly the radius away from a border is clear: the circle touches the border, it does not cross it.
-    if (left >= radius && right >= radius && below >= radius && above >= radius) {
-      return new Measured(Kind.CLEAR, square, List.of(square));
+    // A centre exactly the radius away from a border is inside: the circle touches the border, it does not cross
+    // it. Up to the margin over the border the piece still counts for its square.
+    final int nearest = Math.min(Math.min(left, right), Math.min(below, above));
+    if (nearest >= radius - marginFor(radius)) {
+      return new Measured(Kind.CLEAR, square, List.of(square), nearest >= radius);
     }
     final List<Square> squares = new ArrayList<>();
     for (int f = file - 1; f <= file + 1; f++) {
@@ -97,7 +144,7 @@ public final class PlacementMeasure {
         }
       }
     }
-    return new Measured(Kind.UNCLEAR, square, List.copyOf(squares));
+    return new Measured(Kind.UNCLEAR, square, List.copyOf(squares), false);
   }
 
   static Square squareAt(int file, int rank) {

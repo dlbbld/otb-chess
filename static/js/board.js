@@ -173,9 +173,11 @@ class ChessBoard {
       el.dataset.id = p.id;
       el.dataset.piece = p.piece;
       const measured = this.measureOf(p);
-      // What the placement is, for the eye of a test: the square of a clear piece, or "unclear".
+      // What the placement is, for the eye of a test: the square of a clear piece - and whether
+      // the piece is inside it or over a line - or "unclear".
       if (measured.kind === 'CLEAR') {
         el.dataset.square = measured.square;
+        el.dataset.inside = measured.inside ? 'true' : 'false';
       } else {
         el.dataset.unclear = measured.squares.join(' ');
       }
@@ -226,7 +228,8 @@ class ChessBoard {
   /**
    * Sets a piece down where it was let go - by this player or, mirrored, by the opponent. A piece
    * with its centre outside the board leaves it. A clear placement on a square where another piece
-   * stands clearly puts that piece to the side; an unclear placement removes nothing.
+   * stands clearly puts that piece to the side; an unclear placement removes nothing here. (A piece
+   * whose foot is overlapped is knocked off by the server, which then sends where the pieces lie.)
    *
    * @returns { offBoard, capturedId, changed }
    */

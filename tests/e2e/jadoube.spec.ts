@@ -23,6 +23,20 @@ const info = (page: Page) => page.locator('#opponentInfoPanel');
 const jadoube = (page: Page) => page.locator('#jadoubeBtn');
 
 const NO_ADJUSTING = "You cannot adjust pieces without saying J'adoube.";
+const NO_DISPLACING = 'You may not displace pieces.';
+
+/**
+ * 1.e4 e5, with White's pawn let go on e4 off its centre but inside the square: a piece that can be
+ * straightened. J'adoube is for placing a piece better, so an adjustment needs a piece that stands badly.
+ */
+async function playE4OffCentreAndE5(white: Page, black: Page): Promise<void> {
+  await dragFree(white, 'e2', 'e4', { dx: 0.2 });
+  await pressClock(white);
+  await expect(arbiter(black)).toHaveText('Your turn.');
+  await dragFree(black, 'e7', 'e5');
+  await pressClock(black);
+  await expect(arbiter(white)).toHaveText('Your turn.');
+}
 const PAUSED = ' The game is paused and will continue shortly.';
 const RESTARTED = ' The clock has restarted.';
 
@@ -40,26 +54,27 @@ test('J\'adoube adjusts one piece on its square: both boards show it, and the pi
     await expect(jadoube(white)).toBeVisible();
     await expect(jadoube(white)).toBeEnabled();
     await expect(jadoube(white)).toHaveAttribute('aria-label', "J'adoube");
-    const before = await placementOn(white, 'g1');
+    await playE4OffCentreAndE5(white, black);
+    const before = await placementOn(white, 'e4');
 
     await jadoube(white).click();
     await expect(arbiter(white)).toHaveText("White: J'adoube.");
     await expect(info(black)).toHaveText("White: J'adoube.");
     await expect(jadoube(white)).toBeDisabled();
 
-    // The knight is set down a quarter of a square to the right, still clearly on g1.
-    await dragFree(white, 'g1', 'g1', { dx: 0.2, dy: -0.1 });
-    for (const page of [white, black]) {
-      await expect(freePiece(page, 'g1')).toHaveAttribute('data-piece', 'WHITE_KNIGHT');
-    }
-    const after = await placementOn(white, 'g1');
-    expect(after.x).toBeGreaterThan(before.x + 150);
-    await expectSamePlacements(white, black);
+    // The pawn, which stands a fifth of a square off the centre of e4, is straightened.
+    await dragFree(white, 'e4', 'e4', { dx: 0.03 });
     await expect(jadoube(white)).toBeEnabled(); // one J'adoube, one piece
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'e4')).toHaveAttribute('data-piece', 'WHITE_PAWN');
+    }
+    await expect.poll(async () => (await placementOn(white, 'e4')).x).toBeLessThan(before.x - 100);
+    await expectSamePlacements(white, black);
     await expect(arbiter(white)).not.toHaveClass(/error/);
+    await expect(arbiter(white)).toHaveText("White: J'adoube."); // not undone
 
-    // The knight was not touched: a pawn move is accepted.
-    await dragFree(white, 'e2', 'e4');
+    // The pawn on e4 was not touched: another pawn's move is accepted.
+    await dragFree(white, 'd2', 'd4');
     await pressClock(white);
     await expect(arbiter(white)).toHaveText("Move accepted. Opponent's turn.");
     await expect(arbiter(black)).toHaveText('Your turn.');
@@ -151,14 +166,14 @@ test('J\'adoube in the opponent\'s time: admonition, warning, and the third time
     await expect(arbiter(white)).toContainText("repeatedly said J'adoube in your time");
   });
 
-test('after the move is made a piece shifted without J\'adoube is called at once; the move stands',
+test('after the move is made a piece adjusted without J\'adoube is called at once; the move stands',
   async ({ browser }) => {
     game = await startTwoPlayerGame(browser);
     const { white, black } = game;
-    await dragFree(white, 'e2', 'e4');
+    await dragFree(white, 'e2', 'e4', { dx: 0.2 });
 
-    // The pawn stands clearly on e4 and is set down again on e4, a little to the side.
-    await dragFree(white, 'e4', 'e4', { dx: 0.2 });
+    // The pawn stands on e4 off its centre and is set down again on e4, nearer to the centre.
+    await dragFree(white, 'e4', 'e4', { dx: 0.03 });
     await expect(arbiter(white)).toHaveText(NO_ADJUSTING + PAUSED);
     await expect(arbiter(white)).toHaveClass(/error/);
     await expect(info(black)).toContainText("Your opponent adjusted a piece without saying J'adoube.");
@@ -176,15 +191,16 @@ test('after the move is made a piece shifted without J\'adoube is called at once
     }
   });
 
-test('the third adjustment without J\'adoube loses the game, whatever piece is shifted', async ({ browser }) => {
+test('the third displacement after the move loses the game, whatever piece is displaced', async ({ browser }) => {
   game = await startTwoPlayerGame(browser);
   const { white, black } = game;
   await dragFree(white, 'e2', 'e4');
 
+  // Each piece stands in the middle of its square and is left worse placed: displaced, not adjusted.
   await dragFree(white, 'e4', 'e4', { dx: 0.2 }); // the piece that was moved
-  await expect(arbiter(white)).toHaveText(NO_ADJUSTING + RESTARTED, { timeout: 15_000 });
+  await expect(arbiter(white)).toHaveText(NO_DISPLACING + RESTARTED, { timeout: 15_000 });
   await dragFree(white, 'g1', 'g1', { dx: -0.2 }); // another own piece
-  const warned = NO_ADJUSTING + ' Warning: the next time you lose the game.';
+  const warned = NO_DISPLACING + ' Warning: the next time you lose the game.';
   await expect(arbiter(white)).toHaveText(warned + PAUSED);
   await expect(arbiter(white)).toHaveText(warned + RESTARTED, { timeout: 15_000 });
   await dragFree(white, 'e7', 'e7', { dy: 0.2 }); // a piece of the opponent
@@ -193,17 +209,16 @@ test('the third adjustment without J\'adoube loses the game, whatever piece is s
     await expectGameResult(page, '0-1');
   }
   await expect(arbiter(white)).toContainText('As you have done it again, you lose the game.');
-  await expect(arbiter(black)).toContainText("repeatedly adjusted pieces without saying J'adoube");
+  await expect(arbiter(black)).toContainText('repeatedly displaced pieces');
 });
 
-test('with J\'adoube a piece can be adjusted after the move is made, also a piece of the opponent',
-  async ({ browser }) => {
+test('with J\'adoube a piece can be adjusted after the move is made', async ({ browser }) => {
     game = await startTwoPlayerGame(browser);
     const { white, black } = game;
-    await dragFree(white, 'e2', 'e4');
+    await dragFree(white, 'e2', 'e4', { dx: 0.2 });
     await jadoube(white).click();
     await expect(jadoube(white)).toBeDisabled();
-    await dragFree(white, 'e7', 'e7', { dx: 0.2 });
+    await dragFree(white, 'e4', 'e4', { dx: 0.03 });
     await expect(jadoube(white)).toBeEnabled();
     await expect(arbiter(white)).toHaveText("White: J'adoube."); // no call
     await expectSamePlacements(white, black);
@@ -260,7 +275,7 @@ test('a piece adjusted before the answer to J\'adoube arrives is not taken as to
     });
 
     await jadoube(white).click();
-    await dragFree(white, 'd4', 'd4', { dx: 0.15, dy: -0.1 }); // straightened before any answer
+    await dragFree(white, 'd4', 'd4'); // picked up and set down where it stands, before any answer
     await expect(arbiter(white)).toHaveText("White: J'adoube."); // the answer has arrived ...
     await expect(jadoube(white)).toBeEnabled(); // ... and the word that it was used
     expect(await white.evaluate(() => (window as any).game.jadoubeSaid)).toBe(false);
@@ -287,7 +302,7 @@ test('a page that lost its connection while J\'adoube was said has its button ba
       ws.shouldReconnect = false;
       ws.ws.close();
     });
-    await dragFree(white, 'g1', 'g1', { dx: 0.15 }); // White adjusts the knight meanwhile
+    await dragFree(white, 'g1', 'g1'); // White picks the knight up and sets it down meanwhile
     await expect(jadoube(white)).toBeEnabled();
 
     // Black is back.

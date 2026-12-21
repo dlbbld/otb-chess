@@ -262,7 +262,9 @@ class TestUnclearBinding {
   void enPassantIsFinishedAfterTheBindingByTakingThePawnOff() {
     position(EN_PASSANT);
     letGoAcross("e5", Piece.WHITE_PAWN, "c6", "d6");
-    assertEquals(squares("d6"), binding().orElseThrow().squares(), "c6 gives no move");
+    // c6 gives no move, but it is free: the arbiter names it too and says nothing about legality.
+    assertEquals(squares("c6", "d6"), binding().orElseThrow().squares());
+    assertEquals(Set.of("e5-d6"), boundMoves(), "the moves of the binding stay the legal ones");
     move("e5", "d6", Piece.WHITE_PAWN);
     assertTrue(binding().orElseThrow().isPieceOnBoundSquare());
     assertTrue(finalMove().isEmpty(), "the pawn on d5 still stands");
@@ -296,10 +298,11 @@ class TestUnclearBinding {
 
   @Test
   void aLaterTouchOfAnOpponentPieceTheBoundPieceCanCaptureComesFirst() {
-    // The rook is bound to h3. Then the rook on h8 is touched: the rook has to capture it, so h3 binds no more.
+    // The rook is bound to Rh3. Then the rook on h8 is touched: the rook has to capture it, so h3 binds no more.
     position("4k2r/8/8/8/8/8/4K3/7R w - - 0 1");
     letGoAcross("h1", Piece.WHITE_ROOK, "g3", "h3");
-    assertEquals(squares("h3"), binding().orElseThrow().squares());
+    assertEquals(squares("g3", "h3"), binding().orElseThrow().squares(), "both are free and both are named");
+    assertEquals(Set.of("h1-h3"), boundMoves());
     sequence.addEvent(BoardEvent.click(sq("h8"), Piece.BLACK_ROOK, 0));
     assertTrue(binding().isEmpty(), "the arbiter must not name h3 and then rule Rh3 a touch-move violation");
     sequence.addEvent(BoardEvent.dragCapture(sq("h1"), sq("h8"), Piece.WHITE_ROOK, Piece.BLACK_ROOK, 0));

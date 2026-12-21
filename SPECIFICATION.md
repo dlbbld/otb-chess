@@ -72,7 +72,8 @@ The player configures the game on a single screen before clicking **Create**:
    wrapped behind a friendly generic line.
 
 6. **Free placement of the pieces** -- checkbox, **on by default**. With it a piece stays where it is let go, and the game has the J'adoube button and the rulings of *Free Placement of the Pieces and J'adoube*. Switched off, the game has centred pieces.
-7. **Number of unclear placements causing game loss** -- dropdown with **1, 2, 3, ..., 10, Unlimited**, default **3**. Shown only with free placement switched on.
+
+The ladders of free placement have **no setting** (the owner, 2026-12-21): the start screen keeps only the most important settings. Their numbers are fixed (see *The ladders of free placement*).
 
 **Sounds.** Below *Join a Game* the start screen has a section **Sounds** with two checkboxes,
 **Sound for a moved piece** and **Sound for the clock press**, both on by default. They are the
@@ -220,7 +221,7 @@ The board records a sequence of events during a player's turn:
 - When a piece is dragged onto an occupied square, the displaced piece is automatically moved to a side area.
 - Pieces in the side area can be dragged back onto the board.
 - A piece can be removed from the board by dragging it off the board edge.
-- With free placement only a piece let go **clearly** on an occupied square displaces the piece there (see *Captures and overlapping pieces*).
+- With free placement only a piece let go **clearly** on an occupied square displaces the piece there (see *Captures, and a piece knocked off*).
 
 ### Real-time opponent drag mirroring
 
@@ -513,20 +514,25 @@ Opponent-side castling-start notices are passive information only. They are show
 
 On a board on the table a piece does not jump to the middle of a square. In a game with **free placement of the pieces** a piece stays exactly where the player lets go of it, the arbiter rules on a piece that is not clearly on a square, and a **J'adoube** button lets the player adjust a piece without it counting as touched. The option is on by default (see *Start screen*). The requirement is [E-005](docs/enhancements.md#e-005--free-placement-of-the-pieces-and-jadoube); its relation to the Laws is in [D-004, A-012 and A-013](docs/fide-deviations.md).
 
-Free placement is a **layer in front of the rules**. Every placement is turned into "on square X" or "on no square" before the rules look at it. A piece in a clear placement is ruled on exactly as with centred pieces: legal moves, touch-move, the released piece, restoration, claims and offers do not change for it. New are only the binding of a piece let go in an unclear placement, the calls that enforce it, and J'adoube.
+Free placement is a **layer in front of the rules**. Every placement is turned into "on square X" or "on no square" before the rules look at it. A piece that is on its square is ruled on exactly as with centred pieces: legal moves, touch-move, the released piece, restoration, claims and offers do not change for it. New are the binding of a piece let go between squares, the calls about how the pieces are placed and handled, and J'adoube.
 
 **With the option off** the game is the game with centred pieces: a piece is centred on the square under the pointer, there is no J'adoube button, and none of the rulings of this section exists. Only the border of the board is the same in both games.
 
 ### The measure
 
 - **Where a piece lies** is the centre of its image, in whole units with 1024 to a square. The same holds for every piece, whatever its shape.
-- **The inner circle** is a circle around that centre. Its area is the *placement exactness*: 20% of the area of the piece image (56 of the 64 pixels of a square in each direction). That gives a radius of 226 units: 0.22 of a square, 14 pixels.
-- **Clear placement**: the inner circle lies inside one square (touching a border is still clear). The piece is on that square.
-- **Unclear placement**: the inner circle reaches over a border. The piece is on no square. The squares it *lies on* are the ones the circle reaches: two across a border, three or four near a corner, fewer at the rim of the board, down to one.
+- **The inner circle** is a circle around that centre: the **foot** of the piece, the part that stands on the board. Its area is the *placement exactness*: 20% of the area of the piece image (56 of the 64 pixels of a square in each direction). That gives a radius of 226 units: 0.22 of a square, 14 pixels. The images of two pieces may overlap, as the heads of real pieces do; their feet never do (see *Captures, and a piece knocked off*).
+- **The margin** is how far the foot may reach over a border while the piece still counts for its square: a quarter of the foot's width, 113 units, 7 pixels.
+- There are **three zones** (the owner's change of 2026-12-21):
+  - **Inside the square**: the foot lies inside one square (touching a border is still inside). The piece is on that square, and there is nothing to say, however far off the centre it is.
+  - **On the square, but over the line**: the foot reaches over a border by no more than the margin. The piece is on that square - a move to it is made - but the arbiter asks for it to be placed inside before the turn passes (see *At the clock press*).
+  - **Between squares**: the foot reaches farther over a border. The piece is on no square. The squares it *lies on* are the ones the foot reaches: two across a border, three or four near a corner, fewer at the rim of the board, down to one.
 - **Off the board**: the centre of the piece is outside the 64 squares. The piece goes to the side area like every piece taken off.
-- There is nothing in between: a placement is clear, unclear or off the board.
+- In this document and in the code a placement **on a square** is called *clear* (inside or over the line) and one between squares *unclear*.
 
-In pixels: a placement is clear while the centre of the piece is at least 14 pixels away from every border of its square, that is shifted by at most 18 pixels from the centre of the square in each direction.
+In pixels: a piece is inside its square while its centre is at least 14 pixels away from every border, that is shifted by at most 18 pixels from the centre of the square in each direction; it is on its square while its centre is at least 7 pixels away from every border.
+
+**The values depend on each other.** A piece that is over the line by the margin must never reach the foot of a centred piece on the neighbouring square, or that piece could not be centred with J'adoube. So radius and margin together must stay below half a square (226 + 113 = 339 of 512 units). `PlacementMeasure.verify` checks this, and the server refuses to start with values that break it.
 
 The server decides (`PlacementMeasure`). The page computes the same at once (`static/js/placement.js`), for the capture and the sound. Both work in whole numbers and read the same sample points (`tests/placement-samples.json`) in their tests, so that they cannot drift apart.
 
@@ -534,7 +540,7 @@ The server decides (`PlacementMeasure`). The page computes the same at once (`st
 
 The board has a border around the 64 squares, as a board on the table has. It is **as wide as the radius of the inner circle** - half the circle a piece stands on, 14 pixels.
 
-- A piece can hang over the squares by half its circle. It then lies unclear on the squares at the rim, on one square in the middle of a side.
+- A piece can hang over the squares by half its circle. Over the edge by no more than the margin it is still on its square, over the line; farther over it lies unclear on the squares at the rim, on one square in the middle of a side.
 - A piece is off the board when its circle goes over the outer edge of the border. With this width that is exactly when its centre leaves the squares, so the border needs no measure of its own.
 - No piece can stand wholly on the border: it is narrower than the circle.
 - The file letters and the rank numbers stand on the border, under the files and left of the ranks as the player sees the board. A piece that hangs over the border covers them.
@@ -549,6 +555,7 @@ Every piece on the board has a number, a placement and the square it **counts on
 - A piece in a clear placement counts on the square it lies on.
 - A piece let go in an unclear placement **keeps counting on the square it stood on before**, as a piece that was touched there. For the rules it is still on the board on that square until it is placed clearly or taken off. The rules therefore never see a square as empty only because its piece lies across a border.
 - A piece counts on no square when it came from the side and was let go unclearly, or when another piece was placed clearly on the square it counted on.
+- A piece that was **knocked off** the board keeps counting on its square until it is put back, although it lies at the side (see *Captures, and a piece knocked off*). So the position does not change and nothing looks captured.
 
 So no new event exists. What the player does arrives at the rules as the events of *GUI Events*:
 
@@ -562,6 +569,7 @@ So no new event exists. What the player does arrives at the rules as the events 
 | unclearly, an opponent's piece whose circle is still on its square | Click on that square, once |
 | unclearly, an opponent's piece carried off its square | Drag-move: an opponent's piece was moved (see *Mid-Play Interventions*) |
 | clearly on its own square, after it lay unclear | none: it is back |
+| from the side on the square it was knocked off | none: it is back |
 
 The opponent sees every piece exactly where it lies, mirrored on a turned board.
 
@@ -569,8 +577,10 @@ The opponent sees every piece exactly where it lies, mirrored on a turned board.
 
 A release in an unclear placement is no move yet: nothing is captured, nothing ends. The piece is touched, and it counts as **released on the squares its inner circle lies on**. From then on, already before the clock press, it may only be placed on one of them.
 
-- **Only legal moves bind.** The player is bound to the legal moves that end with the piece on one of these squares and that honour the touch-move obligation. A square that gives no such move cannot be chosen, and the arbiter does not name it. *Example: the rook from a1 is let go across d1 and e1; only Rd1 and Re1 remain, Rb1 does not.*
-- **No square gives a legal move: the release binds to nothing.** The player may take the piece to another square and make a legal move with it. Touch-move remains. *Example: the bishop from c1 is let go across c4 and d4 and can reach neither; any legal bishop move remains.*
+- **Only legal moves bind.** The player is bound to the legal moves that end with the piece on one of these squares and that honour the touch-move obligation. *Example: the rook from a1 is let go across d1 and e1; only Rd1 and Re1 remain, Rb1 does not.*
+- **The arbiter names the squares and says nothing about legality** (the owner's change of 2026-12-21; before, he named only the squares that give a legal move). When at least one of the squares gives a legal move, the piece may be placed on every one of them that was free or held an opponent's piece when it was let go, and the arbiter names them all. Check, pins and the way the piece moves are not looked at. A piece placed on a named square that gives no legal move is an **illegal move** at the clock press, ruled on as any other. *Example: the rook from a1 is let go across c1 and c2, both free; both are named, and Rc2 is an illegal move.*
+- **A square on which an own piece stands is not named**: everybody sees that the piece cannot stand there. *Example: the bishop from f1 is let go across c4 and d3 with an own pawn on d3; only c4 is named.*
+- **No square gives a legal move: the release binds to nothing**, and no square is named. The player decides alone: one of the squares, which is an illegal move, or another legal move with the piece. Touch-move remains. *Example: the bishop from c1 is let go across c4 and d4 and can reach neither; any legal bishop move remains.*
 - **The square the piece came from is among the squares: the release binds to nothing.** The piece is touched, as after a click, and it lies unclear. The arbiter cannot tell a piece put back carelessly from a move. *Example: the pawn from e2 is let go across e2 and e3; any legal move of the pawn remains.*
 - **The first binding stands**, as the first release does (FIDE 4.7). *Example: the rook is let go across d1 and e1, picked up and let go across f1 and g1; it remains bound to d1 and e1.*
 - **An opponent's piece is never bound.**
@@ -579,7 +589,7 @@ A release in an unclear placement is no move yet: nothing is captured, nothing e
 
 The binding is in force until a clear release honours it; from then on the released-piece rule decides as always. A clear release that breaks the binding commits to nothing, and a move that breaks it is not a made move and ends no game. The binding ends, with the releases of the turn, when a restoration after an illegal move or a touch-move ruling sets the board back; touch-move remains.
 
-What else the player owes comes before the binding, so that the arbiter never names a square whose move he would then refuse:
+What else the player owes comes before the binding. These are obligations the arbiter imposed, not a hint on legality, so here he names only the squares that honour them:
 
 - **A touch after the unclear release** can change the touch-move obligation - an opponent's piece is touched that the bound piece can capture. Only the bound moves that honour it remain, with their squares; with none left the release binds to nothing. *Example: the rook from h1 is let go across g3 and h3 and bound to h3; then the rook on h8 is touched. The rook has to capture it, and h3 is named no more.*
 - **A move owed after a rejected draw claim**: of the binding only that move remains, with its square. A binding that does not allow the owed move binds to nothing. *Example: Rd1 is owed and the rook is let go across d1 and d2; only d1 is named and circled.*
@@ -593,20 +603,36 @@ The binding is computed where the released-piece rule is (`ArbiterEngine.findUnc
 - **Its inner circle still lies on its own square**: it is touched and lies unclear. The arbiter says so at once, because a piece set down halfway through a capture must never look captured. The player reads *"Black's pawn is still on the board. To capture it, take it off the board. Otherwise put it back on d5."*, the opponent *"Your opponent lifted your pawn on d5 and set it down between squares. It is still on the board."* (`placementNotice`). No clock stops and nothing is counted. The instruction ends when the piece is taken off or put back.
 - **Its inner circle no longer lies on its own square**: it was moved. The arbiter rules on it at once as on every moved opponent's piece ([A-007](docs/fide-deviations.md#a-007--moving-an-opponents-piece-escalation)): the position has to be restored. This also holds for a victim that was set down halfway and counts on no square any more because the capturing piece was placed on its square: carried on from there, it is judged by the square it stood on. For the rules that capture was made when the capturing piece was set down, so the restoration leaves the board as the capture does.
 
-### Captures and overlapping pieces
+### Captures, and a piece knocked off
 
-- A piece let go **clearly** on a square where another piece stands clearly captures it: that piece goes to the side.
-- A piece let go **unclearly** over an occupied square removes nothing. The two pieces overlap, the later one drawn on top.
-- **The capture that begins with the opponent's piece** works as in *Capture-by-Removal*: take the piece off the board, then place the own piece clearly on its square. If the opponent's piece is set down between squares on the way, it is still on the board (above). If the own piece is placed on the square first, both pieces stay visible until the other one is taken off.
-- Two pieces that are both clearly on neighbouring squares can still overlap on the screen. That is allowed; J'adoube is there to straighten them.
+Nothing is pushed and nothing falls: a piece is lifted, carried in the air and set down, and the path of the mouse in between does not count. **Two feet never overlap on the board** (the owner's change of 2026-12-21).
+
+- A piece let go **on a square** where another piece stands captures it, as with centred pieces: that piece goes to the side. This mirrors a capture made with one hand. On a piece of its own colour the same happens, and the clock press is an illegal move.
+- A piece let go with its foot **over the foot of another piece**, without standing on that piece's square, has **knocked that piece off**: it goes to the side, on both boards, and is not captured. It keeps counting on its square for the rules. The arbiter intervenes **at once** and pauses the game for the call (as for a call about a placement): *"You knocked your pawn off d3. Put it back on d3."*, for a piece of the opponent *"You knocked your opponent's pawn off d3. Put it back on d3."* The opponent reads *"Your opponent knocked a piece off the board."*
+  - The piece is back when a piece of its kind from the side is placed on that square. A piece placed on that square instead takes it, as a piece standing there: for an opponent's piece that is its capture.
+  - **A clock press, or a draw offer with a move, while a knocked-off piece is not back**: the same call again, and it counts again. It is no illegal move.
+  - A ladder of five of its own (`KNOCKED_OFF_PIECE_GAME_LOST`): even an accident, repeated, disturbs the opponent.
+  - A piece that counted on no square - captured for the rules already, or from the side and let go between squares - simply goes to the side, without a call.
+- Two pieces inside neighbouring squares can never overlap with their feet. Every piece is inside its square when a turn begins (see *At the clock press*), so only the player to move can cause an overlap.
+- **The capture that begins with the opponent's piece** works as in *Capture-by-Removal*: take the piece off the board, then place the own piece on its square. If the opponent's piece is set down between squares on the way, it is still on the board (above). If the own piece is then placed on the square with its foot over that piece's foot, the piece goes to the side: for the rules it was captured when the own piece was set down.
+- The images of two pieces on neighbouring squares can still overlap on the screen. That is allowed; J'adoube is there to straighten them.
 
 ### At the clock press
 
-Before the move is looked at (see *Two-Layer Evaluation at Clock Press*), the arbiter rules on the placement, in this order:
+The arbiter rules on the placement of the pieces around the move (see *Two-Layer Evaluation at Clock Press*), in this order:
 
-1. **A piece lies in an unclear placement.** The move is not made. The arbiter stops the clock for the call, names the squares the piece is bound to, and asks the player to place it properly. This is a step on the ladder below.
-2. **A bound piece stands clearly on a square it is not bound to** (or was taken off). The arbiter stops the clock and names the squares the piece may go to. The piece stays where the player put it. This does **not** count, like a released-piece violation.
-3. **Every piece is clear and none is bound elsewhere.** The move is ruled on as always.
+1. **A piece lies between squares.** The move is not made. The arbiter stops the clock for the call, names the squares the piece may be placed on, and asks the player to place it properly. This is a step on the ladder for unclear placements.
+2. **A bound piece stands on a square that was not named** (or was taken off). The arbiter stops the clock and names the squares the piece may go to. The piece stays where the player put it. This does **not** count, like a released-piece violation.
+3. **A piece that was knocked off is not back on its square.** The call for it again, counted again (see *Captures, and a piece knocked off*).
+4. **The move is ruled on as always**: an illegal move, a touch-move or released-piece violation, or a move that is accepted.
+5. **The move would be accepted, but a piece that is on its square is not inside it** (R1). This is the last gate before the turn passes: the move is made and stands, but it is not yet taken, and the clock does not pass to the opponent. The arbiter stops the clock for the call: *"Your pawn is on e4. Place it inside the square."* With several pieces: *"Your pawn is on e4 and your knight is on f3. Place them inside their squares."* The opponent reads *"Your opponent's pawn is on e4, but not inside the square."*
+   - The player places the piece inside its square on their own running clock and presses again. It need not be centred. The arbiter does not place it for the player.
+   - **Correcting a piece the arbiter named needs no J'adoube** and is no adjustment: it is done at his request. Handling any other piece is ruled on as usual.
+   - Pressed again with the piece still over the line: the same call, and it counts again. A ladder of five of its own (`NOT_INSIDE_SQUARE_GAME_LOST`).
+   - The call is made at the clock press and not at the release: until then the player can still correct the placement with J'adoube.
+   - A move that ends the game without a clock press (checkmate, ...) ends it at the release, also with the piece over the line. A draw offer with a move does not pass the turn and is not held up; the call follows at the clock press.
+
+So **the turn passes only when every piece stands inside its square**. A reverted or restored position keeps a piece that is on its square but over the line; it is called at the next clock press.
 
 The pause is the one after a clock press without a move (see *Clock-press semantics*): the board cannot be used; with *Continue clock without confirmation* the clock restarts by itself after the arbiter's pause and the last sentence of the call changes from *"The game is paused and will continue shortly."* to *"The clock has restarted."*; without it both players confirm that they are ready. The player then corrects the placement **on their own running clock** and presses again. Nothing has to be restored, no time is added, and no illegal move is counted.
 
@@ -621,15 +647,15 @@ The pause is the one after a clock press without a move (see *Clock-press semant
 | is bound to nothing | *"It is not clear on which square your bishop is. Place your pieces more carefully."* |
 | is an opponent's piece | *"It is not clear on which square your opponent's pawn is. Put it back on d5 or take it off the board. Place your pieces more carefully."* |
 
-Only the squares the piece is bound to are named, also in *"It was released on ..."*. With several unclear pieces the call has one part per piece and the reminder once, and it counts once. The opponent reads in the info window *"Your opponent pressed the clock while a piece was not clearly on a square."*
+The squares named are those of the binding (see *An own piece let go in an unclear placement: the binding*), also in *"It was released on ..."*. With several unclear pieces the call has one part per piece and the reminder once, and it counts once. The opponent reads in the info window *"Your opponent pressed the clock while a piece was not clearly on a square."*
 
 **The ladder for unclear placements** - per player, for the whole game; every clock press with a piece in an unclear placement is a step, also when the same piece still lies unclear:
 
-- The limit is the game option *Number of unclear placements causing game loss*: 3 by default, 1 to 10, or Unlimited.
+- The ladder has **three steps**. There is no setting for it (see *The ladders of free placement*).
 - The step before the last one adds *"Warning: the next time you press the clock with a piece placed unclearly, you lose the game."*; the opponent reads *"... and has been warned: the next time loses them the game."*
-- The last step loses the game (`UNCLEAR_PLACEMENT_GAME_LOST`): *"A piece was not clearly on a square, and the number of unclear placements that loses this game was reached. You lose the game."* / *"Your opponent left a piece not clearly on a square, and the number of unclear placements that loses this game was reached. Your opponent has lost the game."* Reason text: *"{Side} loses the game: the number of unclear placements that loses this game was reached."* The texts name the limit and not a repetition or a clock press: with a limit of one the first placement loses, and a draw offer made with the move is ruled on like a clock press.
+- The last step loses the game (`UNCLEAR_PLACEMENT_GAME_LOST`): *"A piece was not clearly on a square, and the number of unclear placements that loses this game was reached. You lose the game."* / *"Your opponent left a piece not clearly on a square, and the number of unclear placements that loses this game was reached. Your opponent has lost the game."* Reason text: *"{Side} loses the game: the number of unclear placements that loses this game was reached."* The texts name the limit and not a repetition or a clock press: a draw offer made with the move is ruled on like a clock press.
 
-**The call for a bound piece on another square**: *"Your rook was released on d1 and e1. Place it on d1 or on e1."* The opponent reads *"Your opponent's rook was released on d1 and e1. It has to be placed on one of them."* (with one square: *"... It has to be placed there."*). The arbiter intervenes at every clock press until the piece stands on one of the squares.
+**The call for a bound piece on a square that was not named**: *"Your rook was released on d1 and e1. Place it on d1 or on e1."* The opponent reads *"Your opponent's rook was released on d1 and e1. It has to be placed on one of them."* (with one square: *"... It has to be placed there."*). The arbiter intervenes at every clock press until the piece stands on one of the squares.
 
 **A draw offer made together with a move** is ruled on like a clock press: with a call about the placement the offer is dropped without a word, as every offer with an invalid move. No clock was pressed and the opponent learns of no offer, so their info window says *"Your opponent left a piece not clearly on a square."*
 
@@ -638,27 +664,60 @@ Only the squares the piece is bound to are named, also in *"It was released on .
 The **J'adoube** button is in the row of game actions, only in a game with free placement.
 
 - **In the own time** the press says J'adoube: both players read *"White: J'adoube."* The next piece of the board the player picks up is the adjusted piece - an own one or one of the opponent (FIDE 4.2.1). It is **not touched**, and the adjustment is no board event. One J'adoube covers one piece; every further adjustment needs a new one. There is no limit.
-- **The piece must be let go clearly on the square it stands on.** Let go on another square, across a border or off the board, the adjustment is **undone**: the piece lies where it lay, on both boards, without penalty and without a move. The player reads *"The adjustment is undone: an adjusted piece stays on its square."* A piece that lies unclear cannot be adjusted: *"The adjustment is undone: a piece that is not clearly on a square cannot be adjusted."*
+- **The piece must be let go on the square it stands on.** Let go on another square, between squares or off the board, the adjustment is **undone**: the piece lies where it lay, on both boards, without penalty and without a move. The player reads *"The adjustment is undone: an adjusted piece stays on its square."* A piece that lies between squares cannot be adjusted: *"The adjustment is undone: a piece that is not clearly on a square cannot be adjusted."*
+- **J'adoube is for placing a piece better** (the owner's change of 2026-12-21). An adjustment that would leave the piece farther from the centre of its square than it was is undone: *"The adjustment is undone: an adjusted piece must not stand worse than before."* So is one that would put its foot over the foot of another piece: *"The adjustment is undone: the piece would stand on another piece."* Nothing is pushed; the player straightens the pieces in the order a hand would - J'adoube, the piece in the way; J'adoube again, the other piece. As far from the centre as before is accepted.
 - **When**: at any moment of the own time while no piece is held, also after a piece was touched or moved in this turn.
 - **Before the piece is picked up.** Whether a piece is adjusted is decided when it is taken in hand (the page reports the pickup, `DRAG_START`). J'adoube said with a piece already in the hand - the button can be reached with the keyboard - comes too late: nothing is armed, the opponent is told nothing, and the piece is touched. The page ignores the button while a piece is held; the server rules the same.
 - **Let go where it lay or not, the adjusted piece lies on top**, on both boards, also when the adjustment is undone.
-- **Not used**, it ends with the clock press or with a ruling that pauses the game. While the game is paused the button does nothing for either player.
+- **Not used**, it ends with the clock press or with a ruling that pauses the game.
+- **In a pause** the button can be pressed, and the arbiter answers the player who pressed: *"The game is paused. You can only adjust pieces while your clock is running."* (`jadoubePaused`). Nothing is armed and nothing is counted, for either player. The rule is the Laws' own: only the player whose clock is running may adjust the pieces (FIDE 6.2.5), and in a pause no clock is running.
 - **While J'adoube is said and not used** the button is disabled for both players.
 - **The page waits for the server's answer.** Every press of the button is answered with the current state (`jadoube`), also a press that arms nothing. A piece picked up between the press and the answer is taken as adjusted; if the answer says that J'adoube was not said, the page takes it as touched after all - as the server did. A page that comes back is told the state with every resync, also that nothing is said: a page that only lost its connection may still show a J'adoube that was used meanwhile.
 - **In the opponent's time** nothing is armed, and nothing is paused. A ladder of three, per player for the whole game: *"You can only adjust pieces in your own time."*, then the same with *"Warning: the next time you lose the game."*, then the loss of the game (`JADOUBE_WRONG_TIME_GAME_LOST`; reason text *"{Side} loses the game by repeatedly saying J'adoube in the opponent's time."*). The opponent reads *"Your opponent said J'adoube in your time."*
 
-### Adjusting without J'adoube
+### Handling a piece after the move is made
 
 - **Before the move is made** nothing is new: a piece that is picked up and set down on its square is touched and has to be moved or captured, however badly it stands.
-- **After the move is made** - a legal move is completed and only the clock press is left - shifting a piece on its square is adjusting without J'adoube: the piece that was moved, another own one, or one of the opponent. The arbiter intervenes **at once**, not at the clock press: *"You cannot adjust pieces without saying J'adoube."* The game is paused for the call as for a call about a placement; the move stands and the piece stays where it was shifted to. If it lies unclear after the shift, that is the unclear placement at the clock press.
-- A ladder of three of its own, per player for the whole game: admonition, the same with *"Warning: the next time you lose the game."*, loss of the game (`ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`; reason text *"{Side} loses the game by repeatedly adjusting pieces without saying J'adoube."*). The opponent reads *"Your opponent adjusted a piece without saying J'adoube."*
-- A click that does not shift the piece is no adjustment.
+- **After the move is made** - a legal move is completed and only the clock press is left - the arbiter intervenes **at once** when the player handles a piece of the board without J'adoube: the piece that was moved, another own one, or one of the opponent (the owner's change of 2026-12-21). He judges what happened to the piece, not what the player meant. The game is paused for the call as for a call about a placement, and the move stands.
+
+| What the hand did | The player reads | Ladder |
+|---|---|---|
+| **Touched**: picked up and set down where it lay, or shifted by no more than 5 pixels (80 units) | *"You cannot touch pieces without saying J'adoube."* | handling |
+| **Adjusted**: shifted farther, ending nearer the centre of its square | *"You cannot adjust pieces without saying J'adoube."* | handling |
+| **Moved around**: shifted farther, ending as far from the centre as before | *"Do not move your pieces around."* | handling |
+| **Displaced**: shifted farther, ending farther from the centre, still on its square | *"You may not displace pieces."* | displacing |
+| **Pushed off its square**: between squares, onto another square or off the board | *"You may not displace pieces. Put your knight back on b1."* | displacing |
+| **The moved piece** pushed off its square | *"You have already released your pawn on e4. Put it back on e4."* | displacing |
+
+- In the first four cases the piece stays where it was put. A piece that is to be put back is then corrected at the arbiter's request: handling it is not ruled on until it stands on its square again.
+- **Handling** - touching, adjusting, moving around - is the lesser offence: a ladder of five (`ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`; reason text *"{Side} loses the game by repeatedly handling pieces without saying J'adoube."*).
+- **Displacing** a piece is unsporting; there is no reason to do it, and J'adoube would not have allowed it either, so the call does not mention J'adoube. A ladder of three of its own (`DISPLACED_PIECE_GAME_LOST`; reason text *"{Side} loses the game by repeatedly displacing pieces."*).
+- The opponent reads *"Your opponent touched a piece without saying J'adoube."*, *"... adjusted a piece without saying J'adoube."*, *"... moved a piece around on its square."* or *"... displaced a piece."*
+- A release that is ruled on at once in every game - an opponent's piece moved to another square - gets that ruling only. One release that also knocks a piece off is one call with both parts, each counted on its ladder.
+- A displaced piece that ends over a line is, in addition, called at the clock press (see *At the clock press*). What the board shows at the clock press is ruled on as always.
+
+### The ladders of free placement
+
+Each ladder is separate, per player for the whole game. None has a setting on the start screen (the owner, 2026-12-21); the numbers can be set per game by the code that creates it, for tests (`GameSession.setPlacementLadderSteps`, `maxUnclearPlacements` in `createGame`).
+
+| Ruling | Steps |
+|---|---|
+| A piece on its square, but not inside it, at the clock press | five |
+| A piece between squares at the clock press | three |
+| A piece touched, adjusted or moved around without J'adoube, after the move | five |
+| A piece displaced, after the move | three |
+| A piece knocked off | five |
+| J'adoube in the opponent's time | three |
+
+- **Five steps**: the call; the call; the call with *"The next time you will be warned."*; the call with *"Warning: the next time you lose the game."*; the loss of the game.
+- **Three steps**: the call; the call with the warning; the loss of the game.
+- With the warning the opponent reads in addition *"Your opponent has been warned: the next time loses them the game."*
 
 ### Positions the arbiter sets up
 
-- **A new game and a rematch** start with every piece centred. A rematch keeps the two options.
-- **A reverted or restored position**: only the pieces that are put back are centred - one that was moved away, lies across a border or was taken off. A piece that stands clearly on its square of that position stays exactly where it lies, also off the centre (`PlacementBoard.arrange`).
-- **Restoring by hand**: a piece let go unclearly is simply not yet on its square. There is no call and no step on a ladder; the position counts as restored when every piece stands clearly where it belongs.
+- **A new game and a rematch** start with every piece centred. A rematch keeps the option.
+- **A reverted or restored position**: only the pieces that are put back are centred - one that was moved away, lies between squares, was taken off or was knocked off. A piece that is on its square of that position stays exactly where it lies, also off the centre and also over a line (`PlacementBoard.arrange`).
+- **Restoring by hand**: a piece let go between squares is simply not yet on its square, and a piece whose foot is overlapped goes to the side and has to be put back like any other. There is no call and no step on a ladder; the position counts as restored when every piece is on the square where it belongs.
 - **A page that is reloaded** is sent every piece where it lies, the unclear ones too. Inside the short pause for a call the player to move is sent the call again after the snapshot (`unclear_placement`), so the board stays locked until the clock restarts.
 
 ### Known gaps
@@ -818,11 +877,14 @@ The full unwinnability search (`UnwinnableFullAnalyzer`, the deep CUA helpmate s
 
 ### Losses of free placement
 
-Three ladders of *Free Placement of the Pieces and J'adoube* end in the loss of the game:
+The ladders of *Free Placement of the Pieces and J'adoube* end in the loss of the game:
 
-- pressing the clock with a piece in an unclear placement, at the limit of the game (default 3) -> `UNCLEAR_PLACEMENT_GAME_LOST`;
-- saying J'adoube in the opponent's time for the third time -> `JADOUBE_WRONG_TIME_GAME_LOST`;
-- adjusting a piece without J'adoube, after the move is made, for the third time -> `ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`.
+- pressing the clock with a piece between squares, for the third time -> `UNCLEAR_PLACEMENT_GAME_LOST`;
+- pressing the clock with a piece that is on its square but not inside it, for the fifth time -> `NOT_INSIDE_SQUARE_GAME_LOST`;
+- touching, adjusting or moving a piece around without J'adoube, after the move is made, for the fifth time -> `ADJUSTED_WITHOUT_JADOUBE_GAME_LOST`;
+- displacing a piece after the move is made, for the third time -> `DISPLACED_PIECE_GAME_LOST`;
+- knocking a piece off the board, for the fifth time -> `KNOCKED_OFF_PIECE_GAME_LOST`;
+- saying J'adoube in the opponent's time for the third time -> `JADOUBE_WRONG_TIME_GAME_LOST`.
 
 ---
 
@@ -1094,13 +1156,13 @@ Tracked in **Spec-driven implementation follow-ups** below.
 
 `createGame`, `joinGame`, `boardEvent` (incl. cosmetic `DRAG_START` / `DRAG_HOVER`), `clockPress`, `opponentClockPressed` (the player pressed the OPPONENT's lever — see *Wrong clock press*), `offerDraw`, `acceptDraw`, `rejectDraw`, `claimDraw`, `cancelDrawClaim`, `resign`, `claimVictory` (see *Abandonment*), `rematchOffer`, `requestPgn`, `restorePosition`, `readyToContinue`, `jadoube` (the J'adoube button).
 
-With free placement: `createGame` carries `freePlacement` (a message without it creates a game with centred pieces; the page sends `true` unless the address has `free=false`) and `maxUnclearPlacements`. The page sends a `boardEvent` of type `RELEASE` with the number of the piece and where it was let go (`id`, `x`, `y` in units; `fromSide` with the piece for one that comes from the side), and `DRAG_START` with the number of the piece.
+With free placement: `createGame` carries `freePlacement` (a message without it creates a game with centred pieces; the page sends `true` unless the address has `free=false`) (`maxUnclearPlacements` - 1 to 10, or -1 for unlimited - is still read by the server, for tests: the page sends it only when the address carries `maxUnclear`, and the start screen never puts it there). The page sends a `boardEvent` of type `RELEASE` with the number of the piece and where it was let go (`id`, `x`, `y` in units; `fromSide` with the piece for one that comes from the side), and `DRAG_START` with the number of the piece.
 
 ### Outbound (server -> client)
 
 `gameCreated`, `gameJoined`, `gameStarted`, `move_accepted`, `opponentMoved` (with full board state), `boardUpdate`, `clockUpdate` (white time, black time, side currently running), `opponentBoardEvent` (for real-time mirroring), `illegal_move`, `touch_move_violation`, `released_piece_violation`, `incomplete_move`, `illegal_move_game_lost`, `revert_opponent_piece`, `revert_restoration`, `position_change`, `restoreRequired`, `positionRestored`, `waitingForReady`, `waitingForOpponentReady`, `gameResumed`, `drawOffered`, `drawOfferInvalidated`, `drawOfferExpired` (to a player whose own offer replaced an outdated offer of the opponent: close the panel), `drawRejected`, `drawAcceptRejected`, `wrongTimeDrawOffer`, `repeatedDrawOffer`, `drawClaimResult` (incl. `invalidMove` / `mustExecuteMove` / `wrongTime` / `repeatClaim` — the latter two mark procedural rejections after which the client keeps the claim buttons enabled, see A-003/A-004 in `docs/fide-deviations.md`), `drawClaimOpponent` (per-player split: opponent-side notification of the claim event; NOT sent when a rejected claim converts to a draw offer — then `drawOffered` carries the claim-specific message instead), `opponentInfo` (PASSIVE opponent notification — face-to-face principle: things the opponent would see happen at a real board but must not act on, e.g. a wrong-time draw claim, an illegal/touch/released-piece intervention against the player on move, or its warning; rendered in the info window below the clock, never in the arbiter message window), `gameEnded`, `rematchOfferSent` / `rematchOffered` / `rematchStarted` (see *Rematch* below), `pgn`, `error` (with optional `devDetail` for unexpected exceptions), `opponentDisconnected` (with `abandonInMs` — the client shows a countdown plus the Claim-victory button), `opponentReconnected` (clears the countdown), `sessionReplaced` (to a window whose seat was taken over by another window of the same player, see *One connection per seat*), `clockRestarted` (the pause after a wrong clock press is over; only the arbiter message changes, with `style: "error"` when it repeats the warning), `boardMarks` (`marks`: list of `{square, color}` with `color` `green`, `red` or `blue`; the complete set of circles on the board, an empty list removes them — see *Circles on the board*), `clockPressHeard` (no content; a lever that was up was pressed down, sent to both players before everything else the press causes — see *Sounds*).
 
-With free placement: every message that carries a board also carries `placements` (a list of `{id, piece, x, y}`, the piece drawn on top last) and `placementRadius`. `placementsSync` (where every piece lies; sent when the server did not take a release, and after an adjustment that was undone), `placementNotice` (the instruction for an opponent's piece set down between squares; an empty message ends it), `unclear_placement` / `unclear_placement_game_lost` (a call about a placement or about adjusting without J'adoube), `jadoube` (`armed`, `by` while it is said, and `message` when it was just said; the answer to every press of the button and part of every resync), `jadoubeWrongTime` (the ladder for J'adoube in the opponent's time), `adjustmentUndone`. The mirrored `RELEASE` in `opponentBoardEvent` carries `x`, `y`, `capturedId` and, for an adjustment, `adjusted`.
+With free placement: every message that carries a board also carries `placements` (a list of `{id, piece, x, y}`, the piece drawn on top last) and `placementRadius`. `placementsSync` (where every piece lies; sent when the server did not take a release, after an adjustment that was undone, and to both pages when a release took another piece off the board because their feet overlapped), `placementNotice` (the instruction for an opponent's piece set down between squares; an empty message ends it), `unclear_placement` / `unclear_placement_game_lost` (every call of free placement that pauses the game: a piece between squares, a piece not inside its square, a piece handled without J'adoube after the move, a piece knocked off), `jadoube` (`armed`, `by` while it is said, and `message` when it was just said; the answer to every press of the button and part of every resync), `jadoubeWrongTime` (the ladder for J'adoube in the opponent's time), `jadoubePaused` (the answer to J'adoube in a pause), `adjustmentUndone`. The mirrored `RELEASE` in `opponentBoardEvent` carries `x`, `y`, `capturedId` and, for an adjustment, `adjusted`.
 
 #### Guards on what a connection may do
 

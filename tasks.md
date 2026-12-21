@@ -108,9 +108,29 @@ merged `fixes-and-improvements`.
 - [x] Owner approves the answer to J'adoube in a pause (2026-12-21): *"The game is paused. You can only adjust
   pieces while your clock is running."* (FIDE 6.2.5), without pointing to the arbiter. No ruling of the change is
   open.
-- [ ] Amend the implementation plan for the change of 2026-12-21, with the details E-005 leaves to it.
-- [ ] Build the change with Java and browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`,
-  `fide-deviations.md` (A-012, A-013) and `CHANGELOG.md` up to date.
+- [x] Amend the implementation plan for the change of 2026-12-21 (section 9), with the details E-005 leaves
+  to it; they are the writer's and listed in E-005 for the owner to check.
+- [x] Build the change (2026-12-21). The measure has three zones in Java and in the page, with the shared
+  samples and a check of the values when the server starts. `PlacementBoard` says what the hand did to a piece
+  and knocks a piece off whose foot is overlapped; it keeps counting on its square until it is put back. New in
+  `GameSession`: the call for a piece over the line as the last gate before the turn passes, the calls for a
+  piece handled after the move (touched, adjusted, moved around; displaced, pushed off), the call for a
+  knocked-off piece, the ladders of five and three, J'adoube in a pause. `ArbiterEngine` names every free
+  square of a binding. An adjustment that leaves the piece worse placed or on another foot is undone. The
+  entry screen has no setting for the ladders. `SPECIFICATION.md`, `MANUAL.md`, `CHANGELOG.md` and
+  `fide-deviations.md` (D-004, A-012, A-013) are up to date.
+- [x] Tests for it at both levels: `TestPlacementMeasure`, `TestPlacementBoard`, `TestJadoube`,
+  `TestUnclearBinding`, `TestUnclearBindingRulings`, `TestFreePlacementServer`; browser journeys in the new
+  `tests/e2e/placement-calls.spec.ts` and adapted ones in `jadoube.spec.ts` and `free-placement.spec.ts`. The
+  older journeys of the released-piece rule that handle a piece after the move is made are played with centred
+  pieces (`released-piece-commitment.spec.ts`, two in `rules-extra.spec.ts`, one in `board-marks.spec.ts`).
+  `RuleFuzzer` follows the new rulings.
+  Verification on macOS: `mvn -o test` runs 710 Java tests, 0 failures, 4 skipped (the Windows-only launcher
+  tests); `CI=1 npx playwright test --retries=0`: 357 passed, 1 skipped (the Windows launcher spec);
+  `TouchMoveOracle` 33,793 trials, no mismatch; `RuleFuzzer` with centred pieces 20,000 games and in the
+  comparison 10,000 games (4,113,213 messages), no finding. Not run on Windows.
+- [ ] Owner checks the details the plan decided (listed in E-005, *Left to the plan*).
+- [ ] Windows: the full suites and a manual test through `start.bat` before the release.
 
 ## 0.5.1 — Quick Restart
 

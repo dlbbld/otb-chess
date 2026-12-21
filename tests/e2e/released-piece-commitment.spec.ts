@@ -8,6 +8,9 @@ import { dragPiece, pressClock, expectPiece, expectEmpty } from './helpers/board
  * second revert only undid b3 (not a4) and a different move (a2-a3) was wrongly accepted.
  */
 
+// These journeys handle pieces after the move is made. They are played with centred pieces: with free
+// placement the arbiter intervenes at once there (see placement-calls.spec.ts), and the released-piece
+// rule at the clock press is unchanged for centred pieces.
 let game: TwoPlayerGame;
 
 test.afterEach(async () => {
@@ -23,7 +26,7 @@ async function expectRestoredAndResumed(white: import('@playwright/test').Page):
 
 for (const attemptReplacementCastle of [false, true]) {
   test(`Black Kf8 then Rh8-e8 and Revert keeps Kf8 final${attemptReplacementCastle ? ' against replacement castling' : ''}`, async ({ browser }) => {
-    game = await startTwoPlayerGame(browser, { fen: '4k2r/8/8/8/8/8/8/4K3 b k - 0 1' });
+    game = await startTwoPlayerGame(browser, { fen: '4k2r/8/8/8/8/8/8/4K3 b k - 0 1', free: false });
     const { white, black } = game;
 
     // Replay the reported journey literally: release Kf8, release Rh8-e8, clock, Revert, clock.
@@ -85,7 +88,7 @@ for (const attemptReplacementCastle of [false, true]) {
 test('released-piece commitment survives repeated reverts; only the committed move is accepted', async ({
   browser,
 }) => {
-  game = await startTwoPlayerGame(browser);
+  game = await startTwoPlayerGame(browser, { free: false });
   const { white, black } = game;
 
   // --- Cycle 1: release a2-a4, fiddle back, play b2-b3, press -> released-piece violation ---
@@ -142,7 +145,7 @@ test('released-piece commitment survives repeated reverts; only the committed mo
 test('released-piece message distinguishes later position change from moving the released pawn', async ({
   browser,
 }) => {
-  game = await startTwoPlayerGame(browser);
+  game = await startTwoPlayerGame(browser, { free: false });
   const { white, black } = game;
 
   await dragPiece(white, 'a2', 'a4');
@@ -170,7 +173,7 @@ test('released-piece message distinguishes later position change from moving the
 });
 
 test('released-piece final move can be clock-pressed immediately after Revert', async ({ browser }) => {
-  game = await startTwoPlayerGame(browser);
+  game = await startTwoPlayerGame(browser, { free: false });
   const { white, black } = game;
 
   await dragPiece(white, 'a2', 'a4');

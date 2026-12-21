@@ -1,7 +1,9 @@
 // The measure of free placement (E-005): where a piece lies is the centre of its image, in whole
 // units with 1024 to a square, x along the files from a to h and y along the ranks from 1 to 8.
-// The inner circle around that centre decides: inside one square the placement is clear, across
-// a border it is unclear, and with the centre outside the board the piece is off the board.
+// The inner circle around that centre - the foot of the piece - decides. Inside one square, or
+// over a border by no more than the margin, the piece counts for its square (CLEAR, with `inside`
+// saying which); farther over a border it lies between squares (UNCLEAR); with the centre outside
+// the board the piece is off the board.
 // The board is drawn with a border as wide as the circle's radius (board.css): the centre leaves
 // the squares exactly when the circle goes over the outer edge of that border.
 //
@@ -24,12 +26,25 @@ const OtbPlacement = {
     };
   },
 
-  // -> { kind: 'CLEAR' | 'UNCLEAR' | 'OFF_BOARD', square, squares }: the square the centre is on
-  // (null off the board) and the squares of the board the inner circle lies on, by file and then
-  // by rank.
+  // How far the inner circle may reach over a border while the piece still counts for its
+  // square: a quarter of the circle's width.
+  marginFor(radius) {
+    return Math.floor(radius / 2);
+  },
+
+  // Whether two inner circles overlap; circles that only touch do not.
+  overlap(x1, y1, x2, y2, radius) {
+    const dx = x1 - x2;
+    const dy = y1 - y2;
+    return dx * dx + dy * dy < 4 * radius * radius;
+  },
+
+  // -> { kind: 'CLEAR' | 'UNCLEAR' | 'OFF_BOARD', square, squares, inside }: the square the centre
+  // is on (null off the board), the squares of the board the inner circle lies on, by file and
+  // then by rank, and whether the circle lies completely inside the square.
   measure(x, y, radius) {
     if (x < 0 || x >= this.BOARD || y < 0 || y >= this.BOARD) {
-      return { kind: 'OFF_BOARD', square: null, squares: [] };
+      return { kind: 'OFF_BOARD', square: null, squares: [], inside: false };
     }
     const file = Math.floor(x / this.UNITS);
     const rank = Math.floor(y / this.UNITS);
@@ -38,9 +53,11 @@ const OtbPlacement = {
     const below = y % this.UNITS;
     const above = this.UNITS - below;
     const square = this.squareAt(file, rank);
-    // Exactly the radius away from a border is clear: the circle touches the border only.
-    if (left >= radius && right >= radius && below >= radius && above >= radius) {
-      return { kind: 'CLEAR', square: square, squares: [square] };
+    // Exactly the radius away from a border is inside: the circle touches the border only. Up to
+    // the margin over the border the piece still counts for its square.
+    const nearest = Math.min(left, right, below, above);
+    if (nearest >= radius - this.marginFor(radius)) {
+      return { kind: 'CLEAR', square: square, squares: [square], inside: nearest >= radius };
     }
     const squares = [];
     for (let f = file - 1; f <= file + 1; f++) {
@@ -51,6 +68,6 @@ const OtbPlacement = {
         if (dx * dx + dy * dy < radius * radius) squares.push(this.squareAt(f, r));
       }
     }
-    return { kind: 'UNCLEAR', square: square, squares: squares };
+    return { kind: 'UNCLEAR', square: square, squares: squares, inside: false };
   }
 };

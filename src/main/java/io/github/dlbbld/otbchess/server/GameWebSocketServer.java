@@ -45,6 +45,7 @@ import io.github.dlbbld.otbchess.game.model.GameResultType;
 import io.github.dlbbld.otbchess.game.model.GameState;
 import io.github.dlbbld.otbchess.game.model.TimeControl;
 import io.github.dlbbld.otbchess.placement.PlacementBoard;
+import io.github.dlbbld.otbchess.placement.PlacementMeasure;
 import io.github.dlbbld.otbchess.server.message.MessageConverter;
 import io.github.dlbbld.otbchess.server.model.GameRoom;
 
@@ -100,6 +101,8 @@ public class GameWebSocketServer extends WebSocketServer {
     // Not on Windows: there a port with expiring connections can be bound anyway, and the option would instead
     // let a second server bind a port that a running one holds.
     setReuseAddr(!isWindows());
+    // The values of the measure depend on each other (E-005): refuse to start with values that break it.
+    PlacementMeasure.verify(PlacementMeasure.radiusFor(PlacementMeasure.DEFAULT_EXACTNESS_PERCENT));
   }
 
   @Override
@@ -775,9 +778,11 @@ public class GameWebSocketServer extends WebSocketServer {
     }
 
     final PlacementBoard.Release release;
+    // While a position is restored by hand nothing is ruled on.
+    final boolean restoring = session.isWaitingForRestoration();
     try {
-      release = fromSidePiece == null ? placements.release(side, id, x, y)
-          : placements.placeFromSide(side, id, Piece.valueOf(fromSidePiece), x, y);
+      release = fromSidePiece == null ? placements.release(side, id, x, y, restoring)
+          : placements.placeFromSide(side, id, Piece.valueOf(fromSidePiece), x, y, restoring);
     } catch (final RuntimeException e) {
       // A piece number the board does not have, or one in use: a malformed frame, not a crash.
       sendError(conn, "Malformed boardEvent.");
@@ -806,31 +811,46 @@ public class GameWebSocketServer extends WebSocketServer {
 
     if (session.isWaitingForRestoration()) {
       forwardBoardEventToOpponent(room, side, mirror);
+      sendPlacementsIfOthersLeft(room, release);
       if (ruledPosition != null && session.isRestoredPosition(ruledPosition)) {
         completeRestoration(room);
       }
       return;
     }
-    // Whether the move was made before this release: only then a piece shifted on its square was adjusted.
+    // Whether the move was made before this release: only then handling a piece without J'adoube is ruled on.
     final boolean moveWasMade = session.isMoveMade();
     ruleOnBoardEvent(conn, room, side, release.event(), mirror, ruledPosition);
     announceHalfRemovedPiece(room, side, release.id());
     // The circles of the squares a piece is bound to go when it stands on one of them.
     sendBoardMarksIfChanged(room);
-    if (release.shifted() && moveWasMade) {
-      ruleOnAdjustingWithoutJadoube(room, side);
+    sendPlacementsIfOthersLeft(room, release);
+    ruleOnHandling(room, side, moveWasMade, release);
+  }
+
+  /** A release took other pieces off the board (their feet were overlapped): both pages are shown the board. */
+  private void sendPlacementsIfOthersLeft(GameRoom room, PlacementBoard.Release release) {
+    if (release.othersLeft()) {
+      sendPlacements(room, Side.WHITE);
+      sendPlacements(room, Side.BLACK);
     }
   }
 
   /**
-   * The player to move has made their move and then shifted a piece on its square without saying J'adoube: the
-   * arbiter makes the call at once, pauses the game for it, and the piece stays where it was shifted to.
+   * What the player to move did to the pieces with this release, apart from what it is for the rules (E-005, the
+   * change of 2026-12-21): after the move is made a piece handled without J'adoube, and at any time a piece
+   * knocked off the board. The arbiter makes the call at once and pauses the game for it. A piece that has to be
+   * put back is then corrected at the arbiter's request: handling it is not ruled on.
    */
-  private void ruleOnAdjustingWithoutJadoube(GameRoom room, Side side) {
+  private void ruleOnHandling(GameRoom room, Side side, boolean moveWasMade, PlacementBoard.Release release) {
     final GameSession session = room.getSession();
-    final Optional<ArbiterResponse> call = session.ruleOnAdjustingWithoutJadoube(side);
+    final Square square = release.handling() == PlacementBoard.Handling.PUSHED_OFF ? release.home() : Square.NONE;
+    final Optional<ArbiterResponse> call = session.ruleOnHandling(side, moveWasMade, release.handling(),
+        release.piece(), square, release.knockedOff());
     if (call.isEmpty()) {
       return;
+    }
+    if (moveWasMade && release.handling() == PlacementBoard.Handling.PUSHED_OFF && !release.offBoard()) {
+      room.getPlacements().excuse(release.id(), release.home());
     }
     final ArbiterResponse response = call.get();
     final boolean paused = response.type() == ArbiterResponseType.UNCLEAR_PLACEMENT;
@@ -846,8 +866,8 @@ public class GameWebSocketServer extends WebSocketServer {
   /**
    * The adjustment of a piece with J'adoube (FIDE 4.2.1): no event for the rules, nothing touched. A piece that
    * stood clearly on a square and is let go clearly on the same square lies there from now on, on both boards. Let
-   * go anywhere else, or a piece that lay unclear, the adjustment is undone: the piece lies where it lay, without
-   * penalty. Either way J'adoube is used up.
+   * go anywhere else, worse placed than it was or over the foot of another piece, or a piece that lay unclear,
+   * the adjustment is undone: the piece lies where it lay, without penalty. Either way J'adoube is used up.
    */
   private void adjustPiece(WebSocket conn, GameRoom room, Side side, int id, int x, int y) {
     final PlacementBoard.Adjustment adjustment;
@@ -875,9 +895,12 @@ public class GameWebSocketServer extends WebSocketServer {
       sendPlacements(room, side); // the page moved the piece; it lies where it lay
       final JsonObject undone = new JsonObject();
       undone.addProperty("type", "adjustmentUndone");
-      undone.addProperty("message", adjustment.wasUnclear()
-          ? "The adjustment is undone: a piece that is not clearly on a square cannot be adjusted."
-          : "The adjustment is undone: an adjusted piece stays on its square.");
+      undone.addProperty("message", switch (adjustment.undone()) {
+        case UNCLEAR_PIECE -> "The adjustment is undone: a piece that is not clearly on a square cannot be adjusted.";
+        case WORSE -> "The adjustment is undone: an adjusted piece must not stand worse than before.";
+        case ON_ANOTHER_PIECE -> "The adjustment is undone: the piece would stand on another piece.";
+        default -> "The adjustment is undone: an adjusted piece stays on its square.";
+      });
       room.sendToSide(side, GSON.toJson(undone));
     }
   }
@@ -915,6 +938,13 @@ public class GameWebSocketServer extends WebSocketServer {
           sendOpponentInfo(room, side.getOppositeSide(), outcome.opponentInfo(), false);
         }
         case WRONG_TIME_GAME_LOST -> sendGameEnded(room, room.getSession().getResult());
+        case PAUSED -> {
+          // No clock is running, so nobody may adjust (FIDE 6.2.5): the arbiter says so to the player who pressed.
+          final JsonObject msg = new JsonObject();
+          msg.addProperty("type", "jadoubePaused");
+          msg.addProperty("message", outcome.message());
+          send(conn, msg);
+        }
         case IGNORED -> {
           // The page waits for an answer to know whether the next piece it picks up is adjusted.
           send(conn, currentJadoubeMessage(room));
@@ -1149,6 +1179,16 @@ public class GameWebSocketServer extends WebSocketServer {
     }
   }
 
+  /** What the placement layer has to report with a clock press or a draw offer; nothing with centred pieces. */
+  private static GameSession.PlacementReport placementReport(GameRoom room) {
+    if (!room.isFreePlacement()) {
+      return GameSession.PlacementReport.NOTHING;
+    }
+    final PlacementBoard placements = room.getPlacements();
+    return new GameSession.PlacementReport(placements.unclearPieces(), placements.piecesOverTheLine(),
+        placements.knockedOff());
+  }
+
   private void pressClock(GameRoom room, Side side, BitboardPosition afterPosition) {
     // A press that the arbiter does not rule on and has nothing to say to: the player's lever is down (it is not
     // their turn, or the game is over), or the arbiter has just ruled on a press without a move and stopped the
@@ -1160,8 +1200,18 @@ public class GameWebSocketServer extends WebSocketServer {
       checkGameEnded(room);
       return;
     }
-    final ArbiterResponse response = room.getSession().pressClockButton(side, afterPosition,
-        room.isFreePlacement() ? room.getPlacements().unclearPieces() : List.of());
+    final GameSession.PlacementReport report = placementReport(room);
+    final ArbiterResponse response = room.getSession().pressClockButton(side, afterPosition, report);
+    if (room.isFreePlacement()) {
+      if (response.type() == ArbiterResponseType.MOVE_ACCEPTED) {
+        room.getPlacements().startTurn();
+      }
+      if (room.getSession().consumePiecesOverTheLineCalled()
+          && response.type() == ArbiterResponseType.UNCLEAR_PLACEMENT) {
+        // The call for pieces that are not inside their squares: they are corrected at the arbiter's request.
+        report.overTheLine().forEach(piece -> room.getPlacements().excuse(piece.id(), piece.square()));
+      }
+    }
     // First of all, so that the lever is heard before the arbiter speaks.
     if (room.getSession().consumeClockPressRegistered()) {
       sendClockPressHeard(room);
@@ -1329,7 +1379,7 @@ public class GameWebSocketServer extends WebSocketServer {
     if (room.isFreePlacement() && side == room.getSession().getHavingMove()
         && !room.getSession().getDrawOfferManager().canAccept(side)) {
       final Optional<ArbiterResponse> placementCall = room.getSession().offerDrawWithPlacementCall(side,
-          room.getPlacements().unclearPieces());
+          placementReport(room));
       if (placementCall.isPresent()) {
         final ArbiterResponse response = placementCall.get();
         final boolean call = response.type() == ArbiterResponseType.UNCLEAR_PLACEMENT;
@@ -2717,6 +2767,9 @@ public class GameWebSocketServer extends WebSocketServer {
         || result.type() == GameResultType.UNCLEAR_PLACEMENT_GAME_LOST
         || result.type() == GameResultType.JADOUBE_WRONG_TIME_GAME_LOST
         || result.type() == GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST
+        || result.type() == GameResultType.NOT_INSIDE_SQUARE_GAME_LOST
+        || result.type() == GameResultType.DISPLACED_PIECE_GAME_LOST
+        || result.type() == GameResultType.KNOCKED_OFF_PIECE_GAME_LOST
         || result.winner() == Side.NONE && (result.type() == GameResultType.RESIGNATION
             || result.type() == GameResultType.FLAG_FALL || result.type() == GameResultType.DRAW_AGREEMENT)) {
       msg.addProperty("actor", room.getSession().getTerminationActor().name().toLowerCase());

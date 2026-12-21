@@ -118,8 +118,12 @@ public class ArbiterEngine {
    *
    * @param piece      the piece
    * @param fromSquare the square it stood on
-   * @param squares    the squares it is bound to: those of the squares it was let go across that give a legal move
-   * @param moves      the moves it is bound to
+   * @param squares    the squares the arbiter names and the piece may be placed on. He says nothing about
+   *                   legality (the owner's change of 2026-12-21): they are all the squares the piece was let go
+   *                   across that were free or held an opponent's piece - when at least one of them gives a legal
+   *                   move. Only where touch-move or a move owed after a rejected claim narrows the binding are
+   *                   they the squares of the moves that remain.
+   * @param moves      the moves it is bound to: the legal ones
    * @param at         the square the piece counts on now, {@link Square#NONE} once it left the board
    */
   public record UnclearBinding(Piece piece, Square fromSquare, List<Square> squares, Set<LegalMove> moves,
@@ -600,6 +604,8 @@ public class ArbiterEngine {
     private UnclearBinding binding;
     // The moves of the binding by the square they end on, in the order of the squares.
     private final Map<Square, Set<LegalMove>> boundMovesBySquare = new LinkedHashMap<>();
+    // All moves of the binding as it was made, before a later touch narrows it.
+    private Set<LegalMove> boundMoves = Set.of();
     // Where the released piece counts now (FIDE 4.7), followed like the bound piece.
     private Square lockAt = Square.NONE;
     private Square boundAt = Square.NONE;
@@ -725,8 +731,15 @@ public class ArbiterEngine {
       final Optional<TouchMoveObligation> obligation = TouchMoveEvaluator.findObligation(prefix, board);
       final List<Square> squares = new ArrayList<>();
       final Set<LegalMove> moves = new HashSet<>();
+      // The squares to name when nothing but legality stands against a square: free, or an opponent's piece on
+      // it. Everybody sees that the piece cannot stand on a square of an own piece.
+      final List<Square> open = new ArrayList<>();
+      boolean narrowedByTouch = false;
       for (final Square square : event.releasedOn()) {
         final Piece occupant = beforeEvent.get(square);
+        if (occupant == Piece.NONE || occupant.getSide() != piece.getSide()) {
+          open.add(square);
+        }
         final BoardEvent release = occupant == Piece.NONE
             ? BoardEvent.dragMove(from, square, piece, event.timestampMs())
             : BoardEvent.dragCapture(from, square, piece, occupant, event.timestampMs());
@@ -747,9 +760,13 @@ public class ArbiterEngine {
         }
         final Set<LegalMove> bound = new HashSet<>();
         for (final LegalMove move : candidates) {
-          if (putsPieceOn(move, piece, square)
-              && (obligation.isEmpty() || TouchMoveEvaluator.satisfiesObligation(obligation.get(), move))) {
+          if (!putsPieceOn(move, piece, square)) {
+            continue;
+          }
+          if (obligation.isEmpty() || TouchMoveEvaluator.satisfiesObligation(obligation.get(), move)) {
             bound.add(move);
+          } else {
+            narrowedByTouch = true;
           }
         }
         if (!bound.isEmpty()) {
@@ -759,7 +776,11 @@ public class ArbiterEngine {
         }
       }
       if (!squares.isEmpty()) {
-        binding = new UnclearBinding(piece, from, List.copyOf(squares), Set.copyOf(moves), from);
+        // Touch-move is an obligation the arbiter imposed, not a hint on legality: where it narrows the binding
+        // only the squares that honour it are named, as before.
+        binding = new UnclearBinding(piece, from, List.copyOf(narrowedByTouch ? squares : open), Set.copyOf(moves),
+            from);
+        boundMoves = Set.copyOf(moves);
         boundAt = from;
       }
     }
@@ -812,9 +833,12 @@ public class ArbiterEngine {
           moves.addAll(owed);
         }
       }
-      return squares.isEmpty() ? Optional.empty()
-          : Optional.of(new UnclearBinding(binding.piece(), binding.fromSquare(), List.copyOf(squares),
-              Set.copyOf(moves), boundAt));
+      if (squares.isEmpty()) {
+        return Optional.empty();
+      }
+      // Nothing was narrowed since the release: the squares stay the ones of the binding as it was made.
+      final List<Square> named = moves.equals(boundMoves) ? binding.squares() : List.copyOf(squares);
+      return Optional.of(new UnclearBinding(binding.piece(), binding.fromSquare(), named, Set.copyOf(moves), boundAt));
     }
   }
 

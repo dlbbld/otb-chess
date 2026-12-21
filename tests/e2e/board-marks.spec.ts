@@ -345,7 +345,9 @@ test('an illegal castling repeated after the Revert is circled again, also when 
 test('the move that was already made is circled green on its start and end square until it is accepted', async ({
   browser,
 }) => {
-  game = await startTwoPlayerGame(browser);
+  // With centred pieces: with free placement the arbiter intervenes at once when a piece is handled
+  // after the move is made (see placement-calls.spec.ts).
+  game = await startTwoPlayerGame(browser, { free: false });
   const { white, black } = game;
   await dragPiece(white, 'e2', 'e4');
   await pressClock(white);

@@ -12,27 +12,39 @@ a piece without touching it. The changes have Java tests and browser tests of th
 ### Added
 
 - **Free placement of the pieces.** A piece is no longer centred: it stays exactly where the
-  player lets go of it, and the opponent sees it there. A piece is clearly on a square when the
-  circle it stands on, a little less than half a square wide, lies inside that square. The
-  option is on the start screen and switched on at first; switched off, the game has centred
-  pieces as before.
-- **A piece let go across a border binds the player.** It may then only be placed on one of the
-  squares it was let go across, as far as that is a legal move. The rook from a1 let go across
-  d1 and e1 can go to d1 or e1, no longer to b1.
-- **The arbiter's call at the clock press.** With a piece that is not clearly on a square the
-  move is not made. The arbiter stops the clock, names the squares the piece has to go to, and
-  restarts the clock; the player places the piece on their own time. Each such clock press
-  counts: a call, a call with a warning, the loss of the game. The number is an option on the
-  start screen (3 at first, 1 to 10, or unlimited).
+  player lets go of it, and the opponent sees it there. Each piece stands on a foot, a circle a
+  little less than half a square wide. The option is on the start screen and switched on at
+  first; switched off, the game has centred pieces as before.
+- **Inside the square, over the line, or between squares.** A piece whose foot lies inside a
+  square is on it. A piece whose foot reaches a little over a border, by no more than a quarter
+  of its width, is still on its square. A piece farther over a border lies between squares and
+  is on none.
+- **A piece let go between squares binds the player.** It may then only be placed on one of the
+  squares it was let go between. The rook from a1 let go between d1 and e1 can go to d1 or e1,
+  no longer to b1.
+- **The arbiter's call for a piece between squares.** At the clock press the move is not made.
+  The arbiter stops the clock, names the squares the piece may be placed on, and restarts the
+  clock; the player places the piece on their own time. He names every free square and does not
+  say which gives a legal move: a wrong choice is an illegal move. Each such clock press counts:
+  a call, a call with a warning, the loss of the game.
+- **The arbiter's call for a piece over the line.** The move is made, but the turn does not pass
+  until every piece stands inside its square: "Your pawn is on e4. Place it inside the square."
+  The player corrects it on their own time, without J'adoube. A ladder of five.
+- **A piece knocked off.** Two pieces never stand on each other's foot. A piece set down over
+  the foot of another one knocks it off: it goes to the side, is not captured, and the arbiter
+  asks at once for it to be put back. A ladder of five.
 - **Blue circles** on both boards for the squares such a piece has to be placed on.
 - **J'adoube.** A button in the row of game actions. In the own time both players read
   "White: J'adoube.", and the next piece picked up, an own one or one of the opponent, is
-  adjusted on its square without being touched. Let go anywhere else it is put back without
-  penalty. In the opponent's time the arbiter admonishes, warns, and on the third time the game
-  is lost.
-- **No adjusting without J'adoube once the move is made.** A player who has made their move and
-  then shifts a piece on its square is called at once; the third time loses the game. Before
-  the move is made such a piece is touched, as always.
+  adjusted on its square without being touched. Let go anywhere else, or worse placed than it
+  was, it is put back without penalty. In the opponent's time the arbiter admonishes, warns,
+  and on the third time the game is lost. In a pause nobody can adjust: only the player whose
+  clock is running may (FIDE 6.2.5).
+- **No handling of pieces without J'adoube once the move is made.** A player who has made their
+  move and then touches, adjusts or moves a piece around is called at once, on a ladder of
+  five. Leaving a piece worse placed, or pushing it off its square, is displacing it: called at
+  once, and the third time loses the game. Before the move is made a piece picked up is
+  touched, as always.
 - **A border around the board**, as wide as half the circle a piece stands on. A piece can stand
   partly on it; further out it is off the board.
 
@@ -50,7 +62,8 @@ a piece without touching it. The changes have Java tests and browser tests of th
 ### Known limits
 
 - Free placement is made for the mouse. Playing by touch on a phone is not part of it.
-- A promoted piece let go across a border is bound to no square; the arbiter's call names none.
+- A promoted piece let go between squares is bound to no square; the arbiter's call names none.
+- The ladders of free placement have no setting on the start screen.
 
 ## 0.5.1 — Quick Restart — 2026-11-25
 

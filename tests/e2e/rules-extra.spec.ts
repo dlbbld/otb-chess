@@ -282,7 +282,9 @@ test('flipping the board, then making a legal move, still works', async ({ brows
 test('changing a completed promotion is a released-piece violation, not an illegal move', async ({ browser }) => {
   // bxa8: pawn captures the rook and promotes. Once the queen is placed on a8 the move is complete;
   // swapping it back for the pawn is a released-piece violation naming the queen.
-  game = await startTwoPlayerGame(browser, { fen: 'r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1' });
+  // With centred pieces: with free placement the arbiter intervenes at once when a piece is handled
+  // after the move is made (see placement-calls.spec.ts).
+  game = await startTwoPlayerGame(browser, { fen: 'r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1', free: false });
   const { white } = game;
 
   await dragPiece(white, 'b7', 'a8'); // pawn captures the rook (lands as a pawn on a8)
@@ -378,7 +380,9 @@ test('king-then-rook touch before incomplete castling uses the touch-castling re
 });
 
 test('rook-first castling attempt keeps the rook move and restores the king', async ({ browser }) => {
-  game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1' });
+  // With centred pieces: with free placement the arbiter intervenes at once when a piece is handled
+  // after the move is made (see placement-calls.spec.ts).
+  game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', free: false });
   const { white, black } = game;
 
   await dragPiece(white, 'h1', 'f1'); // legal rook move; rook-first castling is not allowed

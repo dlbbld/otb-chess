@@ -52,12 +52,16 @@ import io.github.dlbbld.otbchess.server.model.GameRoom;
  * does, and let go of pieces anywhere: clearly off the centre, across borders, in corners, on the rim, off the
  * board; they say J'adoube in the own and in the opponent's time and adjust pieces. Checked in addition: both
  * boards and the server have every piece on the same spot, the J'adoube button of both pages follows the server,
- * a square the arbiter names in a call about a placement gives a move that is accepted, a call that names no
+ * of the squares the arbiter names in a call about a placement at least one gives a legal move, and such a square
+ * gives a move that is accepted (he names every free square and says nothing about legality), a call that names no
  * square leaves a move of the piece that is accepted, and a legal move whose piece is let go across a border of
- * its target square is called, with that square named, and accepted once the piece is placed there.</li>
+ * its target square is called, with that square named, and accepted once the piece is placed there. A move that
+ * has to be accepted is pressed through the arbiter's last gate: a piece over a line is placed inside its square
+ * and a knocked-off piece is put back, then the clock is pressed again.</li>
  * <li>{@code compare}: every seed is played twice, with centred pieces and with free placement in which every
- * release is clear (off the centre). Both games must get the same messages, word for word: free placement is a
- * layer in front of the rules and must not change a ruling.</li>
+ * release is clear (off the centre, inside the square). Both games must get the same messages, word for word:
+ * free placement is a layer in front of the rules and must not change a ruling. Once the move is made nothing more
+ * is handled in either game, because only the game with free placement rules on that.</li>
  * </ul>
  */
 class RuleFuzzer {
@@ -451,6 +455,9 @@ class RuleFuzzer {
   // let go on its square - a stream of its own, so that both games of a comparison draw the same actions.
   boolean free;
   boolean wild;
+  // The comparison of the two games: once the move is made nothing more is handled in either of them, because
+  // only the game with free placement rules on that (a piece handled without J'adoube, E-005).
+  final boolean comparing = System.getProperty("fuzz.mode", "centred").equals("compare");
   Random spots;
   List<String> transcript;
   // What a run did, for the last line of the output: it shows that the mode was really played.
@@ -508,6 +515,9 @@ class RuleFuzzer {
   void event(Client c, String type, String sq, String target, String piece, String displaced) {
     if (session().isRestorationResumePending() && skip("PENDINGREFRESH")) {
       return; // known: a page refresh inside the 1.5 s resume delay re-enables the board although events are dropped
+    }
+    if (comparing && session().isMoveMade()) {
+      return;
     }
     if (type.equals("REMOVE")) {
       sideArea.add(piece);
@@ -602,6 +612,27 @@ class RuleFuzzer {
       } else {
         final String square = unclear.square().getName();
         release(c, unclear.id(), unclear.piece().name(), centreX(square), centreY(square), false);
+      }
+    }
+    // A piece that was knocked off the board is put back on its square from the side.
+    for (final PlacementBoard.KnockedOff off : room.getPlacements().knockedOff()) {
+      if (!c.enabled || !c.active) {
+        return;
+      }
+      final String square = off.square().getName();
+      release(c, nextId(c), off.piece().name(), centreX(square), centreY(square), true);
+    }
+    // A piece that is over a line is placed inside its square: with J'adoube, so that it is not touched.
+    for (final PlacementBoard.PlacedPiece over : room.getPlacements().piecesOverTheLine()) {
+      if (!c.enabled || !c.active || session().getState() != GameState.IN_PROGRESS) {
+        return;
+      }
+      if (!session().isJadoubeArmed()) {
+        send(c, "jadoube");
+      }
+      if (session().isJadoubeArmed()) {
+        final String square = over.square().getName();
+        release(c, over.id(), over.piece().name(), centreX(square), centreY(square), false);
       }
     }
   }
@@ -750,29 +781,34 @@ class RuleFuzzer {
       return;
     }
     final Placed held = pick(m.placements);
+    if (room.getPlacements().isExcused(held.id())) {
+      return; // the arbiter asked for this piece to be corrected: handling it is not ruled on
+    }
     final String square = PlacementMeasure.measure(held.x(), held.y(), m.radius).square().getName();
     final int x = spot(centreX(square));
     final int y = spot(centreY(square));
-    if (x == held.x() && y == held.y()) {
-      return;
-    }
     final int before = ply();
     final long calls = placementCalls;
     final int rulings = m.otherRulings;
-    log.add("--- the move is made; a piece is shifted on " + square + " without J'adoube ---");
+    log.add("--- the move is made; a piece is handled on " + square + " without J'adoube ---");
     release(m, held.id(), held.piece(), x, y, false);
     if (s.getState() != GameState.IN_PROGRESS) {
-      return; // the third time
+      return; // the last step of a ladder
     }
     if (placementCalls == calls) {
-      fail("PIECE_SHIFTED_AFTER_THE_MOVE_WITHOUT_JADOUBE_AND_NO_CALL");
+      fail("PIECE_HANDLED_AFTER_THE_MOVE_WITHOUT_JADOUBE_AND_NO_CALL");
       return;
     }
     if (!settle() || s.getState() != GameState.IN_PROGRESS || ply() != before) {
       return;
     }
+    final long callsBeforeThePress = placementCalls;
     sendWithBoard(mover(), "clockPress");
     if (s.getState() != GameState.IN_PROGRESS || ply() != before) {
+      adjustmentsCalled++;
+    } else if (placementCalls != callsBeforeThePress) {
+      // A piece is over a line, or one was knocked off and is not back: the arbiter's last gate before the turn
+      // passes. The move stands; it is taken once the pieces are in order.
       adjustmentsCalled++;
     } else if (mover().otherRulings == rulings) {
       // Otherwise the position was changed after the move was made, before the shift: the released-piece rule.
@@ -818,7 +854,11 @@ class RuleFuzzer {
     final int[] across = pick(spotsAcross);
     final int before = ply();
     log.add("--- sloppy move " + move.moveSpecification() + " ---");
+    final long callsBefore = placementCalls;
     release(m, held.id(), held.piece(), across[0], across[1], false);
+    if (placementCalls != callsBefore) {
+      return; // let go over the foot of another piece: that piece is knocked off and the arbiter calls it at once
+    }
     if (s.getState() != GameState.IN_PROGRESS || ply() != before) {
       fail("UNCLEAR_RELEASE_MADE_A_MOVE_OR_ENDED_THE_GAME");
       return;
@@ -845,7 +885,7 @@ class RuleFuzzer {
     // What else the move needs: the pawn captured en passant is taken off.
     play(mover(), plan(mover(), move, 0), 99);
     if (s.getState() == GameState.IN_PROGRESS && ply() == before) {
-      sendWithBoard(mover(), "clockPress");
+      pressThroughTheGate();
     }
     if (s.getState() == GameState.IN_PROGRESS && ply() == before) {
       fail("PLACED_ON_THE_NAMED_SQUARE_BUT_THE_MOVE_IS_REJECTED castling=" + move.isCastling() + " promotion="
@@ -878,11 +918,36 @@ class RuleFuzzer {
   void obeyPlacementCall() {
     final var s = session();
     final String piece = mover().toldPlacePiece;
-    final List<String> squares = mover().toldPlaceSquares;
+    final List<String> named = mover().toldPlaceSquares;
     final int before = ply();
+    // The arbiter names every free square the piece lies on and says nothing about legality (E-005, the change
+    // of 2026-12-21): only the named squares that give a legal move are followed here, and at least one must.
+    // The moves the player is bound to, as the server holds them: pieces of a kind cannot be told apart by the
+    // text of the call.
+    final List<LegalMove> bound = new ArrayList<>();
+    for (final LegalMove move : s.getUnclearBinding().map(binding -> binding.moves()).orElse(java.util.Set.of())) {
+      if (pieceOf(move).equals(piece)) {
+        bound.add(move);
+      }
+    }
+    final List<String> squares = new ArrayList<>();
+    for (final String candidate : named) {
+      for (final LegalMove move : bound.isEmpty() ? s.getBoard().getLegalMoves() : bound) {
+        if (pieceOf(move).equals(piece) && landingSquare(move, s.getHavingMove()).equals(candidate)) {
+          squares.add(candidate);
+          break;
+        }
+      }
+    }
+    if (!named.isEmpty() && squares.isEmpty()) {
+      if (s.getMustExecuteMove() == null && !s.isMoveMade()) {
+        fail("PLACEMENT_CALL_NAMES_SQUARES_BUT_NONE_GIVES_A_LEGAL_MOVE named=" + named);
+      }
+      return;
+    }
     final String square = squares.isEmpty() ? null : pick(squares);
     log.add("--- obey: placement call, " + piece + (square == null ? " with no square named" : " to " + square)
-        + " ---");
+        + " (named " + named + ", legal " + squares + ") ---");
     if (!settle() || s.getState() != GameState.IN_PROGRESS || ply() != before) {
       return;
     }
@@ -894,15 +959,16 @@ class RuleFuzzer {
       // The move is made already; the piece only lies badly. Put back, the clock press is accepted.
       tidy(mover());
       if (s.getState() == GameState.IN_PROGRESS && ply() == before && !s.isWaitingForRestoration()) {
-        sendWithBoard(mover(), "clockPress");
+        pressThroughTheGate();
       }
       if (s.getState() == GameState.IN_PROGRESS && ply() == before && mover().otherRulings == rulings) {
         fail("MOVE_IS_MADE_AND_THE_PIECE_PUT_BACK_BUT_THE_CLOCK_PRESS_IS_REJECTED");
       }
       return;
     }
+    final long callsAtTheStart = placementCalls;
     final List<LegalMove> candidates = new ArrayList<>();
-    for (final LegalMove move : s.getBoard().getLegalMoves()) {
+    for (final LegalMove move : square == null || bound.isEmpty() ? s.getBoard().getLegalMoves() : bound) {
       if (pieceOf(move).equals(piece)
           && (square == null || landingSquare(move, s.getHavingMove()).equals(square))) {
         candidates.add(move);
@@ -924,7 +990,7 @@ class RuleFuzzer {
       if (ofThatKind == 1 && mover().enabled) {
         release(mover(), lying.id(), lying.piece().name(), centreX(square), centreY(square), false);
         if (s.getState() == GameState.IN_PROGRESS && ply() == before && !s.isWaitingForRestoration()) {
-          sendWithBoard(mover(), "clockPress");
+          pressThroughTheGate();
         }
         if (s.getState() != GameState.IN_PROGRESS || ply() != before) {
           namedSquaresFollowed++;
@@ -945,7 +1011,7 @@ class RuleFuzzer {
       tidy(mover());
       play(mover(), plan(mover(), move, 0), 99);
       if (s.getState() == GameState.IN_PROGRESS && ply() == before && !s.isWaitingForRestoration()) {
-        sendWithBoard(mover(), "clockPress");
+        pressThroughTheGate();
       }
       if (s.getState() != GameState.IN_PROGRESS || ply() != before) {
         if (square == null) {
@@ -955,8 +1021,10 @@ class RuleFuzzer {
         }
         return;
       }
-      if (square == null && mover().otherRulings != rulings) {
-        return; // a piece touched or released earlier comes first: the call left the move of this one open, no more
+      if (square == null && (mover().otherRulings != rulings || placementCalls != callsAtTheStart)) {
+        // A piece touched or released earlier comes first, or the arbiter has a call about another piece - one
+        // bound by an earlier release that stands elsewhere: the call left the move of this one open, no more.
+        return;
       }
     }
     fail(square == null ? "CALL_NAMED_NO_SQUARE_BUT_NO_MOVE_OF_THE_PIECE_IS_ACCEPTED"
@@ -1356,6 +1424,28 @@ class RuleFuzzer {
     return fail("SETTLE: the game does not come back to play");
   }
 
+  /**
+   * Presses the clock for a move that has to be accepted. The arbiter's last gate may hold it up (E-005, the change
+   * of 2026-12-21): a piece that is on its square but over a line, or a piece that was knocked off and is not back.
+   * The move stands; the pieces are put in order and the clock is pressed again.
+   */
+  void pressThroughTheGate() {
+    final var s = session();
+    final int before = ply();
+    for (int tries = 0; tries < 3; tries++) {
+      final long calls = placementCalls;
+      sendWithBoard(mover(), "clockPress");
+      if (!free || placementCalls == calls || s.getState() != GameState.IN_PROGRESS || ply() != before
+          || room.getPlacements().hasUnclearPiece()) {
+        return;
+      }
+      if (!settle() || s.getState() != GameState.IN_PROGRESS || ply() != before) {
+        return;
+      }
+      tidy(mover());
+    }
+  }
+
   /** What the arbiter told the player to do must then be accepted. */
   void obey() {
     final var s = session();
@@ -1369,7 +1459,7 @@ class RuleFuzzer {
       if (!settle() || s.getState() != GameState.IN_PROGRESS || ply() != before || !m.toldFinal) {
         return;
       }
-      sendWithBoard(m, "clockPress");
+      pressThroughTheGate();
       if (s.getState() == GameState.IN_PROGRESS && ply() == before) {
         fail("TOLD_MOVE_IS_FINAL_BUT_CLOCK_PRESS_REJECTED");
       }
@@ -1384,7 +1474,7 @@ class RuleFuzzer {
           tidy(m);
           play(m, plan(m, move, 0), 99);
           if (s.getState() == GameState.IN_PROGRESS && ply() == before && !s.isWaitingForRestoration()) {
-            sendWithBoard(m, "clockPress");
+            pressThroughTheGate();
           }
           if (s.getState() == GameState.IN_PROGRESS && ply() == before) {
             fail("TOLD_TO_COMPLETE_CASTLING_BUT_COMPLETION_REJECTED");
@@ -1423,7 +1513,7 @@ class RuleFuzzer {
         tidy(mover());
         play(mover(), plan(mover(), move, 0), 99);
         if (s.getState() == GameState.IN_PROGRESS && ply() == before && !s.isWaitingForRestoration()) {
-          sendWithBoard(mover(), "clockPress");
+          pressThroughTheGate();
         }
         if (s.getState() != GameState.IN_PROGRESS || ply() != before) {
           return;
