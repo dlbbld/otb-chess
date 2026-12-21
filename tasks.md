@@ -125,10 +125,15 @@ merged `fixes-and-improvements`.
   older journeys of the released-piece rule that handle a piece after the move is made are played with centred
   pieces (`released-piece-commitment.spec.ts`, two in `rules-extra.spec.ts`, one in `board-marks.spec.ts`).
   `RuleFuzzer` follows the new rulings.
-  Verification on macOS: `mvn -o test` runs 710 Java tests, 0 failures, 4 skipped (the Windows-only launcher
-  tests); `CI=1 npx playwright test --retries=0`: 357 passed, 1 skipped (the Windows launcher spec);
-  `TouchMoveOracle` 33,793 trials, no mismatch; `RuleFuzzer` with centred pieces 20,000 games and in the
-  comparison 10,000 games (4,113,213 messages), no finding. Not run on Windows.
+- [x] Found by the fuzzer's free mode after the build and fixed (2026-12-21): with a spare own piece from the
+  side on one of the squares, the arbiter named the other squares and left out the only one that gives a legal
+  move. A square of an own piece is named when the piece set there completes a legal move
+  (`TestUnclearBinding`, `placement-calls.spec.ts`).
+  Verification on macOS at this state: `mvn -o test` runs 711 Java tests, 0 failures, 4 skipped (the
+  Windows-only launcher tests); `CI=1 npx playwright test --retries=0`: 358 passed, 1 skipped (the Windows
+  launcher spec); `TouchMoveOracle` 33,793 trials, no mismatch; `RuleFuzzer` with centred pieces 20,000 games,
+  in the comparison 10,000 games (4,113,213 messages) and with free placement 30,000 games, no finding. Not
+  run on Windows.
 - [ ] Owner checks the details the plan decided (listed in E-005, *Left to the plan*).
 - [ ] Windows: the full suites and a manual test through `start.bat` before the release.
 

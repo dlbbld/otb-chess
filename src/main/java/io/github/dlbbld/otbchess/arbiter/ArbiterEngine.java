@@ -732,14 +732,13 @@ public class ArbiterEngine {
       final List<Square> squares = new ArrayList<>();
       final Set<LegalMove> moves = new HashSet<>();
       // The squares to name when nothing but legality stands against a square: free, or an opponent's piece on
-      // it. Everybody sees that the piece cannot stand on a square of an own piece.
+      // it. Everybody sees that the piece cannot stand on a square of an own piece - unless set down there it
+      // completes a legal move all the same (a spare piece from the side stands on the square and gives way).
       final List<Square> open = new ArrayList<>();
       boolean narrowedByTouch = false;
       for (final Square square : event.releasedOn()) {
         final Piece occupant = beforeEvent.get(square);
-        if (occupant == Piece.NONE || occupant.getSide() != piece.getSide()) {
-          open.add(square);
-        }
+        final boolean ownPieceOnIt = occupant != Piece.NONE && occupant.getSide() == piece.getSide();
         final BoardEvent release = occupant == Piece.NONE
             ? BoardEvent.dragMove(from, square, piece, event.timestampMs())
             : BoardEvent.dragCapture(from, square, piece, occupant, event.timestampMs());
@@ -773,6 +772,9 @@ public class ArbiterEngine {
           moves.addAll(bound);
           squares.add(square);
           boundMovesBySquare.put(square, bound);
+        }
+        if (!ownPieceOnIt || !bound.isEmpty()) {
+          open.add(square);
         }
       }
       if (!squares.isEmpty()) {

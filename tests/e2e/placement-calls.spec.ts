@@ -124,6 +124,26 @@ test('a piece between squares: the arbiter names every free square and says noth
     await expect(white.locator('#arbiterButtons button', { hasText: 'Revert' })).toBeVisible();
   });
 
+test('a square with a spare own piece is named when the piece set there completes a legal move', async ({
+  browser,
+}) => {
+  // Found by the fuzzer: the squares were named without c4, and none of them gave a legal move.
+  game = await startTwoPlayerGame(browser, { fen: '4k3/p7/8/8/8/8/P7/4KB2 w - - 0 1' });
+  const { white, black } = game;
+  await dragFromSideArea(white, 'WHITE_ROOK', 'c4'); // a spare rook from the side
+  // The bishop from f1 is let go in the corner of c3, c4, d3 and d4.
+  await releaseAt(white, freePiece(white, 'f1'), await pointOn(white, 'c3', { dx: 0.5, dy: -0.5 }));
+  await pressClock(white);
+  await expectCallAndRestart(white, 'It is not clear on which square your bishop is. Place it on c3, on c4, on d3'
+    + ' or on d4, and place your pieces more carefully.');
+  // Set on c4 the bishop puts the rook to the side, and the board shows Bc4.
+  await releaseAt(white, unclearPiece(white, 'c3 c4 d3 d4'), await pointOn(white, 'c4'));
+  await pressClock(white);
+  await expect(arbiter(white)).toHaveText(ACCEPTED);
+  await expect(arbiter(black)).toHaveText('Your turn.');
+  await expect(freePiece(black, 'c4')).toHaveAttribute('data-piece', 'WHITE_BISHOP');
+});
+
 test('after the move is made a piece handled without J\'adoube is called at once, by what happened to it',
   async ({ browser }) => {
     game = await startTwoPlayerGame(browser);

@@ -273,6 +273,18 @@ class TestUnclearBinding {
   }
 
   @Test
+  void aSquareOfAnOwnPieceIsNamedWhenThePieceSetThereCompletesALegalMove() {
+    // A spare rook from the side stands on c4. The bishop from f1 is let go in the corner of c3, c4, d3 and d4:
+    // set on c4 it puts the rook to the side and the board shows Bf1-c4. The fuzzer found the squares named
+    // without c4 - none of them gave a legal move.
+    position("4k3/8/8/8/8/8/8/4KB2 w - - 0 1");
+    sequence.addEvent(BoardEvent.restoreToEmpty(sq("c4"), Piece.WHITE_ROOK, 0));
+    letGoAcross("f1", Piece.WHITE_BISHOP, "c3", "c4", "d3", "d4");
+    assertEquals(squares("c3", "c4", "d3", "d4"), binding().orElseThrow().squares());
+    assertEquals(Set.of("f1-c4"), boundMoves());
+  }
+
+  @Test
   void aPieceOfTheSameKindOnTheBoundSquareIsTheBoundPieceWhenTheBoardShowsTheBoundMove() {
     // The bound rook is taken off the board; a rook that came from the side before stands where it has to go.
     position(ROOK);
