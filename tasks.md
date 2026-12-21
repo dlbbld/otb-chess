@@ -105,7 +105,9 @@ merged `fixes-and-improvements`.
   entry screen; J'adoube in a pause is answered by the arbiter.
 - [x] Owner decides (2026-12-21): a shift after the move that ends as far from the centre as before counts like
   an adjustment (R3, five steps), with a call of its own.
-- [ ] Owner decides what E-005 still lists as open: the wording of the answer to J'adoube in a pause.
+- [x] Owner approves the answer to J'adoube in a pause (2026-12-21): *"The game is paused. You can only adjust
+  pieces while your clock is running."* (FIDE 6.2.5), without pointing to the arbiter. No ruling of the change is
+  open.
 - [ ] Amend the implementation plan for the change of 2026-12-21, with the details E-005 leaves to it.
 - [ ] Build the change with Java and browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`,
   `fide-deviations.md` (A-012, A-013) and `CHANGELOG.md` up to date.
