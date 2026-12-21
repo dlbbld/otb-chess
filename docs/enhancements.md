@@ -296,11 +296,12 @@ After the move is made - e2-e4 is released and only the clock press is left - th
 |---|---|---|
 | **Touched**: picked up, or shifted by up to about 5 pixels | *"You cannot touch pieces without saying J'adoube."* | R3 |
 | **Adjusted**: shifted farther, ending nearer the centre of its square | *"You cannot adjust pieces without saying J'adoube."* The piece stays. | R3 |
+| **Moved around**: shifted farther, ending as far from the centre as before | *"Do not move your pieces around."* *(wording proposed)* The piece stays. | R3 |
 | **Displaced**: shifted farther, ending farther from the centre but still on its square | *"You may not displace pieces."* The piece stays. | R4 |
 | **Pushed off its square**: more than the margin over the line, or onto another square | *"You may not displace pieces. Put your knight back on b1."* | R4 |
 | **The moved piece let go between squares** (the pawn from e4 between e4 and e5) | *"You have already released your pawn on e4. Put it back on e4."* | R4 |
 
-- **R3** - touching or adjusting without J'adoube - is the lesser offence: a ladder of its own with **five steps**.
+- **R3** - touching, adjusting or moving a piece around without J'adoube - is the lesser offence: a ladder of its own with **five steps**. A piece moved around, neither nearer to the centre nor farther from it, counts like an adjustment and has a call of its own (decided by the owner on 2026-12-21).
 - **R4** - displacing - is unsporting, there is no reason to do it: a ladder of its own with **three steps** (admonition, warning, loss of the game).
 - The call for a displacement does not mention J'adoube: J'adoube would not have allowed it either.
 - **Before the move is made** nothing changes: a piece that is picked up is touched and must be moved or captured, as today.
@@ -329,7 +330,7 @@ After the move is made - e2-e4 is released and only the clock press is left - th
 |---|---|
 | R1: on the square, but over the line | five |
 | R2: between squares | three, as today |
-| R3: touching or adjusting without J'adoube, after the move | five |
+| R3: touching, adjusting or moving a piece around without J'adoube, after the move | five |
 | R4: displacing a piece, after the move | three |
 | A piece knocked off | five |
 | J'adoube in the opponent's time | three, as today |
@@ -340,9 +341,8 @@ After the move is made - e2-e4 is released and only the clock press is left - th
 
 **Still open**
 
-1. **A shift after the move that ends as far from the centre as before** (more than about 5 pixels, neither nearer nor farther). The owner: a click is a touch; moving a piece around should be answered with "do not move your pieces around"; to be looked at. *(Proposal)* It is a displacement (R4): the piece is not better placed, and the call *"You may not displace pieces."* says exactly that.
-2. **The wording of the answer to J'adoube in a pause.** *(Proposal)* *"The game is paused. You cannot adjust pieces while the game is paused. You can adjust them when the game continues."* The owner also wants the player pointed to the arbiter to say what the problem is; whether that is part of the text depends on the arbiter's advice, which is built on the branch `advice` and not here.
-3. **For the plan**, the writer's and not discussed: the exact margin and the limit of a touch in units; the order at the clock press (between squares, over the line, then the move) and a piece over the line in an illegal move; whether the call for a knocked-off piece pauses the game like the other calls made at once, and what follows when the player captures the knocked-off piece instead of putting it back; the texts of the five steps; how the numbers of the ladders are changed for testing.
+1. **The wording of the answer to J'adoube in a pause.** *(Proposal)* *"The game is paused. You cannot adjust pieces while the game is paused. You can adjust them when the game continues."* The owner also wants the player pointed to the arbiter to say what the problem is; whether that is part of the text depends on the arbiter's advice, which is built on the branch `advice` and not here.
+2. **For the plan**, the writer's and not discussed: the wording of the call for a piece moved around; the exact margin and the limit of a touch in units; the order at the clock press (between squares, over the line, then the move) and a piece over the line in an illegal move; whether the call for a knocked-off piece pauses the game like the other calls made at once, and what follows when the player captures the knocked-off piece instead of putting it back; the texts of the five steps; how the numbers of the ladders are changed for testing.
 
 ### Open points
 

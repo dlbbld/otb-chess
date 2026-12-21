@@ -103,8 +103,9 @@ merged `fixes-and-improvements`.
   displacement (three steps) are called at once; a piece whose foot is overlapped is knocked off and called at
   once (five steps); nothing is pushed; no ladder has a setting, the option for unclear placements leaves the
   entry screen; J'adoube in a pause is answered by the arbiter.
-- [ ] Owner decides what E-005 still lists as open: a shift after the move that ends as far from the centre as
-  before, and the wording of the answer to J'adoube in a pause.
+- [x] Owner decides (2026-12-21): a shift after the move that ends as far from the centre as before counts like
+  an adjustment (R3, five steps), with a call of its own.
+- [ ] Owner decides what E-005 still lists as open: the wording of the answer to J'adoube in a pause.
 - [ ] Amend the implementation plan for the change of 2026-12-21, with the details E-005 leaves to it.
 - [ ] Build the change with Java and browser tests, and bring `SPECIFICATION.md`, `MANUAL.md`,
   `fide-deviations.md` (A-012, A-013) and `CHANGELOG.md` up to date.
