@@ -108,8 +108,8 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   ($8.05): Haiku (`low`, `medium`) and Sonnet (`low`) are not good enough - Haiku applies rules to the
   position and gets rules wrong, Sonnet adds unasked rules and once gave a wrong reason. **Opus stays.**
   Results in `docs/e-006-advice-test-cases.md`, Trial of 2026-12-21.
-- [ ] To lower the cost with Opus: fewer FIDE texts for the arbiter (the owner's selection of
-  2026-12-01). `OTB_ADVICE_KEEP_READY` stays `5m`, as one person asks seldom.
+- [x] Decided by the owner (2026-12-21): the arbiter **keeps all FIDE texts**, no trimmed set to lower
+  the cost with Opus. `OTB_ADVICE_KEEP_READY` stays `5m`, as one person asks seldom.
 - [ ] Open points 3-6 of the test cases stand with the proposals applied until the owner rules otherwise.
   Points 1 and 2 are decided (Q24, Q25): a call is explained at once, also in the opponent's time and
   during the pause it caused.

@@ -444,7 +444,8 @@ C-15 on the start screen gets the notice and no answer with every model, as rule
 
 **So Opus stays the model.** What a question costs is the arbiter's documents: about 150,000 tokens,
 of which the FIDE texts are 288,000 characters - the Laws with commentary 110,000, the Ethics Code
-55,000, the Fair Play texts 55,000, the Charter 31,000, the disciplinary offences 23,000.
+55,000, the Fair Play texts 55,000, the Charter 31,000, the disciplinary offences 23,000. The owner
+decided (2026-12-21) to keep all of them.
 
 ## Still to decide
 
