@@ -767,7 +767,9 @@ class RuleFuzzer {
   void adjustAfterTheMove() {
     final var s = session();
     final Client m = mover();
-    if (!m.enabled || s.getClock().getRunningFor() != s.getHavingMove() || room.getPlacements().hasUnclearPiece()
+    // The clock runs, or it stands still after a press without a move: the board is used in that pause as well.
+    final boolean usable = s.getClock().getRunningFor() == s.getHavingMove() || s.isPressWithoutMovePause();
+    if (!m.enabled || !usable || room.getPlacements().hasUnclearPiece()
         || s.isJadoubeArmed() || m.placements.isEmpty()) {
       return;
     }

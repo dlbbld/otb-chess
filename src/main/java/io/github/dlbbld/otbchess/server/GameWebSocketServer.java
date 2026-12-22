@@ -1084,6 +1084,8 @@ public class GameWebSocketServer extends WebSocketServer {
     // recordEvent may find an expired clock before processing the event. Announce that result
     // even when this frame omitted boardState (and therefore would skip the auto-end check).
     if (room.getSession().getState() == GameState.ENDED) {
+      // The piece was let go all the same: the opponent's board shows it before the result comes.
+      forwardBoardEventToOpponent(room, side, eventData);
       checkGameEnded(room);
       return;
     }
@@ -1209,7 +1211,7 @@ public class GameWebSocketServer extends WebSocketServer {
       if (room.getSession().consumePiecesOverTheLineCalled()
           && response.type() == ArbiterResponseType.UNCLEAR_PLACEMENT) {
         // The call for pieces that are not inside their squares: they are corrected at the arbiter's request.
-        report.overTheLine().forEach(piece -> room.getPlacements().excuse(piece.id(), piece.square()));
+        report.overTheLine().forEach(room.getPlacements()::askInside);
       }
     }
     // First of all, so that the lever is heard before the arbiter speaks.
@@ -2167,6 +2169,10 @@ public class GameWebSocketServer extends WebSocketServer {
       return; // the action that asked for the restore also ended the game: the result is the answer
     }
     room.getSession().enterWaitingForRestoration(restorePosition);
+    if (room.isFreePlacement()) {
+      room.getPlacements().startRestoring();
+      room.setPhysicalPosition(room.getPlacements().countedPosition());
+    }
     final JsonObject msg = new JsonObject();
     msg.addProperty("type", "restoreRequired");
     msg.addProperty("message", message);

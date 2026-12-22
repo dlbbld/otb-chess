@@ -612,4 +612,64 @@ class TestPlacementBoard {
     assertEquals(x("g3") - 512, piece(knight).x(), "it lies where it lay, across the border");
     assertThrows(IllegalArgumentException.class, () -> board.adjust(999, 0, 0), "an unknown number");
   }
+
+  // ===== A piece the arbiter asked to be placed inside its square =====
+
+  /** Just over the line: less than the margin. */
+  private static final int OVER = 512 - RADIUS + 100;
+
+  private int askedInsideOnE4() {
+    final int pawn = idOn("e4");
+    board.release(Side.WHITE, pawn, x("e4") + OVER, y("e4"));
+    board.askInside(piece(pawn));
+    assertTrue(board.isExcused(pawn));
+    return pawn;
+  }
+
+  @Test
+  void shiftingAPieceAskedInsideIsNotRuledOnUntilItIsInside() {
+    final int pawn = askedInsideOnE4();
+    assertEquals(Handling.NONE, board.release(Side.WHITE, pawn, x("e4") + OVER - 60, y("e4")).handling());
+    assertTrue(board.isExcused(pawn), "still over the line");
+    assertEquals(Handling.NONE, board.release(Side.WHITE, pawn, x("e4") + 200, y("e4")).handling());
+    assertFalse(board.isExcused(pawn), "inside: that was asked for");
+    assertEquals(Handling.ADJUSTED, board.release(Side.WHITE, pawn, x("e4"), y("e4")).handling());
+  }
+
+  @Test
+  void takingAPieceAskedInsideOffItsSquareIsRuledOnAndTheRequestStays() {
+    final int pawn = askedInsideOnE4();
+    assertEquals(Handling.PUSHED_OFF, releaseOn(pawn, "e5").handling());
+    board.excuse(pawn, Square.parse("e4"));
+    assertEquals(Handling.NONE, releaseOn(pawn, "e6").handling(), "on its way back");
+    assertEquals(Handling.NONE, board.release(Side.WHITE, pawn, x("e4") + OVER, y("e4")).handling());
+    assertEquals(Handling.NONE, releaseOn(pawn, "e4").handling(), "back, and still to be placed inside");
+    assertEquals(Handling.TOUCHED, releaseOn(pawn, "e4").handling());
+  }
+
+  @Test
+  void theRequestToPlaceAPieceInsideOutlivesARestorationAndEndsWithTheTurnAndWithJadoube() {
+    final int pawn = askedInsideOnE4();
+    board.arrange(start);
+    assertTrue(board.isExcused(pawn), "the restoration left the pawn over the line");
+    assertTrue(board.adjust(pawn, x("e4"), y("e4")).accepted());
+    assertFalse(board.isExcused(pawn));
+
+    final int again = askedInsideOnE4();
+    board.startTurn();
+    assertFalse(board.isExcused(again));
+  }
+
+  @Test
+  void whileAPositionIsRestoredOnlyWhatStandsOnTheBoardCounts() {
+    final int knight = idOn("g1");
+    board.release(Side.WHITE, knight, x("f2") + 420, y("f2"));
+    assertEquals(1, board.knockedOff().size());
+    board.startRestoring();
+    assertTrue(board.knockedOff().isEmpty());
+    board.release(Side.WHITE, knight, x("g1"), y("g1"), true);
+    assertFalse(board.showsClearly(start), "the pawn from f2 is at the side");
+    board.placeFromSide(Side.WHITE, 100, Piece.WHITE_PAWN, x("f2"), y("f2"), true);
+    assertTrue(board.showsClearly(start));
+  }
 }

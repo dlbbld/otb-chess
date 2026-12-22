@@ -735,7 +735,7 @@ public class ArbiterEngine {
       // it. Everybody sees that the piece cannot stand on a square of an own piece - unless set down there it
       // completes a legal move all the same (a spare piece from the side stands on the square and gives way).
       final List<Square> open = new ArrayList<>();
-      boolean narrowedByTouch = false;
+      boolean narrowedByTouch = obligation.isPresent() && bindsTheDestination(obligation.get());
       for (final Square square : event.releasedOn()) {
         final Piece occupant = beforeEvent.get(square);
         final boolean ownPieceOnIt = occupant != Piece.NONE && occupant.getSide() == piece.getSide();
@@ -785,6 +785,15 @@ public class ArbiterEngine {
         boundMoves = Set.copyOf(moves);
         boundAt = from;
       }
+    }
+
+    /**
+     * Whether touch-move leaves no choice of the square: a capture or castling is owed. Then only the squares of
+     * the owed moves are named, also when no other square gives a legal move. An own piece that merely has to move
+     * can go anywhere.
+     */
+    private boolean bindsTheDestination(TouchMoveObligation obligation) {
+      return obligation.type() != TouchMoveType.OWN_PIECE;
     }
 
     /**
@@ -839,7 +848,9 @@ public class ArbiterEngine {
         return Optional.empty();
       }
       // Nothing was narrowed since the release: the squares stay the ones of the binding as it was made.
-      final List<Square> named = moves.equals(boundMoves) ? binding.squares() : List.copyOf(squares);
+      final boolean narrowed = !moves.equals(boundMoves)
+          || obligation.isPresent() && bindsTheDestination(obligation.get());
+      final List<Square> named = narrowed ? List.copyOf(squares) : binding.squares();
       return Optional.of(new UnclearBinding(binding.piece(), binding.fromSquare(), named, Set.copyOf(moves), boundAt));
     }
   }

@@ -351,4 +351,38 @@ class TestUnclearBinding {
     assertEquals(Optional.of("a1-b1"), finalMove());
     assertEquals(Side.WHITE, board.getSideToMove());
   }
+
+  // ===== Found by the follow-up review (docs/e-005-placement-review.md) =====
+
+  /** Rook a1, a black knight on c1: Rxc1 is the capture owed once the knight is touched. */
+  private static final String ROOK_TAKES_C1 = "4k3/8/8/8/8/8/6K1/R1n5 w - - 0 1";
+
+  @Test
+  void withACompulsoryCaptureOnlyItsSquareIsNamed() {
+    // Finding 3: c2 gives no legal move, so the capture owed on c1 narrowed nothing and c2 was named as well.
+    position(ROOK_TAKES_C1);
+    letGoAcross("a1", Piece.WHITE_ROOK, "c1", "c2");
+    assertEquals(squares("c1", "c2"), binding().orElseThrow().squares(), "nothing is owed yet");
+    sequence.addEvent(BoardEvent.click(sq("c1"), Piece.BLACK_KNIGHT, 0));
+    assertEquals(squares("c1"), binding().orElseThrow().squares());
+    assertEquals(Set.of("a1-c1"), boundMoves());
+  }
+
+  @Test
+  void withACompulsoryCaptureOwedBeforeTheReleaseOnlyItsSquareIsNamed() {
+    position(ROOK_TAKES_C1);
+    sequence.addEvent(BoardEvent.click(sq("c1"), Piece.BLACK_KNIGHT, 0));
+    letGoAcross("a1", Piece.WHITE_ROOK, "c1", "c2");
+    assertEquals(squares("c1"), binding().orElseThrow().squares());
+    assertEquals(Set.of("a1-c1"), boundMoves());
+  }
+
+  @Test
+  void aTouchOfTheBoundPieceItselfNarrowsNothing() {
+    // The rook was touched before: it has to move, but not to a particular square. Both squares stay named.
+    position("4k3/8/8/8/8/8/6K1/R7 w - - 0 1");
+    sequence.addEvent(BoardEvent.click(sq("a1"), Piece.WHITE_ROOK, 0));
+    letGoAcross("a1", Piece.WHITE_ROOK, "c1", "c2");
+    assertEquals(squares("c1", "c2"), binding().orElseThrow().squares());
+  }
 }

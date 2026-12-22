@@ -3,6 +3,7 @@
 package io.github.dlbbld.otbchess.placement;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,9 +160,13 @@ public final class PlacementBoard {
   private final List<Entry> entries = new ArrayList<>();
   // Knocked off the board and not yet put back: they count on their square, and lie at the side.
   private final List<KnockedOff> knockedOff = new ArrayList<>();
-  // Pieces the arbiter asked the player to correct, with the square they belong on: handling them is not ruled on
+  // Pieces the arbiter asked the player to put back, with the square they belong on: handling them is not ruled on
   // until they stand on it again, or the turn ends.
   private final Map<Integer, Square> excused = new HashMap<>();
+  // Pieces the arbiter asked the player to place inside the square they stand on: shifting one on its square is not
+  // ruled on until it is inside, or the turn ends. Taking it off the square is. The request is for the piece on this
+  // square, whatever its number: a piece put back from the side gets a new one.
+  private final Map<Square, Piece> toPlaceInside = new EnumMap<>(Square.class);
 
   public PlacementBoard(int radius, BitboardPosition position) {
     this.radius = radius;
@@ -177,6 +182,7 @@ public final class PlacementBoard {
     entries.clear();
     knockedOff.clear();
     excused.clear();
+    toPlaceInside.clear();
     int id = 1;
     for (final Square square : Square.REAL) {
       final Piece piece = position.get(square);
@@ -206,6 +212,18 @@ public final class PlacementBoard {
             PlacementMeasure.centreOfRank(square), square, true));
       }
     }
+    // A piece that is still over the line after the restoration is still to be placed inside its square.
+    toPlaceInside.entrySet().removeIf(request -> entries.stream().noneMatch(entry -> isAskedInside(entry)
+        && entry.square == request.getKey() && !PlacementMeasure.measure(entry.x, entry.y, radius).inside()));
+  }
+
+  /**
+   * A position is going to be restored, by hand or by the arbiter: from now on only what stands on the board
+   * counts. A piece that was knocked off is one of the pieces at the side, and the position is complete once it is
+   * back.
+   */
+  public synchronized void startRestoring() {
+    knockedOff.clear();
   }
 
   /** @return the pieces on the board, the one drawn on top last */
@@ -248,21 +266,42 @@ public final class PlacementBoard {
   }
 
   /**
-   * The arbiter asked the player to correct this piece: handling it is not ruled on until it stands on the square
+   * The arbiter asked the player to put this piece back: handling it is not ruled on until it stands on the square
    * again, or the turn ends.
    */
   public synchronized void excuse(int id, Square square) {
     excused.put(id, square);
   }
 
-  /** @return whether the arbiter asked for this piece to be corrected and it is not back on its square */
+  /**
+   * The arbiter asked the player to place this piece, which stands on its square but over a line, inside the
+   * square: shifting it there is not ruled on until it is inside, or the turn ends.
+   */
+  public synchronized void askInside(PlacedPiece piece) {
+    toPlaceInside.put(piece.square(), piece.piece());
+  }
+
+  /** @return whether the arbiter asked for this piece to be corrected and that is not done yet */
   public synchronized boolean isExcused(int id) {
-    return excused.containsKey(id);
+    final Entry entry = find(id);
+    return excused.containsKey(id) || entry != null && isAskedInside(entry);
+  }
+
+  private boolean isAskedInside(Entry entry) {
+    return entry.clear && entry.square != Square.NONE && toPlaceInside.get(entry.square) == entry.piece;
+  }
+
+  /** The piece was set down: when it is inside the square now, what the arbiter asked for is done. */
+  private void settleAskedInside(Entry entry) {
+    if (isAskedInside(entry) && PlacementMeasure.measure(entry.x, entry.y, radius).inside()) {
+      toPlaceInside.remove(entry.square);
+    }
   }
 
   /** A new turn begins: nothing is left to correct. */
   public synchronized void startTurn() {
     excused.clear();
+    toPlaceInside.clear();
   }
 
   /** @return whether the pieces stand, all in clear placements, exactly as in this position */
@@ -360,6 +399,7 @@ public final class PlacementBoard {
     }
     entry.x = x;
     entry.y = y;
+    settleAskedInside(entry);
     return new Adjustment(true, entry.id, entry.piece, x, y, Undone.NO);
   }
 
@@ -408,6 +448,14 @@ public final class PlacementBoard {
   }
 
   private Release settle(Side mover, Entry entry, int x, int y, boolean restoring) {
+    final Release release = setDown(mover, entry, x, y, restoring);
+    if (!release.offBoard()) {
+      settleAskedInside(entry);
+    }
+    return release;
+  }
+
+  private Release setDown(Side mover, Entry entry, int x, int y, boolean restoring) {
     final long now = System.currentTimeMillis();
     final Square from = entry.square;
     final boolean wasClear = entry.clear;
@@ -419,15 +467,17 @@ public final class PlacementBoard {
     // through its capture and counts on no square since the capturing piece was placed there - the square it
     // stood on. Carried off that square it is a moved opponent's piece, also on this second release.
     final Square home = from != Square.NONE ? from : piece.getSide() != mover ? entry.origin : Square.NONE;
-    // What the hand did to a piece that stood on a square. A piece the arbiter asked to be corrected is not ruled
-    // on; it is corrected once it stands clearly on its square again.
+    // What the hand did to a piece that stood on a square. A piece the arbiter asked to be put back is not ruled on
+    // until it stands clearly on its square again; one he asked to be placed inside its square is not ruled on as
+    // long as it stays on the square.
     final boolean stoodOnSquare = wasClear && from != Square.NONE && !restoring;
     final boolean staysOnSquare = measured.kind() == Kind.CLEAR && measured.square() == from;
     final Square excusedFor = excused.get(entry.id);
     if (excusedFor != null && measured.kind() == Kind.CLEAR && measured.square() == excusedFor) {
       excused.remove(entry.id);
     }
-    final Handling handling = !stoodOnSquare || excusedFor != null ? Handling.NONE
+    final boolean corrected = excusedFor != null || staysOnSquare && isAskedInside(entry);
+    final Handling handling = !stoodOnSquare || corrected ? Handling.NONE
         : handlingOf(from, oldX, oldY, x, y, staysOnSquare);
     final Square stoodOn = handling == Handling.PUSHED_OFF ? from : Square.NONE;
     final boolean[] othersLeft = { false };

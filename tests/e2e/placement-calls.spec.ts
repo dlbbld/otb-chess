@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { startTwoPlayerGame, TwoPlayerGame } from './helpers/app';
+import { startTwoPlayerGame, TwoPlayerGame, clickRestore, expectGameResult } from './helpers/app';
 import { pressClock, dragFromSideArea } from './helpers/board';
 import {
   freePiece, unclearPiece, pointOn, releaseAt, dragFree, placements, expectSamePlacements, sidePieces,
@@ -280,3 +280,171 @@ test('the entry screen offers no setting for the ladders of free placement', asy
   await expect(page).not.toHaveURL(/free=false/);
   await expect(page.locator('#board .free-piece')).toHaveCount(32);
 });
+
+// ---- Found by the follow-up review (docs/e-005-placement-review.md) ----------------------------
+
+test('a piece the arbiter asked to be placed inside its square may be brought there in several steps',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await dragFree(white, 'e2', 'e4', { dx: 0.37 });
+    await pressClock(white);
+    const call = 'Your pawn is on e4. Place it inside the square.';
+    await expectCallAndRestart(white, call);
+
+    // Nearer to the centre, but still over the line: the arbiter asked for this, and it is not done yet.
+    await dragFree(white, 'e4', 'e4', { dx: 0.31 });
+    await expect(freePiece(white, 'e4')).toHaveAttribute('data-inside', 'false');
+    await dragFree(white, 'e4', 'e4');
+    for (const page of [white, black]) {
+      await expect(freePiece(page, 'e4')).toHaveAttribute('data-inside', 'true');
+    }
+    await expect(arbiter(white)).toHaveText(call + RESTARTED); // no call for an adjustment
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText(ACCEPTED);
+    await expect(arbiter(black)).toHaveText('Your turn.');
+  });
+
+test('a piece the arbiter asked to be placed inside its square may not be taken to another square',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await dragFree(white, 'e2', 'e4', { dx: 0.37 });
+    await pressClock(white);
+    await expectCallAndRestart(white, 'Your pawn is on e4. Place it inside the square.');
+    await dragFree(white, 'e4', 'e5');
+    const putBack = 'You have already released your pawn on e4. Put it back on e4.';
+    await expectCallAndRestart(white, putBack);
+    await expect(info(black)).toContainText('Your opponent displaced a piece.');
+    await dragFree(white, 'e5', 'e4');
+    await expect(arbiter(white)).toHaveText(putBack + RESTARTED);
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText(ACCEPTED);
+    await expectSamePlacements(white, black);
+  });
+
+test('in the pause after a clock press without a move a piece knocked off is called as at any time',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await pressClock(white);
+    await expect(white.locator('#chessClock')).toHaveClass(/paused/);
+    await releaseAt(white, freePiece(white, 'g1'), await pointOn(white, 'f2', { dx: 0.41 }));
+    await expectCallAndRestart(white, 'You knocked your pawn off f2. Put it back on f2.');
+    await expect(info(black)).toContainText('Your opponent knocked a piece off the board.');
+    await expectSamePlacements(white, black);
+  });
+
+test('in the pause after a clock press without a move a piece displaced after the move is called',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await pressClock(white);
+    await expect(white.locator('#chessClock')).toHaveClass(/paused/);
+    // The move itself is allowed in the pause and is not called.
+    await dragFree(white, 'e2', 'e4');
+    await expect(freePiece(black, 'e4')).toHaveCount(1);
+    await expect(arbiter(white)).not.toContainText('pieces');
+    await dragFree(white, 'b1', 'b1', { dx: 0.2 });
+    await expectCallAndRestart(white, 'You may not displace pieces.');
+    await expect(info(black)).toContainText('Your opponent displaced a piece.');
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText(ACCEPTED);
+    await expect(arbiter(black)).toHaveText('Your turn.');
+  });
+
+for (const knightFirst of [false, true]) {
+  test(`between squares with a capture owed only its square is named (the knight touched ${
+    knightFirst ? 'before' : 'after'} the release)`, async ({ browser }) => {
+    // Rook a1, a black knight on c1: once the knight is touched, Rxc1 is compulsory.
+    game = await startTwoPlayerGame(browser, { fen: '4k3/8/8/8/8/8/6K1/R1n5 w - - 0 1' });
+    const { white, black } = game;
+    const touchKnight = async () => {
+      // On its lower half: the rook lies over the upper one.
+      const at = await pointOn(white, 'c1', { dy: 0.25 });
+      await white.mouse.move(at.x, at.y);
+      await white.mouse.down();
+      await white.mouse.up();
+    };
+    if (knightFirst) await touchKnight();
+    await releaseAt(white, freePiece(white, 'a1'), await between(white, 'c1', 'c2'));
+    if (!knightFirst) await touchKnight();
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText('It is not clear on which square your rook is. Place it on c1, and'
+      + ' place your pieces more carefully.' + PAUSED);
+    for (const page of [white, black]) {
+      await expect.poll(() => blueSquares(page)).toEqual(['c1']);
+    }
+    await expect(arbiter(white)).toContainText(RESTARTED, { timeout: 15_000 });
+    await releaseAt(white, unclearPiece(white, 'c1 c2'), await pointOn(white, 'c1'));
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText(ACCEPTED);
+    await expect(freePiece(black, 'c1')).toHaveAttribute('data-piece', 'WHITE_ROOK');
+  });
+}
+
+test('a position restored by hand is complete only when the piece knocked off is back on the board',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await releaseAt(white, freePiece(white, 'g1'), await pointOn(white, 'f2', { dx: 0.41 }));
+    await expectCallAndRestart(white, 'You knocked your pawn off f2. Put it back on f2.');
+    await releaseAt(white, unclearPiece(white, 'f2 g2'), await pointOn(white, 'f3'));
+    await dragFree(white, 'd7', 'd6');
+    await expect(arbiter(white)).toContainText("You moved an opponent's piece.");
+
+    // The black pawn goes back. The own pawn is still at the side, on both boards: nothing jumps back.
+    await dragFree(white, 'd6', 'd7');
+    await expect(freePiece(black, 'd7')).toHaveCount(1);
+    await expect(arbiter(white)).toContainText("You moved an opponent's piece.");
+    for (const page of [white, black]) {
+      await expect(page.locator('#board .free-piece')).toHaveCount(31);
+      await expect(sidePieces(page, 'WHITE_PAWN')).toHaveCount(1);
+    }
+    await dragFromSideArea(white, 'WHITE_PAWN', 'f2');
+    await expect(arbiter(white)).toContainText('Your move is final', { timeout: 15_000 });
+    for (const page of [white, black]) {
+      await expect(page.locator('#board .free-piece')).toHaveCount(32);
+    }
+    await expectSamePlacements(white, black);
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText(ACCEPTED);
+  });
+
+test('Revert puts a piece knocked off back together with the rest', async ({ browser }) => {
+  game = await startTwoPlayerGame(browser);
+  const { white, black } = game;
+  await releaseAt(white, freePiece(white, 'g1'), await pointOn(white, 'f2', { dx: 0.41 }));
+  await expectCallAndRestart(white, 'You knocked your pawn off f2. Put it back on f2.');
+  await dragFree(white, 'd7', 'd6');
+  await expect(arbiter(white)).toContainText("You moved an opponent's piece.");
+  await clickRestore(white);
+  for (const page of [white, black]) {
+    await expect(page.locator('#board .free-piece')).toHaveCount(32);
+    await expect(freePiece(page, 'f2')).toHaveAttribute('data-piece', 'WHITE_PAWN');
+  }
+  await expectSamePlacements(white, black);
+});
+
+test('a piece knocked off once and never put back loses the game at the fifth call, and the reason fits',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await releaseAt(white, freePiece(white, 'g1'), await pointOn(white, 'f2', { dx: 0.41 }));
+    const call = 'You knocked your pawn off f2. Put it back on f2.';
+    await expectCallAndRestart(white, call);
+    await releaseAt(white, unclearPiece(white, 'f2 g2'), await pointOn(white, 'f3'));
+    for (const warning of ['', ' The next time you will be warned.', ' Warning: the next time you lose the game.']) {
+      await pressClock(white);
+      await expectCallAndRestart(white, call + warning);
+    }
+    await pressClock(white);
+    await expectGameResult(white, '0-1');
+    await expectGameResult(black, '0-1');
+    await expect(arbiter(white)).toHaveText('You have been warned that you will lose the game when you knock a piece'
+      + ' off the board again or do not put it back. As it has happened again, you lose the game.');
+    await expect(arbiter(black)).toHaveText('Your opponent has, despite the warnings, repeatedly knocked pieces off'
+      + ' the board or not put them back, and so has lost the game.');
+    await expect(black.locator('#gameResultReason')).toContainText(
+      'White loses the game by repeatedly knocking pieces off the board or not putting them back.');
+  });

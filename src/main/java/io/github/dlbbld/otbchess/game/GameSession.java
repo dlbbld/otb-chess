@@ -581,9 +581,9 @@ public class GameSession {
         " loses the game by repeatedly handling pieces without saying J'adoube."),
     /** R4: a piece displaced after the move is made. */
     DISPLACING(3, GameResultType.DISPLACED_PIECE_GAME_LOST, " loses the game by repeatedly displacing pieces."),
-    /** A piece knocked off the board. */
+    /** A piece knocked off the board, or one that is still not back at the clock press. */
     KNOCKED_OFF(5, GameResultType.KNOCKED_OFF_PIECE_GAME_LOST,
-        " loses the game by repeatedly knocking pieces off the board.");
+        " loses the game by repeatedly knocking pieces off the board or not putting them back.");
 
     private final int defaultSteps;
     private final GameResultType lostAs;
@@ -739,6 +739,9 @@ public class GameSession {
    * square is to be put back.</li>
    * <li>At any time, a piece knocked off the board by a piece set down over its foot.</li>
    * </ul>
+   * The board stays usable in the pauses after a clock press without a move and after the opponent pressed the
+   * player's clock: a move made there counts, and so does this. The call then takes the place of that pause. Only
+   * while a position is restored, or while the board is locked for a call, nothing is ruled on.
    *
    * @param moveWasMade whether the move was made before this release
    * @param handling    what the hand did to the piece
@@ -750,8 +753,8 @@ public class GameSession {
   public synchronized Optional<ArbiterResponse> ruleOnHandling(Side side, boolean moveWasMade,
       PlacementBoard.Handling handling, io.github.dlbbld.ashlarchess.board.enums.Piece piece, Square square,
       List<PlacementBoard.KnockedOff> knocked) {
-    if (state != GameState.IN_PROGRESS || side != board.getSideToMove() || isPausedForARuling()
-        || checkFlagFall().isPresent()) {
+    if (state != GameState.IN_PROGRESS || side != board.getSideToMove() || waitingForRestoration
+        || restorationResumePending || isUnclearPlacementPause() || checkFlagFall().isPresent()) {
       return Optional.empty();
     }
     final List<CallPart> parts = new ArrayList<>();

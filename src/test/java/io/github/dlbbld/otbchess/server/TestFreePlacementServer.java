@@ -1393,4 +1393,196 @@ class TestFreePlacementServer {
     assertTrue(room.getPlacements().showsClearly(room.getSession().getPositionBeforeTurn()));
     assertEquals(0, room.getHalfRemovedPieceId());
   }
+
+  // ===== Found by the follow-up review (docs/e-005-placement-review.md) =====
+
+  /** White plays e2-e4 with the pawn over the line and presses the clock; the call is made and the pause is over. */
+  private int whitePawnCalledOverTheLineOnE4() throws Exception {
+    setLong("wrongClockPauseMs", 30);
+    releaseOn(white, "e2", "e4", OVER_THE_LINE, 0);
+    final long resumed = white.count("gameResumed");
+    press(white);
+    assertEquals("Your pawn is on e4. Place it inside the square. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    awaitRestart(resumed);
+    return idOn("e4");
+  }
+
+  @Test
+  void aRequestedPlacementInsideTheSquareCanTakeSeveralSteps() throws Exception {
+    // Finding 1: the first small step ended the exemption, and the second one counted as an adjustment.
+    start(createMessage());
+    final int pawn = whitePawnCalledOverTheLineOnE4();
+    final long calls = white.count(CALL);
+    release(white, pawn, x("e4") + OVER_THE_LINE - 70, y("e4"));
+    assertFalse(piece(pawn).inside(), "a little nearer, still over the line");
+    release(white, pawn, x("e4"), y("e4"));
+    assertTrue(piece(pawn).inside());
+    assertEquals(calls, white.count(CALL), white.types().toString());
+    assertEquals(0, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE));
+
+    // It is where it was asked to be: from now on handling it is ruled on as for every piece.
+    release(white, pawn, x("e4") + 150, y("e4"));
+    assertEquals("You may not displace pieces. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+  }
+
+  @Test
+  void aRequestedPlacementInsideTheSquareIsNoFreePassToTakeThePieceElsewhere() throws Exception {
+    // Finding 1, the other direction: the pawn asked to go inside e4 was walked to e5 and e6 without a call.
+    start(createMessage());
+    final int pawn = whitePawnCalledOverTheLineOnE4();
+    final long resumed = white.count("gameResumed");
+    releaseOn(white, pawn, "e5");
+    assertEquals("You have already released your pawn on e4. Put it back on e4. The game is paused and will continue"
+        + " shortly.", white.lastMessage(CALL));
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+    awaitRestart(resumed);
+
+    // Put back over the line, then inside: both steps were asked for.
+    final long calls = white.count(CALL);
+    release(white, pawn, x("e4") + OVER_THE_LINE, y("e4"));
+    release(white, pawn, x("e4") + 100, y("e4"));
+    assertEquals(calls, white.count(CALL), white.types().toString());
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+  }
+
+  @Test
+  void handlingAPieceInThePauseAfterAPressWithoutAMoveIsRuledOn() throws Exception {
+    // Finding 2: the board stays usable in this pause, and nothing done in it was called.
+    start(createMessage());
+    setLong("wrongClockPauseMs", 600);
+    press(white);
+    assertEquals(Side.NONE, clockRunsFor());
+    final long firstPause = room.getSession().getPressWithoutMovePauseId();
+    final long resumed = white.count("gameResumed");
+    releaseOn(white, "e2", "e4");
+    assertEquals(0, white.count(CALL), "a clean move in the pause is allowed");
+    release(white, idOn("b1"), x("b1") + 200, y("b1"));
+    assertEquals("You may not displace pieces. The game is paused and will continue shortly.",
+        white.lastMessage(CALL));
+    assertTrue(black.lastMessage("opponentInfo").startsWith("Your opponent displaced a piece."),
+        black.lastMessage("opponentInfo"));
+    assertEquals(1, room.getSession().getPlacementLadderCount(PlacementLadder.DISPLACING, Side.WHITE));
+
+    // The call has a pause of its own: the timer of the first pause does not restart the clock.
+    assertFalse(room.getSession().resumeAfterPressWithoutMove(firstPause));
+    assertEquals(Side.NONE, clockRunsFor());
+    awaitRestart(resumed);
+    assertEquals(resumed + 1, white.count("gameResumed"), "one restart for both pauses");
+    press(white);
+    assertEquals(1, white.count("move_accepted"), white.types().toString());
+  }
+
+  @Test
+  void aPieceKnockedOffInThePauseAfterAPressWithoutAMoveIsCalledAtOnce() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    room.getSession().setPlacementLadderSteps(PlacementLadder.KNOCKED_OFF, 2);
+    long resumed = white.count("gameResumed");
+    press(white);
+    final int knight = idOn("g1");
+    // The timer may be faster than this release; either way the piece is called.
+    release(white, knight, x("f2") + 420, y("f2"));
+    assertTrue(white.lastMessage(CALL).startsWith("You knocked your pawn off f2. Put it back on f2."),
+        white.lastMessage(CALL));
+    await("the clock restarts", () -> clockRunsFor() == Side.WHITE);
+    releaseOn(white, knight, "f3");
+    press(white);
+    assertEquals(GameResultType.KNOCKED_OFF_PIECE_GAME_LOST, room.getSession().getResult().type(),
+        "the call in the pause counted");
+    assertEquals("White loses the game by repeatedly knocking pieces off the board or not putting them back.",
+        room.getSession().getResult().description());
+  }
+
+  @Test
+  void handlingAPieceInThePauseAfterTheOpponentsWrongClockPressIsRuledOn() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 600);
+    final long resumed = white.count("gameResumed");
+    send(black, "opponentClockPressed");
+    assertEquals(Side.NONE, clockRunsFor(), black.types().toString());
+    releaseOn(white, "e2", "e4");
+    assertEquals(0, white.count(CALL));
+    release(white, idOn("b1"), x("b1") + 200, y("b1"));
+    assertTrue(white.lastMessage(CALL).startsWith("You may not displace pieces."), white.types().toString());
+    await("the clock restarts", () -> clockRunsFor() == Side.WHITE);
+    assertTrue(white.count("gameResumed") <= resumed + 1);
+  }
+
+  @Test
+  void aPositionRestoredByHandIsCompleteOnlyOnceTheKnockedOffPieceIsBack() throws Exception {
+    // Finding 4: the pawn at the side counted as standing on f2, and the restoration put it back by itself.
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    final int knight = idOn("g1");
+    final long resumed = white.count("gameResumed");
+    release(white, knight, x("f2") + 420, y("f2"));
+    awaitRestart(resumed);
+    releaseOn(white, knight, "f3");
+    releaseOn(white, "d7", "d6");
+    assertTrue(white.lastMessage("restoreRequired").contains("You moved an opponent's piece."));
+
+    // Nf3 was made and stands. The black pawn goes back to d7; the own pawn from f2 is still missing.
+    releaseOn(white, "d6", "d7");
+    assertTrue(room.getSession().isWaitingForRestoration(), "the pawn from f2 is still at the side");
+    assertEquals(0, white.count("positionRestored"));
+    assertEquals(31, room.getPlacements().pieces().size());
+
+    placeFromSide(white, 100, Piece.WHITE_PAWN, x("f2") + 60, y("f2"));
+    assertEquals(1, white.count("positionRestored"));
+    assertEquals(32, white.last("positionRestored").getAsJsonArray("placements").size());
+    assertEquals(x("f2") + 60, piece(idOn("f2")).x(), "it lies where the player put it");
+  }
+
+  @Test
+  void revertPutsAKnockedOffPieceBackWithTheRest() throws Exception {
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    final long resumed = white.count("gameResumed");
+    release(white, idOn("g1"), x("f2") + 420, y("f2"));
+    awaitRestart(resumed);
+    releaseOn(white, "d7", "d6");
+    send(white, "restorePosition");
+    assertEquals(32, white.last("positionRestored").getAsJsonArray("placements").size());
+    assertTrue(room.getPlacements().showsClearly(room.getSession().getPositionBeforeTurn()));
+  }
+
+  @Test
+  void theReleaseThatLosesTheGameIsShownToTheOpponentBeforeTheResult() throws Exception {
+    // Finding 7: the third moved opponent's piece hung in the air on the opponent's page.
+    start(createMessage());
+    for (int i = 0; i < 2; i++) {
+      releaseOn(white, "e7", "e5");
+      send(white, "restorePosition");
+      room.getSession().resumeAfterRestorationDelay();
+    }
+    final int pawn = idOn("e7");
+    pickUp(white, pawn);
+    releaseOn(white, "e7", "e5");
+    assertEquals(GameResultType.MOVED_OPPONENT_PIECE_GAME_LOST, room.getSession().getResult().type());
+    final JsonObject shown = black.last("opponentBoardEvent").getAsJsonObject("event");
+    assertEquals("RELEASE", shown.get("eventType").getAsString());
+    assertEquals(pawn, shown.get("id").getAsInt());
+    assertEquals(y("e5"), shown.get("y").getAsInt());
+    assertTrue(black.types().lastIndexOf("opponentBoardEvent") < black.types().indexOf("gameEnded"),
+        black.types().toString());
+  }
+
+  @Test
+  void aMatingMoveThatKnocksAPieceOffEndsTheGameAndNothingIsCalled() throws Exception {
+    // The queen mates on b7; her foot overlaps that of the pawn on b6, which stands over the line to b7.
+    final JsonObject create = createMessage();
+    create.addProperty("fen", "k7/4Q2p/2K5/1P6/8/8/8/8 w - - 0 1");
+    start(create);
+    releaseOn(white, "b5", "b6", 0, OVER_THE_LINE - 100);
+    press(white);
+    releaseOn(black, "h7", "h6");
+    press(black);
+    releaseOn(white, "e7", "b7", 0, -OVER_THE_LINE);
+    assertEquals(GameResultType.CHECKMATE, room.getSession().getResult().type());
+    assertEquals(0, white.count(CALL), white.types().toString());
+    assertEquals(0, room.getSession().getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
+  }
 }

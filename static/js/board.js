@@ -263,6 +263,33 @@ class ChessBoard {
     return !!this.dragging;
   }
 
+  /** Whether the piece in the player's hand came from the side and was not on the board yet. */
+  isHoldingSidePiece() {
+    return !!this.dragging && !!this.dragging.fromSideArea;
+  }
+
+  /**
+   * Nothing is in a hand any more: the game is over, or a new one starts. A piece the player still
+   * held is back where it was picked up, and so is one in the opponent's hand; no event is sent.
+   */
+  clearHands() {
+    const held = this.dragging;
+    this.dragging = null;
+    if (this.floatingPiece) {
+      this.floatingPiece.remove();
+      this.floatingPiece = null;
+    }
+    if (held && !held.fromSideArea) {
+      if (this.free) {
+        held.origin.held = false;
+      } else {
+        this.squares[held.squareName].piece = held.piece;
+        this.renderSquare(held.squareName);
+      }
+    }
+    this.clearOpponentDragVisuals(); // draws the layer of free placement again
+  }
+
   /** The pieces on the board, also one that lies across a border or is in a hand. */
   getOnBoardPieces() {
     if (this.free) return this.placements.map((p) => p.piece);

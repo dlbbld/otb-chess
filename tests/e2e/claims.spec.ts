@@ -10,7 +10,7 @@ import {
   claimFiftyMoveWithMove,
   claimThreefoldWithMove,
 } from './helpers/app';
-import { bothPlayersMove, dragPiece, pressClock, expectPiece } from './helpers/board';
+import { bothPlayersMove, dragPiece, dragFromSideArea, pressClock, expectPiece } from './helpers/board';
 
 let game: TwoPlayerGame;
 
@@ -595,4 +595,63 @@ test('fivefold repetition auto-draws and is announced like checkmate/stalemate',
   await expect(white.locator('#arbiterMessage')).toContainText(
     "Your opponent's last move led to a fivefold repetition",
   );
+});
+
+// ---- A spare piece taken from the side and not placed is no touch (docs/e-005-placement-review.md) ----
+
+/** Takes the piece beside the board in the hand and lets go of it at a point of the screen. */
+async function carrySidePiece(page: Page, piece: string, to: { x: number; y: number }): Promise<void> {
+  const box = await page.locator(`.side-piece[title="${piece}"]`).first().boundingBox();
+  if (!box) throw new Error(`No ${piece} at the side`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // Across the board and out again.
+  const board = (await page.locator('#board').boundingBox())!;
+  await page.mouse.move(board.x + board.width / 2, board.y + board.height / 2, { steps: 5 });
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+}
+
+for (const free of [true, false]) {
+  const pieces = free ? 'free placement' : 'centred pieces';
+
+  test(`a spare taken from the side and put down beside the board leaves the right to claim (${pieces})`, async ({
+    browser,
+  }) => {
+    game = await startTwoPlayerGame(browser, { fen: FIFTY_ONE_AWAY, free });
+    const { white, black } = game;
+    await carrySidePiece(white, 'WHITE_QUEEN', { x: 2, y: 2 });
+    await claimFiftyMoveWithMove(white, 'Rd1');
+    await expectGameResult(white, SCORE_DRAW);
+    await expectGameResult(black, SCORE_DRAW);
+  });
+
+  test(`a spare placed on the board is a touch: no move is asked for (${pieces})`, async ({ browser }) => {
+    game = await startTwoPlayerGame(browser, { fen: FIFTY_ONE_AWAY, free });
+    const { white } = game;
+    await dragFromSideArea(white, 'WHITE_QUEEN', 'a4');
+    await white.locator('#claimFiftyMoveWithMoveBtn').click();
+    await expect(white.locator('#arbiterMessage')).toContainText('cannot claim a draw after touching');
+    await expect(white.locator('#sanInputPanel')).toBeHidden();
+  });
+}
+
+test('a spare that never stood on a square is no touch: the arbiter asks for the move of the claim', async ({
+  browser,
+}) => {
+  // Free placement: let go between a4 and b4, and taken off again.
+  game = await startTwoPlayerGame(browser, { fen: FIFTY_ONE_AWAY });
+  const { white } = game;
+  const a4 = (await white.locator('#board .square[data-square="a4"]').boundingBox())!;
+  const line = { x: a4.x + a4.width, y: a4.y + a4.height / 2 };
+  await carrySidePiece(white, 'WHITE_QUEEN', line);
+  await white.mouse.move(line.x, line.y);
+  await white.mouse.down();
+  await white.mouse.move(2, 2, { steps: 5 });
+  await white.mouse.up();
+  await white.locator('#claimFiftyMoveWithMoveBtn').click();
+  await expect(white.locator('#sanInputPanel')).toBeVisible();
+  await white.locator('#sanInput').fill('Rd1');
+  await white.locator('#submitClaimMoveBtn').click();
+  await expectGameResult(white, SCORE_DRAW);
 });

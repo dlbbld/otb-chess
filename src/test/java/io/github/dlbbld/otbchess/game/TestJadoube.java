@@ -418,4 +418,38 @@ class TestJadoube {
     restartClock();
     assertEquals(JadoubeKind.ARMED, session.pressJadoube(Side.WHITE).kind(), "with the clock running it is said");
   }
+
+  // ===== The pause after a clock press without a move =====
+
+  @Test
+  void aCallInThePauseAfterAPressWithoutAMoveCountsAndTakesThePlaceOfThatPause() {
+    session.setPlacementLadderSteps(PlacementLadder.HANDLING, 2);
+    session.pressClockButton(Side.WHITE, session.getPositionBeforeTurn());
+    assertEquals(Side.NONE, session.getClock().getRunningFor());
+    final long firstPause = session.getPressWithoutMovePauseId();
+    playE4WithoutPressing(); // the board stays usable, and the move counts
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT, adjustWithoutJadoube().orElseThrow().type());
+    assertFalse(session.resumeAfterPressWithoutMove(firstPause), "the timer of the first pause does nothing");
+    assertEquals(Side.NONE, session.getClock().getRunningFor());
+    restartClock();
+    assertTrue(session.pressOpponentClock(Side.BLACK).offense());
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT_GAME_LOST, adjustWithoutJadoube().orElseThrow().type());
+    assertEquals(GameResultType.ADJUSTED_WITHOUT_JADOUBE_GAME_LOST, session.getResult().type());
+  }
+
+  @Test
+  void withTheReadyQuestionACallInThePauseAsksItAnew() {
+    session = new GameSession(new TimeControl(600000, 0), 3, false);
+    session.startGame();
+    session.pressClockButton(Side.WHITE, session.getPositionBeforeTurn());
+    assertTrue(session.isWaitingForReady());
+    session.playerReady(Side.BLACK);
+    playE4WithoutPressing();
+    assertEquals(ArbiterResponseType.UNCLEAR_PLACEMENT, adjustWithoutJadoube().orElseThrow().type());
+    assertTrue(session.isWaitingForReady());
+    session.playerReady(Side.WHITE);
+    assertEquals(Side.NONE, session.getClock().getRunningFor(), "Black has to say it again");
+    session.playerReady(Side.BLACK);
+    assertEquals(Side.WHITE, session.getClock().getRunningFor());
+  }
 }

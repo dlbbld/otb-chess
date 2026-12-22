@@ -394,6 +394,8 @@ class Game {
       document.getElementById('drawOfferPanel').style.display = 'none';
       // The same for the arbiter's circles: the server sends the current ones after this snapshot.
       this.board.setMarks([]);
+      // What the opponent held when the connection dropped was let go meanwhile, or is told again.
+      this.board.clearOpponentDragVisuals();
       const changedSeat = this.side !== data.side;
       this.gameId = data.gameId;
       this.side = data.side;
@@ -775,6 +777,8 @@ class Game {
     });
 
     this.ws.on('drawClaimResult', (data) => {
+      const claimWithoutMove = this.claimSentWithoutMove;
+      this.claimSentWithoutMove = null;
       this.showArbiterMessage(data.message, data.invalidMove || data.wrongTime || data.repeatClaim ? 'error' : null);
       if (data.invalidMove) {
         // No legal intended move was presented, so the draw claim is not considered. Return
@@ -782,6 +786,9 @@ class Game {
         this.claimMadeThisTurn = false;
         this.pendingClaimWithMoveType = null;
         this.hideSanInput();
+        // The page took the claim for one the arbiter turns down whatever the move is, and sent it
+        // without asking for the move. The arbiter considers it: now the move is asked for.
+        if (claimWithoutMove) this.beginClaimWithMove(claimWithoutMove.type, claimWithoutMove.label, true);
       } else if (data.wrongTime) {
         // Claim while not having the move: not a completed claim — the once-per-move flag stays
         // off (also covers the race where the client thought it was on move but the server
@@ -884,6 +891,7 @@ class Game {
     this.ws.on('rematchStarted', (data) => {
       this.gameId = data.gameId;
       this.side = data.side;
+      this.board.clearHands();
       this.jadoubeSaid = false;
       this.jadoubeArmed = false;
       this.adjusting = false;
@@ -970,6 +978,9 @@ class Game {
     // reload of this page then shows how the game ended instead of an empty board.
     OtbSeats.markEnded(this.seatToken);
     this.board.setEnabled(false);
+    // The game can end with a piece in a hand (a flag, a resignation): it goes back where it stood.
+    this.board.clearHands();
+    this.recomputeSideArea();
     this.updateButtons();
     // A pending draw offer dies with the game (e.g. a rejected claim was forwarded as an
     // offer and the claimer then lost by escalation) — no Accept/Reject on a finished game.
@@ -1082,12 +1093,12 @@ class Game {
         : 'Your opponent has, despite the warnings, repeatedly displaced pieces, and so has lost the'
           + ' game.');
     } else if (data.resultType === 'KNOCKED_OFF_PIECE_GAME_LOST') {
-      // A piece knocked off the board, despite the warning (E-005).
+      // A piece knocked off the board or not put back, despite the warning (E-005).
       this.showArbiterMessage(data.actor === this.side
         ? 'You have been warned that you will lose the game when you knock a piece off the board'
-          + ' again. As you have done it again, you lose the game.'
-        : 'Your opponent has, despite the warnings, repeatedly knocked pieces off the board, and so'
-          + ' has lost the game.');
+          + ' again or do not put it back. As it has happened again, you lose the game.'
+        : 'Your opponent has, despite the warnings, repeatedly knocked pieces off the board or not'
+          + ' put them back, and so has lost the game.');
     } else if (data.resultType === 'MOVED_OPPONENT_PIECE_GAME_LOST') {
       // Third moved opponent piece despite the warning (see A-007).
       this.showArbiterMessage(data.actor === this.side
@@ -1298,8 +1309,9 @@ class Game {
       this.jadoubeArmed = false;
     }
     // Any other board interaction counts as a touch (FIDE 9.4) — the right to claim is gone for this
-    // move, so claim presses from here on skip the SAN prompt and go straight to the arbiter.
-    if (!adjusting) this.touchedThisTurn = true;
+    // move, so claim presses from here on skip the SAN prompt and go straight to the arbiter. A piece
+    // from the side is not one of the position: taking it in the hand is no touch, placing it is.
+    if (!adjusting && !this.board.isHoldingSidePiece()) this.touchedThisTurn = true;
     // Send the current physical board state with every event so the server can detect
     // game-ending moves (checkmate/stalemate/etc.) without waiting for a clock press.
     this.ws.sendBoardEvent(event, this.board.getBoardState());
@@ -1481,12 +1493,13 @@ class Game {
     this.ws.sendClaimDraw(claimType);
   }
 
-  beginClaimWithMove(claimType, label) {
+  beginClaimWithMove(claimType, label, considered = false) {
     if (!this.gameActive) return;
-    if (!this.isMyTurn || this.claimMadeThisTurn || this.touchedThisTurn) {
+    if (!considered && (!this.isMyTurn || this.claimMadeThisTurn || this.touchedThisTurn)) {
       // Procedural fault (wrong time / after touching a piece / repeat on the same move): no
       // SAN prompt — the claim is rejected regardless of any move — send it straight to the
       // arbiter so the escalation can play out.
+      this.claimSentWithoutMove = { type: claimType, label: label };
       this.ws.sendClaimDraw(claimType);
       return;
     }
@@ -1507,6 +1520,7 @@ class Game {
   resetClaimUiForNewTurn() {
     this.claimMadeThisTurn = false;
     this.touchedThisTurn = false;
+    this.claimSentWithoutMove = null;
     this.adjustmentUnconfirmed = false;
     this.pendingClaimWithMoveType = null;
     this.hideSanInput();
