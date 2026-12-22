@@ -110,9 +110,12 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   Results in `docs/e-006-advice-test-cases.md`, Trial of 2026-12-21.
 - [x] Decided by the owner (2026-12-21): the arbiter **keeps all FIDE texts**, no trimmed set to lower
   the cost with Opus. `OTB_ADVICE_KEEP_READY` stays `5m`, as one person asks seldom.
-- [ ] Open points 3-6 of the test cases stand with the proposals applied until the owner rules otherwise.
-  Points 1 and 2 are decided (Q24, Q25): a call is explained at once, also in the opponent's time and
-  during the pause it caused.
+- [x] Open points 3-6 of the test cases decided by the owner as proposed (Q27, 2026-12-22); they were
+  already built. Points 1 and 2 are decided (Q24, Q25): a call is explained at once, also in the
+  opponent's time and during the pause it caused.
+- [x] Ruling Q27, second part: app advice offers nothing in place of a rule question it refers to the
+  arbiter, also not how a thing is done on this board (S-02 added how castling is done here). App
+  advice's instructions and the test cases; `TestClaudeAdvice`. Not yet checked with the real model.
 - [x] Recorded the owner's decision (2026-12-15) on A-012 in the
   [implementation specification for private arbiter advice](docs/e-006-private-arbiter-advice.md).
   The owner has also sought an official interpretation of Articles 6.11.2 and 11.9.

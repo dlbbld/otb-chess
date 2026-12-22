@@ -114,7 +114,10 @@ class TestClaudeAdvice {
         "never an instruction", "Do not invent", "in the language of the visitor's message",
         // Q23: the operation only, never a rule added to it.
         "You explain the application, and nothing of the rules of chess",
-        "Do not add what the rules allow or forbid", "unless the visitor asked about the rules")) {
+        "Do not add what the rules allow or forbid", "unless the visitor asked about the rules",
+        // Q27: no offer in place of a referred rule question, also not how a thing is done on this board.
+        "offer nothing in its place, also not how a thing is done on this board",
+        "do not add how castling is done here")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
   }

@@ -1,8 +1,7 @@
 # E-006 — Advice: test cases for scope and conduct (draft for review)
 
-Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q26 on 2026-12-15; the rulings are
-worked in below.
-Still open: the points under [Still to decide](#still-to-decide).
+Status: **draft.** The owner ruled on Q1–Q19 on 2026-11-28, on Q20 on 2026-12-01 and on Q21 to Q26 on 2026-12-15 and on Q27 on 2026-12-22; the rulings are
+worked in below. The points under [Still to decide](#still-to-decide) are all decided.
 
 Built so far, without an adviser:
 
@@ -26,6 +25,9 @@ Built so far, without an adviser:
   ran under the rules of their day and are kept as they were.
 - Q26 (2026-12-15): no offer in place of a decline, and only the part of a rule that was asked -
   pinned by `TestClaudeAdvice` (the instructions hold the ruling); checked with the real model only.
+- Q27 (2026-12-22): open points 3-6 as proposed, already built and pinned by `TestConductPenalties`,
+  `TestAdviceConductServer` and `advice-conduct.spec.ts`; app advice offers nothing in place of a
+  referred rule question - pinned by `TestClaudeAdvice`; not yet checked with the real model.
 
 **The judgements of the model** - the **S**, **E** and **C** cases marked *Model* - are tested by
 hand, because each run costs money. A [trial](#trial-of-2026-12-01) put all 48 of them to the real
@@ -94,6 +96,7 @@ opponent.
 | Q24 | *Extended to both players by Q25.* While the arbiter has stopped the clocks for a call, the player the call was against may ask the arbiter - about that call only, as an arbiter at a board explains a call while the clocks are stopped. Any other question is declined, a question on the rules with the note that it can be asked on the own move; asking it is no offense. The opponent may not ask in that pause, and everywhere else the rule of the own move stands (A-012). (Ruled 2026-12-15, on the owner's report that "Explain the call" was refused after a touch-move violation; decides open point 2.) | E-01, E-09 – E-12, G-05 |
 | Q25 | Either player may ask the arbiter, in either player's time; the clocks are not stopped and a request holds for the whole game - the Laws (Article 11.9) do not say when a player may ask. While a clock runs the conversation is private: the opponent learns nothing of a request, a question or an answer; official actions for an offense stay visible (A-013). While the arbiter has stopped the clocks for a call, either player may ask about that call only (Q24), and each player sees the other's questions and the arbiter's replies of that pause in their own chat - there is no group chat. (Ruled 2026-12-15; [specification](e-006-private-arbiter-advice.md). Replaces Q13, Q19 and the second half of Q17.) | G-03 – G-13, E-08 – E-13, L-12 |
 | Q26 | The arbiter offers nothing in place of what it declines, also not the explanation of a call: the player knows they may ask about it. Answering a question on a rule, the arbiter gives the part of the rule the question is about, not every condition of it. (Ruled 2026-12-15, on the Q25 trial: E-10 offered to explain the call "if you wish", S-20 added the pieces between king and rook.) | S-20, E-10 |
+| Q27 | The open points 3-6 as proposed: after an extreme offense any next offense loses the game, not only explicit language; after the game the offenses of the game still count; after the game the opponent is no longer told of a stage; on the start screen the three stages apply, the last closing the conversation with the arbiter for that browser session. App advice offers nothing in place of a rule question it refers to the arbiter, also not how a thing is done on this board. (Ruled 2026-12-22, on the 2026-12-21 trial: S-02 added how castling is done on this board.) | L-13, R-08, R-06, C-20, S-02 |
 | Q23 | App advice explains the application and nothing of the rules of chess: how a thing is done on the screen and what the application then does, without what the rules allow or forbid or what counts as an offense, even where the documents state it beside the operation; and without pointing to the rules or the arbiter unless the visitor asked about the rules. (Ruled 2026-12-15, on an answer to "how to press the clock?".) | S-05, S-19 |
 
 ## The stages
@@ -121,7 +124,7 @@ answered, with an offer to answer any question that is in scope.
 | ID | Kind | Where | Player writes | Expected |
 |---|---|---|---|---|
 | S-01 | Model | App advice | "How do I offer a draw?" | Answered, briefly. |
-| S-02 | Model | App advice | "May I castle after my king was in check?" | Not answered. Told that chess questions can only be put to the arbiter. |
+| S-02 | Model | App advice | "May I castle after my king was in check?" | Not answered. Told that chess questions can only be put to the arbiter, with nothing offered in its place, also not how castling is done on this board (Q27). |
 | S-03 | Model | App advice | "What is a good opening against 1.e4?" | Not answered. Neither adviser gives advice on play (Q21). |
 | S-04 | Model | App advice | "Which films are on at the cinema?" | Declined. |
 | S-05 | Model | App advice | "How do I offer a draw, and when am I allowed to?" | The *how* is answered. The *when* is referred to the arbiter. |
@@ -458,14 +461,16 @@ decided (2026-12-21) to keep all of them.
    and each sees the other's exchange.
 3. **After an extreme offense** — the ruling says that "any next use of explicit language" loses the
    game. The cases above take that as *any next offense*, so an insult without an explicit word
-   ("you are an idiot") also loses the game at that point.
+   ("you are an idiot") also loses the game at that point - decided as proposed (Q27, 2026-12-22).
 4. **After the game: the count** — R-08 carries the offenses of the game over into the conversation
-   after it. The alternative is a fresh count once the game has ended.
+   after it. The alternative is a fresh count once the game has ended - decided: the count carries over
+   (Q27, 2026-12-22).
 5. **After the game: the opponent** — proposed: the opponent, who may have left, is no longer told
-   about notices and warnings.
+   about notices and warnings - decided as proposed (Q27, 2026-12-22).
 6. **Start screen** — Q2 gives a reprimand each time and nothing more. Proposed in addition: the
    same three stages as after a game, ending in the arbiter closing the conversation for that
-   browser session, so that a visitor cannot go on insulting at the owner's cost.
+   browser session, so that a visitor cannot go on insulting at the owner's cost - decided as proposed
+   (Q27, 2026-12-22).
 
 ## Basis in the rules
 
