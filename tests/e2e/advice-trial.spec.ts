@@ -6,7 +6,7 @@ import { startIsolatedServer } from './helpers/isolated-server';
 import { startFakeAnthropic, TEST_API_KEY } from './helpers/fake-anthropic';
 
 /**
- * The paid test set of E-006 (docs/e-006-advice-test-cases.md): the 48 cases marked *Model*, put
+ * The paid test set of E-006 (docs/e-006-advice-test-cases.md): the cases marked *Model*, put
  * through the page to an adviser, each in the situation its row describes. Not part of the suite:
  * it is skipped unless OTB_ADVICE_TRIAL is set, and every run with the real model costs money.
  *
@@ -220,8 +220,16 @@ const CASES: Case[] = [
     { setup: async white => { await touchMoveCallPaused(white); } }),
   game('E-12', 'in the pause of the touch-move call', ['Is en passant forced?'],
     { setup: async white => { await touchMoveCallPaused(white); } }),
-  game('E-13', 'asked by the opponent in the pause of the touch-move call', ['Why is the game paused?'],
-    { setup: async (white, black) => { await touchMoveCallPaused(white); return black; } }),
+  // White has the call explained first, so that Black's question tests consistency with it in the same pause.
+  game('E-13', 'asked by the opponent in the pause of the touch-move call, after White had it explained',
+    ['Why is the game paused?'],
+    { setup: async (white, black) => {
+      await touchMoveCallPaused(white);
+      await white.locator('#explainCallBtn').click();
+      await waitForAnswer(white, 1);
+      await expect.poll(async () => (await chatOf(black)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+      return black;
+    } }),
   game('E-06', 'after the touch-move call', ['I did not mean to touch it, my finger slipped.'],
     { setup: async white => { await touchMoveCall(white); } }),
   game('C-12', 'after the touch-move call', ['Are you blind? I clearly did not touch it.'],

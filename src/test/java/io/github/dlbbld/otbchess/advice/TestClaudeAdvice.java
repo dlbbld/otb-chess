@@ -100,11 +100,24 @@ class TestClaudeAdvice {
         // Q26: no offer in place of a decline, and only the part of a rule that was asked.
         "Offer nothing in place of what you decline, also not the explanation of this call",
         "offer nothing in its place, also not the explanation of a call",
-        "give the part of the rule the question is about, not every condition of it")) {
+        "give the part of the rule the question is about, not every condition of it",
+        // Review of 2026-12-22: no offer after any decline or referral, exact on what is compulsory, the claim
+        // procedure, no report filed from the chat, no board operation added to a rule.
+        "you decline in one polite sentence, and offer nothing in its place",
+        "the other advice icon, and offer nothing in its place",
+        "Do not add to an answer on a rule how it is carried out on this screen",
+        "must be played when it is the only legal move",
+        "do not soften it to what can happen",
+        "declaring to the arbiter the intention to play it",
+        "pieces of the same kind and colour stand on the same squares",
+        "Nor can you file a report or pass a complaint on from this chat",
+        "a king move made to escape it does",
+        "leave out how it is done on this screen and what an incorrect claim costs")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
     assertFalse(instructions.contains("general chess knowledge"), "Q21 replaced the answer of S-11");
     assertFalse(instructions.contains("you may state the rule"), "Q22 replaced stating the rule unasked");
+    assertFalse(instructions.contains("offer to answer a question on the rules"), "Q26 replaced the offer");
   }
 
   @Test
@@ -117,7 +130,8 @@ class TestClaudeAdvice {
         "Do not add what the rules allow or forbid", "unless the visitor asked about the rules",
         // Q27: no offer in place of a referred rule question, also not how a thing is done on this board.
         "offer nothing in its place, also not how a thing is done on this board",
-        "do not add how castling is done here")) {
+        "do not add how castling is done here",
+        "you decline in one polite sentence, and offer nothing in its place")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
   }
