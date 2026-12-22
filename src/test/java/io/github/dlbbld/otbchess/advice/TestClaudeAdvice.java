@@ -130,8 +130,7 @@ class TestClaudeAdvice {
         "Do not add what the rules allow or forbid", "unless the visitor asked about the rules",
         // Q27: no offer in place of a referred rule question, also not how a thing is done on this board.
         "offer nothing in its place, also not how a thing is done on this board",
-        "do not add how castling is done here",
-        "you decline in one polite sentence, and offer nothing in its place")) {
+        "do not add how castling is done here")) {
       assertTrue(instructions.contains(ruling), ruling);
     }
   }

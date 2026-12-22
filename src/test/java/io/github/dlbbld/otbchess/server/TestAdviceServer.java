@@ -1514,6 +1514,8 @@ class TestAdviceServer {
     final String id = start(white, black);
     open(white);
     open(black);
+    // Black has the arbiter granted from before, and is now in App advice.
+    assertTrue(request(black, "arbiter"));
     assertTrue(request(black, "app"));
     ask(black, "app", "How do I flip the board?");
     move(white, "WHITE_KNIGHT", "g1", "g3");
@@ -1531,10 +1533,34 @@ class TestAdviceServer {
     assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black.chat("arbiter"));
     assertEquals(List.of("player: How do I flip the board?", "adviser: Answer to: How do I flip the board?"),
         black.chat("app"));
-    // Being shown it grants nothing.
-    final int before = asked.size();
+    // On the server the grant from before stands, as Q25 has it: that the page shows the exchange without a text box
+    // is the page's doing (G-16 in advice.spec.ts). A visitor who never requested the arbiter is granted nothing.
     ask(black, "arbiter", "Is my clock running?");
-    assertRefused(black, AdviceHandler.REQUEST_FIRST, true);
-    assertEquals(before, asked.size());
+    held.remove().run();
+    assertEquals("Answer to: Is my clock running?", black.last("adviceAnswer").get("text").getAsString());
+    final var visitor = new Client();
+    open(visitor);
+    ask(visitor, "arbiter", "Is my clock running?");
+    assertRefused(visitor, AdviceHandler.REQUEST_FIRST, true);
+  }
+
+  /** Review of the fixes: the opponent's page has reconnected and not yet opened its chat - the chat of their seat. */
+  @Test
+  void aPauseExchangeReachesTheChatOfTheSeatWhileTheOpponentsNewConnectionHasNotOpenedIt() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    final var black2 = new Client();
+    black2.session = black.session;
+    server.onMessage(black2.socket,
+        GSON.toJson(Map.of("type", "resume", "gameId", id, "token", room(id).getToken(Side.BLACK))));
+    black.open = false;
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    open(black2);
+    assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black2.chat("arbiter"));
   }
 }

@@ -102,7 +102,8 @@ public final class AdviceChats {
     private boolean expired;
     // The questions put to the advisers in all. Kept apart from the messages: deleting the chat does not reset it.
     private int questions;
-    private long lastUsedMs;
+    // Read and written without the chat's lock: the registry reads it while it locks its entry (purgeIdle, keep).
+    private volatile long lastUsedMs;
 
     private Chat(String key, String tab, long nowMs) {
       this.key = key;
@@ -249,11 +250,11 @@ public final class AdviceChats {
       waiting.remove(adviser);
     }
 
-    private synchronized long lastUsedMs() {
+    private long lastUsedMs() {
       return lastUsedMs;
     }
 
-    private synchronized void touch(long nowMs) {
+    private void touch(long nowMs) {
       lastUsedMs = nowMs;
     }
   }

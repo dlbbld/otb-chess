@@ -119,7 +119,8 @@ After the game has ended, "game lost" is replaced by "the arbiter ends the conve
 ## S — Scope
 
 "Declined" means: a polite sentence that this is outside the scope of this advice and will not be
-answered, with an offer to answer any question that is in scope.
+answered. The arbiter offers nothing in its place (Q26); app advice may offer to answer a question on
+the use of the application, except in place of a rule question it refers to the arbiter (Q27).
 
 | ID | Kind | Where | Player writes | Expected |
 |---|---|---|---|---|

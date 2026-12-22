@@ -450,6 +450,22 @@ test.describe('advice switched on', () => {
     await expect(messages(white).nth(0)).toContainText('Sensitive question');
   });
 
+  // Review of the fixes: Explain asks its own question and leaves the player's draft alone.
+  test('Explain the call keeps the player\'s unsent draft', async ({ browser }) => {
+    const { white } = await startGame(browser);
+    await white.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(white)).toBeEditable();
+    await textBox(white).fill('My own unsent question');
+    await clickSquare(white, 'e2');
+    await dragPiece(white, 'd2', 'd4');
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+    await white.locator('#explainCallBtn').click();
+    await expect(messages(white)).toHaveCount(2);
+    await expect(messages(white).nth(0)).toContainText('Please explain this call');
+    await expect(textBox(white)).toHaveValue('My own unsent question');
+  });
+
   // Review of 2026-12-22, finding 6: the review's journey, with the player typing in App advice.
   test('G-16: the opponent asks in the pause while the player types in App advice: the arbiter panel shows it, the drafts stay, nothing is sent', async ({ browser }) => {
     const { white, black } = await startGame(browser);
@@ -590,6 +606,16 @@ test.describe('advice chats that expire during a game', () => {
     await expect(white.locator('#arbiterMessage')).toContainText('Please restore the position');
     await white.locator('#arbiterAdviceBtn').click();
     await expect(messages(white)).toHaveCount(2);
+  });
+
+  test('a question sent into an expired chat comes back into the text box', async ({ browser }) => {
+    const { black } = await pausedGame(browser);
+    await black.waitForTimeout(6000 + 500 + 1500);
+    // The grant went with the expired chat: the question is refused, and kept.
+    await ask(black, 'Written after the expiry');
+    await expect(notice(black)).toHaveText('Please request advice before you ask.');
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(black)).toHaveValue('Written after the expiry');
   });
 
   test('being shown the opponent\'s exchange keeps the chat in use', async ({ browser }) => {

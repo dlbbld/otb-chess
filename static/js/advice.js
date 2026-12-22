@@ -236,8 +236,14 @@ class OtbAdvice {
       ws = null;
     }
     if (!ws || !ws.connected) {
-      // No connection to the server: say so instead of leaving a panel that does nothing.
+      // No connection to the server: say so instead of leaving a panel that does nothing. A question
+      // that never reached the server goes back into the text box.
       if (this.shown) {
+        const pending = this.pending[this.shown];
+        if (pending && !pending.inChat && pending.draft) {
+          this.drafts[this.shown] = pending.text;
+          this.el('adviceText').value = pending.text;
+        }
         this.pending[this.shown] = null;
         this.canWrite[this.shown] = false;
         this.notice[this.shown] = 'Advice cannot be reached at the moment. Please try again.';
@@ -291,9 +297,12 @@ class OtbAdvice {
     this.el('adviceText').maxLength = this.maxChars;
     // What the server has is the chat, the outstanding question in its place. Whether an answer is still
     // awaited is the server's to say, whoever spoke last.
+    // A question sent and not yet taken or refused by the server stays on its way: its fate comes next.
     for (const adviser of ['arbiter', 'app']) {
       this.chats[adviser] = (data.chats && data.chats[adviser]) || [];
-      this.pending[adviser] = data.waiting?.[adviser] ? { text: null, inChat: true } : null;
+      const pending = this.pending[adviser];
+      if (data.waiting?.[adviser]) this.pending[adviser] = { text: null, inChat: true };
+      else if (!(pending && !pending.inChat)) this.pending[adviser] = null;
     }
     this.setAudience(!!data.shared);
     this.render();
@@ -329,16 +338,16 @@ class OtbAdvice {
     const adviser = data.adviser;
     if (adviser === 'arbiter' && this.arbiterRequests.shift() !== this.arbiterEpoch) return;
     this.canWrite[adviser] = !!data.granted;
+    // Whether the opponent hears is the server's announcement to say (adviceAudience), which a grant
+    // computed a moment earlier must not override.
     this.notice[adviser] = data.granted ? '' : (data.message || '');
-    if (adviser === 'arbiter' && data.granted) this.setAudience(!!data.pausedForCall);
     const question = adviser === 'arbiter' ? this.askOnGrant : null;
     if (adviser === 'arbiter') this.askOnGrant = null;
     this.render();
     if (!data.granted || this.shown !== adviser) return;
     if (question && this.pending[adviser] === null) {
-      // The explanation of a call, asked with one click: no draft of the player's is shared by it.
-      this.el('adviceText').value = question;
-      this.ask({ confirmed: true });
+      // The explanation of a call, asked with one click: the player's draft is neither sent nor lost.
+      this.ask({ text: question });
     } else {
       this.el('adviceText').focus();
     }
@@ -383,12 +392,14 @@ class OtbAdvice {
 
   // === Asking ===
 
-  async ask({ confirmed = false } = {}) {
+  // text: a question of the page's own (the Explain button); else the draft in the text box is sent.
+  async ask({ text: given = null } = {}) {
     const adviser = this.shown;
     if (!adviser || !this.canWrite[adviser] || this.pending[adviser] !== null) return;
-    const text = this.el('adviceText').value.trim();
+    const draft = given === null;
+    const text = (draft ? this.el('adviceText').value : given).trim();
     if (!text) return;
-    if (adviser === 'arbiter' && this.confirmShared && !confirmed) {
+    if (draft && adviser === 'arbiter' && this.confirmShared) {
       // Written in private, the opponent now hears: the draft stays, and a second Send asks it at the board.
       this.confirmShared = false;
       this.notice.arbiter = OtbAdvice.CONFIRM_SHARED;
@@ -398,10 +409,14 @@ class OtbAdvice {
     }
     // What this page showed when the question left: the server returns it unsent if a pause has begun since.
     const shared = adviser === 'arbiter' && this.shared;
-    this.drafts[adviser] = '';
-    this.pending[adviser] = { text, inChat: false };
+    if (draft) {
+      this.drafts[adviser] = '';
+      this.el('adviceText').value = '';
+      // The draft the confirmation was about is gone.
+      if (adviser === 'arbiter') this.confirmShared = false;
+    }
+    this.pending[adviser] = { text, inChat: false, draft };
     this.notice[adviser] = '';
-    this.el('adviceText').value = '';
     this.render();
     const ws = await this.socket().catch(() => null);
     if (!ws) return;
@@ -437,8 +452,8 @@ class OtbAdvice {
   onRefused(data) {
     const adviser = data.adviser;
     const pending = this.pending[adviser];
-    // A refused question never entered the chat: it goes back into the text box.
-    const question = pending && !pending.inChat ? pending.text : null;
+    // A refused question never entered the chat: a draft goes back into the text box.
+    const question = pending && !pending.inChat && pending.draft ? pending.text : null;
     this.pending[adviser] = null;
     this.notice[adviser] = data.message || '';
     if (question !== null) {
@@ -470,6 +485,7 @@ class OtbAdvice {
   onDeleted(data) {
     this.chats[data.adviser] = [];
     this.drafts[data.adviser] = '';
+    if (data.adviser === 'arbiter') this.confirmShared = false;
     if (this.shown === data.adviser) this.el('adviceText').value = '';
     this.pending[data.adviser] = null;
     this.notice[data.adviser] = 'The chat was deleted.';

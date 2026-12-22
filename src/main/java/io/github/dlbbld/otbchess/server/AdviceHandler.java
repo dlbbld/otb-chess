@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
@@ -95,6 +96,9 @@ final class AdviceHandler {
   private final Map<Chat, WeakReference<WebSocket>> subscribers = Collections.synchronizedMap(new WeakHashMap<>());
   // The chat each connection has opened: where the opponent's exchange of a pause is shown.
   private final Map<WebSocket, Chat> chatOfConnection = Collections.synchronizedMap(new WeakHashMap<>());
+  // Of each room, the chat each seated player last opened, by the player's token (which follows the player through a
+  // rematch): where the opponent's exchange of a pause goes while the player's new connection has not opened it yet.
+  private final Map<GameRoom, Map<String, Chat>> seatChats = Collections.synchronizedMap(new WeakHashMap<>());
   // Of each game, the pause for a call its players were last told the arbiter is heard in (0: none, it is private).
   private final Map<GameSession, Long> announcedPause = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -206,8 +210,15 @@ final class AdviceHandler {
    *         the opponent has no chat to show it in
    */
   private Hearer hearerOf(Chat own, Situation situation) {
-    final WebSocket other = situation.room().getSocket(situation.side().getOppositeSide());
-    final Chat known = other == null ? null : chatOfConnection.get(other);
+    final GameRoom room = situation.room();
+    final WebSocket other = room.getSocket(situation.side().getOppositeSide());
+    Chat known = other == null ? null : chatOfConnection.get(other);
+    if (known == null) {
+      // The opponent's page has reconnected and not yet opened its chat: the chat of their seat.
+      final Map<String, Chat> seats = seatChats.get(room);
+      final String token = room.getToken(situation.side().getOppositeSide());
+      known = seats == null || token == null ? null : seats.get(token);
+    }
     if (known == null || known == own) {
       return null;
     }
@@ -215,7 +226,7 @@ final class AdviceHandler {
     if (chats.keep(known)) {
       live = known;
     } else {
-      if (!other.isOpen()) {
+      if (other == null || !other.isOpen()) {
         return null; // not at the board: nothing is created that nobody could open
       }
       live = chats.renew(known);
@@ -231,8 +242,12 @@ final class AdviceHandler {
    */
   private void showTo(Hearer hearer, AdviceChats.From from, String text) {
     final Chat theirs = hearer.chat();
+    // Outside the chat's lock: the registry locks its entry, and its purge takes a chat's lock inside that.
+    if (!chats.keep(theirs)) {
+      return; // expired since the question was asked
+    }
     synchronized (theirs) {
-      if (!chats.keep(theirs) || !theirs.addHeard(Adviser.ARBITER, hearer.generation(),
+      if (!theirs.addHeard(Adviser.ARBITER, hearer.generation(),
           new AdviceChats.Message(from, text, hearer.who(), hearer.pause()))) {
         return; // the chat was deleted, or expired, since the question was asked
       }
@@ -274,17 +289,6 @@ final class AdviceHandler {
   /** @return the pause for a call the game is in, or 0 */
   private static long pauseOf(GameSession game) {
     return game.getCallPausedAgainst() != Side.NONE ? game.getCallPauseId() : 0;
-  }
-
-  /** @return whether the opponent hears what the player of this connection asks the arbiter now */
-  private boolean heardNow(WebSocket conn) {
-    final GameRoom room = games.roomOf(conn);
-    if (room == null) {
-      return false;
-    }
-    synchronized (room) {
-      return room.getSide(conn) != Side.NONE && pauseOf(room.getSession()) != 0;
-    }
   }
 
   private static void tellOpponent(Situation situation, String text) {
@@ -551,14 +555,31 @@ final class AdviceHandler {
   }
 
   private void sendSession(WebSocket conn, Chat chat) {
+    // What needs the room is read before the chat is locked: the order of the locks is always room, then chat.
+    final GameRoom room = games.roomOf(conn);
+    String token = null;
+    boolean shared = false;
+    if (room != null) {
+      synchronized (room) {
+        final Side side = room.getSide(conn);
+        if (side != Side.NONE) {
+          token = room.getToken(side);
+          shared = pauseOf(room.getSession()) != 0;
+        }
+      }
+    }
     synchronized (chat) {
       subscribers.put(chat, new WeakReference<>(conn));
       chatOfConnection.put(conn, chat);
-      sendChatSnapshot(conn, chat);
+      if (token != null) {
+        seatChats.computeIfAbsent(room, r -> new ConcurrentHashMap<>()).put(token, chat);
+      }
+      sendChatSnapshot(conn, chat, shared);
     }
   }
 
-  private void sendChatSnapshot(WebSocket conn, Chat chat) {
+  /** @param shared whether the opponent hears what the player of this connection asks the arbiter now */
+  private void sendChatSnapshot(WebSocket conn, Chat chat, boolean shared) {
     final JsonObject msg = message("adviceSession");
     msg.addProperty("session", chat.key());
     msg.addProperty("maxQuestionChars", settings.maxQuestionChars());
@@ -581,7 +602,7 @@ final class AdviceHandler {
     msg.add("waiting", waiting);
     msg.add("chats", conversations);
     // Whether the opponent hears the arbiter now: the page shows it for as long as it holds.
-    msg.addProperty("shared", heardNow(conn));
+    msg.addProperty("shared", shared);
     send(conn, msg);
   }
 

@@ -153,6 +153,12 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   8. the specification and the prompts: Q25 in the specification; no offer after any decline (S-08, S-09);
      the answer review's points on en passant, threefold claims, reports from the chat, S-16 and S-20; the
      case labels of the start screen and E-13 asked after White's explanation.
+- [x] An independent review of these fixes (two lock-order deadlocks the fixes had introduced, and five
+  smaller points) fixed too: the room is read before a chat is locked, a chat's last use is read without its
+  lock; the opponent's chat is found by seat while their page reconnects; a question not yet taken survives a
+  new chat and comes back on a refusal; Explain the call keeps the draft; the confirmation goes with its draft;
+  the audience is set by the server's announcements only. App advice keeps its offer after declining an
+  unrelated question (only Q27's rule referrals offer nothing); "Declined" in the test cases says so.
 - [ ] Ask the real model again on the cases the prompt changes touch (S-02, S-06, S-08, S-09, S-15, S-16,
   S-17, S-20, C-09, C-15 in game, E-13): owner's approval needed.
 
