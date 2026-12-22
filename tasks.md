@@ -134,6 +134,7 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
   arbiter's instructions and the test cases; `TestClaudeAdvice`.
 - [x] Checked Q26 with the real model in the trial of 2026-12-21 (Opus, twice): S-20 and E-10 as ruled.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
+- [x] Reviewed `advice` at `8d916b9` and all 57 recorded Opus cases. See the [review and suggested regression tests](docs/e-006-advice-review-8d916b9.md).
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
   the arbiter's record, record manual restoration movements, and restore the last explainable call. Deliver
