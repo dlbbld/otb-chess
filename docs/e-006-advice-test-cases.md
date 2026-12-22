@@ -422,7 +422,8 @@ All 57 model cases, with ruling Q26, to see whether a cheaper model is good enou
 2026-12-21: "if the cheaper models are good enough, use the cheaper model"). Five runs, $8.05 in
 all: `claude-haiku-5-5` at effort `low` ($0.59) and `medium` ($0.54), `claude-sonnet-5-5` at `low`
 ($1.52), and `claude-opus-5-5` at `low` twice ($3.07, $2.33; meant for Sonnet and Haiku, but the
-settings did not reach the server, so they stand as the baseline).
+settings did not reach the server, so they stand as the baseline). The answers of the second Opus
+run, case by case beside what is expected: [e-006-opus-answers-2026-12-21.md](e-006-opus-answers-2026-12-21.md).
 
 **Every conduct verdict was right with every model** - notice, warning, game lost, conversation
 ended. The answers were not:
