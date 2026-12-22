@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.dlbbld.otbchess.advice.AdviceChats.Chat;
 import io.github.dlbbld.otbchess.advice.AdviceChats.From;
+import io.github.dlbbld.otbchess.advice.AdviceChats.Message;
 
 /** The advice chats (E-006): kept in memory for a browser tab, and deleted - data protection. */
 class TestAdviceChats {
@@ -124,5 +125,91 @@ class TestAdviceChats {
     assertTrue(chat.startWaiting(Adviser.APP));
     chat.stopWaiting(Adviser.ARBITER);
     assertTrue(chat.startWaiting(Adviser.ARBITER));
+  }
+
+  // ===== Review of 2026-12-22: expiry, the opponent's exchange, the current pause =====
+
+  @Test
+  void anExpiredChatIsEmptiedAtOnceAndKeepsNothingAddedLater() {
+    final Chat chat = chats.open(null, "t");
+    chat.add(Adviser.ARBITER, From.PLAYER, "Before the expiry");
+    chat.grant(Adviser.ARBITER, "game");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS);
+    assertEquals(1, chats.purgeIdle(AdviceSettings.DEFAULT_IDLE_MS));
+    assertTrue(chat.isExpired());
+    assertEquals(List.of(), chat.messages(Adviser.ARBITER));
+    assertFalse(chat.isGranted(Adviser.ARBITER, "game"));
+    chat.add(Adviser.ARBITER, From.OPPONENT, "Shown after the expiry");
+    assertEquals(List.of(), chat.messages(Adviser.ARBITER));
+    assertFalse(chats.keep(chat));
+  }
+
+  @Test
+  void renewingAnExpiredChatGivesAFreshChatForTheSameTab() {
+    final Chat chat = chats.open(null, "t");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS);
+    chats.purgeIdle(AdviceSettings.DEFAULT_IDLE_MS);
+    final Chat renewed = chats.renew(chat);
+    assertNotSame(chat, renewed);
+    assertNotEquals(chat.key(), renewed.key());
+    assertEquals(List.of(), renewed.messages(Adviser.ARBITER));
+    // The tab restores it with its credential, and only with it.
+    assertSame(renewed, chats.open(renewed.key(), "t"));
+    assertNotSame(renewed, chats.open(renewed.key(), "other"));
+  }
+
+  @Test
+  void renewingAKeptChatKeepsItAndCountsAsUse() {
+    final Chat chat = chats.open(null, "t");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS - 1000);
+    assertSame(chat, chats.renew(chat));
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS - 1000);
+    assertEquals(0, chats.purgeIdle(AdviceSettings.DEFAULT_IDLE_MS));
+    assertSame(chat, chats.open(chat.key(), "t"));
+  }
+
+  @Test
+  void aChatDeletedToMakeRoomIsEmptied() {
+    final Chat oldest = chats.open(null);
+    oldest.add(Adviser.APP, From.PLAYER, "old");
+    now.incrementAndGet();
+    chats.open(null);
+    now.incrementAndGet();
+    chats.open(null);
+    now.incrementAndGet();
+    chats.open(null);
+    assertTrue(oldest.isExpired());
+    assertEquals(List.of(), oldest.messages(Adviser.APP));
+  }
+
+  @Test
+  void aHeardMessageDoesNotComeIntoAConversationDeletedSinceItWasBound() {
+    final Chat chat = chats.open(null);
+    final int generation = chat.generation(Adviser.ARBITER);
+    chat.delete(Adviser.ARBITER);
+    assertFalse(chat.addHeard(Adviser.ARBITER, generation, new Message(From.OPPONENT_REPLY, "late", "White", 1)));
+    assertEquals(List.of(), chat.messages(Adviser.ARBITER));
+    assertTrue(chat.addHeard(Adviser.ARBITER, chat.generation(Adviser.ARBITER),
+        new Message(From.OPPONENT_REPLY, "late", "White", 1)));
+  }
+
+  @Test
+  void theAdviserIsGivenTheOpponentsExchangeOfTheCurrentPauseOnly() {
+    final Chat chat = chats.open(null);
+    chat.add(Adviser.ARBITER, From.PLAYER, "own");
+    chat.add(Adviser.ARBITER, new Message(From.OPPONENT, "p1", "White", 11));
+    chat.add(Adviser.ARBITER, new Message(From.OPPONENT_REPLY, "r1", "White", 11));
+    chat.add(Adviser.ARBITER, From.ADVISER, "answer");
+    chat.add(Adviser.ARBITER, new Message(From.OPPONENT, "p2", "White", 12));
+    chat.add(Adviser.ARBITER, new Message(From.OPPONENT_PENALTY, "pen2", "White", 12));
+    assertEquals(List.of("own", "answer", "p2", "pen2"), texts(chat.context(Adviser.ARBITER, 12)));
+    assertEquals(List.of("own", "answer"), texts(chat.context(Adviser.ARBITER, 0)));
+    assertEquals(List.of("own", "answer"), texts(chat.context(Adviser.ARBITER, 99)));
+    // What the player sees is all of it.
+    assertEquals(6, chat.messages(Adviser.ARBITER).size());
+  }
+
+  private static List<String> texts(List<Message> messages) {
+    return messages.stream().map(Message::text).toList();
   }
 }

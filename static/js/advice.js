@@ -10,9 +10,13 @@
 class OtbAdvice {
   static SESSION_KEY = 'otb.advice.session';
   static TITLES = { arbiter: 'Arbiter advice', app: 'App advice' };
-  // Shown when the arbiter is requested while the clocks are stopped for a call (pausedForCall).
+  // Shown in the arbiter's panel for as long as the clocks are stopped for a call: the opponent hears.
   static PAUSED_FOR_CALL = 'The clocks are stopped for a call. You can ask the arbiter about this call. Your'
     + ' opponent sees what you ask now and what the arbiter answers.';
+  // A question written while the chat was private, about to be sent at the board: it waits for a second Send.
+  // The server says the same of one that a pause overtook on its way (AdviceHandler.NOW_SHARED).
+  static CONFIRM_SHARED = 'The clocks were stopped for a call: your opponent would see this question and the'
+    + " arbiter's answer. It was not sent. Press Send again to ask it at the board.";
   // The labels of the opponent's exchange with the arbiter, shown during a pause (adviceShown).
   static OPPONENT_LABELS = {
     opponent: (who) => who + ' asked the arbiter',
@@ -75,8 +79,13 @@ class OtbAdvice {
     this.chats = { arbiter: [], app: [] };
     // Whether the text box of an adviser is open: a request was granted and still holds.
     this.canWrite = { arbiter: false, app: false };
-    // The question that was sent and is not answered yet.
+    // The question that was sent and is not answered yet: { text, inChat }, inChat once the server has
+    // put it into the chat (adviceAsked) - from then on it stands there, in the server's order.
     this.pending = { arbiter: null, app: null };
+    // Whether the opponent hears what is asked of the arbiter now (the clocks are stopped for a call), and
+    // whether a draft written while it was private must be confirmed before it is sent.
+    this.shared = false;
+    this.confirmShared = false;
     this.notice = { arbiter: '', app: '' };
     this.drafts = { arbiter: '', app: '' };
     // The question that is sent as soon as the request for the arbiter is granted (the Explain button).
@@ -108,6 +117,7 @@ class OtbAdvice {
         <button type="button" class="advice-header-btn" id="adviceCloseBtn" aria-label="Close advice">Close</button>
       </div>
       <div class="advice-messages" id="adviceMessages" aria-live="polite"></div>
+      <div class="advice-audience" id="adviceAudience" style="display:none;"></div>
       <div class="advice-notice" id="adviceNotice" style="display:none;"></div>
       <form class="advice-form" id="adviceForm" style="display:none;">
         <textarea id="adviceText" rows="2" aria-label="Your question" placeholder="Write your question"></textarea>
@@ -176,10 +186,10 @@ class OtbAdvice {
       list.appendChild(item);
     };
     for (const message of this.chats[adviser]) add(message.from, message.text, '', message.who);
-    if (this.pending[adviser] !== null) {
-      add('player', this.pending[adviser]);
-      add('adviser', 'Waiting for the answer…', 'waiting');
-    }
+    const pending = this.pending[adviser];
+    // A question on its way stands last until the server has put it into the chat; the answer comes last.
+    if (pending && !pending.inChat) add('player', pending.text, 'sending');
+    if (pending) add('adviser', 'Waiting for the answer…', 'waiting');
     if (!list.children.length) {
       const empty = document.createElement('div');
       empty.className = 'advice-empty';
@@ -187,6 +197,11 @@ class OtbAdvice {
       list.appendChild(empty);
     }
     list.scrollTop = list.scrollHeight;
+
+    const audience = this.el('adviceAudience');
+    const heard = adviser === 'arbiter' && this.shared;
+    audience.textContent = heard ? OtbAdvice.PAUSED_FOR_CALL : '';
+    audience.style.display = heard ? '' : 'none';
 
     const notice = this.el('adviceNotice');
     notice.textContent = this.notice[adviser];
@@ -234,6 +249,8 @@ class OtbAdvice {
       this.handlersOn = ws;
       ws.on('adviceSession', (data) => this.onSession(data));
       ws.on('adviceRequestResult', (data) => this.onRequestResult(data));
+      ws.on('adviceAsked', (data) => this.onAsked(data));
+      ws.on('adviceAudience', (data) => this.onAudience(data));
       ws.on('adviceAnswer', (data) => this.onAnswer(data));
       ws.on('adviceRefused', (data) => this.onRefused(data));
       ws.on('adviceDeleted', (data) => this.onDeleted(data));
@@ -272,16 +289,13 @@ class OtbAdvice {
     sessionStorage.setItem(OtbAdvice.SESSION_KEY, data.session);
     this.maxChars = data.maxQuestionChars || this.maxChars;
     this.el('adviceText').maxLength = this.maxChars;
-    // What the server has is the chat. A question that is still being answered stays pending.
+    // What the server has is the chat, the outstanding question in its place. Whether an answer is still
+    // awaited is the server's to say, whoever spoke last.
     for (const adviser of ['arbiter', 'app']) {
       this.chats[adviser] = (data.chats && data.chats[adviser]) || [];
-      const last = this.chats[adviser][this.chats[adviser].length - 1];
-      if (data.waiting?.[adviser] && last?.from === 'player') {
-        this.pending[adviser] = this.chats[adviser].pop().text;
-      } else {
-        this.pending[adviser] = null;
-      }
+      this.pending[adviser] = data.waiting?.[adviser] ? { text: null, inChat: true } : null;
     }
+    this.setAudience(!!data.shared);
     this.render();
     for (const resolve of this.sessionWaiters.splice(0)) resolve();
   }
@@ -292,7 +306,11 @@ class OtbAdvice {
     // The panel shows the earlier conversation at once; the text box waits for the server.
     const epoch = this.arbiterEpoch;
     this.askOnGrant = askOnGrant;
-    if (this.shown) this.drafts[this.shown] = this.el('adviceText').value;
+    if (this.shown) {
+      // As on close(): the draft stays, and the text box of the adviser left is requested anew.
+      this.drafts[this.shown] = this.el('adviceText').value;
+      this.canWrite[this.shown] = false;
+    }
     this.shown = adviser;
     this.el('adviceText').value = this.drafts[adviser];
     this.notice[adviser] = '';
@@ -311,15 +329,16 @@ class OtbAdvice {
     const adviser = data.adviser;
     if (adviser === 'arbiter' && this.arbiterRequests.shift() !== this.arbiterEpoch) return;
     this.canWrite[adviser] = !!data.granted;
-    const grantNotice = adviser === 'arbiter' && data.pausedForCall ? OtbAdvice.PAUSED_FOR_CALL : '';
-    this.notice[adviser] = data.granted ? grantNotice : (data.message || '');
+    this.notice[adviser] = data.granted ? '' : (data.message || '');
+    if (adviser === 'arbiter' && data.granted) this.setAudience(!!data.pausedForCall);
     const question = adviser === 'arbiter' ? this.askOnGrant : null;
     if (adviser === 'arbiter') this.askOnGrant = null;
     this.render();
     if (!data.granted || this.shown !== adviser) return;
     if (question && this.pending[adviser] === null) {
+      // The explanation of a call, asked with one click: no draft of the player's is shared by it.
       this.el('adviceText').value = question;
-      this.ask();
+      this.ask({ confirmed: true });
     } else {
       this.el('adviceText').focus();
     }
@@ -339,34 +358,72 @@ class OtbAdvice {
     this.arbiterEpoch++;
     this.askOnGrant = null;
     this.canWrite.arbiter = false;
+    this.shared = false;
+    this.confirmShared = false;
+    this.render();
+  }
+
+  onAudience(data) {
+    this.setAudience(!!data.shared);
+  }
+
+  // The opponent starts or stops hearing the arbiter (the clocks were stopped for a call, or started).
+  // A draft for the arbiter written while it was private is then sent only after a second Send.
+  setAudience(shared) {
+    if (this.shared === shared) return;
+    this.shared = shared;
+    if (shared) {
+      const draft = this.shown === 'arbiter' ? this.el('adviceText').value : this.drafts.arbiter;
+      this.confirmShared = !!draft.trim();
+    } else {
+      this.confirmShared = false;
+    }
     this.render();
   }
 
   // === Asking ===
 
-  async ask() {
+  async ask({ confirmed = false } = {}) {
     const adviser = this.shown;
     if (!adviser || !this.canWrite[adviser] || this.pending[adviser] !== null) return;
     const text = this.el('adviceText').value.trim();
     if (!text) return;
+    if (adviser === 'arbiter' && this.confirmShared && !confirmed) {
+      // Written in private, the opponent now hears: the draft stays, and a second Send asks it at the board.
+      this.confirmShared = false;
+      this.notice.arbiter = OtbAdvice.CONFIRM_SHARED;
+      this.render();
+      this.el('adviceText').focus();
+      return;
+    }
+    // What this page showed when the question left: the server returns it unsent if a pause has begun since.
+    const shared = adviser === 'arbiter' && this.shared;
     this.drafts[adviser] = '';
-    this.pending[adviser] = text;
+    this.pending[adviser] = { text, inChat: false };
     this.notice[adviser] = '';
     this.el('adviceText').value = '';
     this.render();
     const ws = await this.socket().catch(() => null);
     if (!ws) return;
-    ws.send({ type: 'adviceAsk', session: this.sessionKey(), tab: window.name, adviser, text });
+    ws.send({ type: 'adviceAsk', session: this.sessionKey(), tab: window.name, adviser, text, shared });
+  }
+
+  // The server has put the question into the chat: it stands there in the server's order.
+  onAsked(data) {
+    this.chats[data.adviser].push({ from: 'player', text: data.text });
+    this.pending[data.adviser] = { text: data.text, inChat: true };
+    this.render();
   }
 
   onAnswer(data) {
     const adviser = data.adviser;
-    if (this.pending[adviser] === null) {
+    const pending = this.pending[adviser];
+    if (pending === null) {
       // An answer to a question this page no longer waits for (it was reloaded meanwhile).
       this.refresh();
       return;
     }
-    this.chats[adviser].push({ from: 'player', text: this.pending[adviser] });
+    if (!pending.inChat) this.chats[adviser].push({ from: 'player', text: pending.text });
     // The arbiter's penalty for an offense stands before the answer; either may be missing.
     if (data.penalty) this.chats[adviser].push({ from: 'penalty', text: data.penalty });
     if (data.text) this.chats[adviser].push({ from: 'adviser', text: data.text });
@@ -379,7 +436,9 @@ class OtbAdvice {
 
   onRefused(data) {
     const adviser = data.adviser;
-    const question = this.pending[adviser];
+    const pending = this.pending[adviser];
+    // A refused question never entered the chat: it goes back into the text box.
+    const question = pending && !pending.inChat ? pending.text : null;
     this.pending[adviser] = null;
     this.notice[adviser] = data.message || '';
     if (question !== null) {
@@ -389,6 +448,11 @@ class OtbAdvice {
     if (data.closed) {
       // The question did not reach the adviser and the text box closes.
       this.canWrite[adviser] = false;
+    }
+    if (data.shared) {
+      // A pause began while the question was on its way: the notice is the warning, the next Send the consent.
+      this.setAudience(true);
+      this.confirmShared = false;
     }
     this.render();
   }
@@ -414,11 +478,21 @@ class OtbAdvice {
 
   // The opponent's question to the arbiter, or the arbiter's reply to it, sent while the clocks were
   // stopped for a call: both players are at the board, so it is shown here, in the player's own chat.
-  // A closed panel opens to show it, without a text box.
+  // The arbiter's chat comes to the front - from a closed panel and from App advice alike, whose draft is
+  // kept. Being shown an exchange grants nothing: the text box stays closed until the player requests
+  // the arbiter, so no draft can be sent from here.
   onShown(data) {
     this.chats.arbiter.push({ from: data.from, text: data.text, who: data.who });
-    if (!this.shown) {
+    if (this.shown !== 'arbiter') {
+      if (this.shown) {
+        this.drafts[this.shown] = this.el('adviceText').value;
+        this.canWrite[this.shown] = false;
+      }
       this.shown = 'arbiter';
+      // No text box by itself: a grant flag left from before, or a request result still on its way, opens none.
+      this.arbiterEpoch++;
+      this.askOnGrant = null;
+      this.canWrite.arbiter = false;
       this.el('adviceText').value = this.drafts.arbiter;
       this.notice.arbiter = '';
     }

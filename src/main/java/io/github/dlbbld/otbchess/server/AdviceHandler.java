@@ -64,6 +64,9 @@ final class AdviceHandler {
   static final String EMPTY_QUESTION = "Please write your question.";
   static final String NO_ANSWER = "No answer could be obtained. Please ask again.";
   static final String CONVERSATION_ENDED = "The arbiter has ended the conversation with you.";
+  /** A question written while the chat was private that reached the server in a pause for a call: not sent. */
+  static final String NOW_SHARED = "The clocks were stopped for a call: your opponent would see this question and the"
+      + " arbiter's answer. It was not sent. Press Send again to ask it at the board.";
 
   record FinishedBoard(GameSession game, Side side) {
   }
@@ -92,6 +95,8 @@ final class AdviceHandler {
   private final Map<Chat, WeakReference<WebSocket>> subscribers = Collections.synchronizedMap(new WeakHashMap<>());
   // The chat each connection has opened: where the opponent's exchange of a pause is shown.
   private final Map<WebSocket, Chat> chatOfConnection = Collections.synchronizedMap(new WeakHashMap<>());
+  // Of each game, the pause for a call its players were last told the arbiter is heard in (0: none, it is private).
+  private final Map<GameSession, Long> announcedPause = Collections.synchronizedMap(new WeakHashMap<>());
 
   AdviceHandler(AdviceSettings settings, AdviceSource source, Executor executor, Games games) {
     this.settings = settings;
@@ -148,7 +153,7 @@ final class AdviceHandler {
     }
     switch (type) {
       case "adviceRequest" -> request(conn, chat, adviser.get());
-      case "adviceAsk" -> ask(conn, chat, adviser.get(), string(json, "text"));
+      case "adviceAsk" -> ask(conn, chat, adviser.get(), string(json, "text"), flag(json, "shared"));
       case "adviceDelete" -> delete(conn, chat, adviser.get());
       default -> {
         return false;
@@ -183,25 +188,102 @@ final class AdviceHandler {
   }
 
   /**
-   * Shows the opponent a message of the player's exchange with the arbiter during a pause for a call, in the
-   * opponent's own chat - kept there for a reload - and on their board at once. Without a chat of the opponent's
-   * connection there is nothing to show it in.
+   * The opponent's chat in which the player's exchange of a pause for a call is shown, bound when the question is
+   * asked: the reply that comes later goes to that chat, whatever happens to the seats meanwhile (a reload, a rematch
+   * with the colours changed) - and not into it if it was deleted or expired since.
+   *
+   * @param chat       the opponent's chat
+   * @param generation of its conversation with the arbiter, when the question was asked
+   * @param who        the player who asks, as the record names them
+   * @param pause      the pause for a call the question was asked in
    */
-  private void showToOpponent(Chat own, Situation situation, AdviceChats.From from, String text) {
+  private record Hearer(Chat chat, int generation, String who, long pause) {
+  }
+
+  /**
+   * @return the opponent's chat that hears the player's question sent now in a pause for a call - their chat kept in
+   *         use, or, if it has expired, a new one for their tab, whose key their page is sent first; {@code null} when
+   *         the opponent has no chat to show it in
+   */
+  private Hearer hearerOf(Chat own, Situation situation) {
     final WebSocket other = situation.room().getSocket(situation.side().getOppositeSide());
-    final Chat theirs = other == null ? null : chatOfConnection.get(other);
-    if (theirs == null || theirs == own) {
-      return;
+    final Chat known = other == null ? null : chatOfConnection.get(other);
+    if (known == null || known == own) {
+      return null;
     }
-    final String who = sideName(situation.side());
+    final Chat live;
+    if (chats.keep(known)) {
+      live = known;
+    } else {
+      if (!other.isOpen()) {
+        return null; // not at the board: nothing is created that nobody could open
+      }
+      live = chats.renew(known);
+      sendSession(other, live);
+    }
+    return live == own ? null : new Hearer(live, live.generation(Adviser.ARBITER), sideName(situation.side()),
+        situation.pause());
+  }
+
+  /**
+   * Shows the opponent a message of the player's exchange with the arbiter during a pause for a call, in the
+   * opponent's own chat - kept there for a reload - and on their board at once.
+   */
+  private void showTo(Hearer hearer, AdviceChats.From from, String text) {
+    final Chat theirs = hearer.chat();
     synchronized (theirs) {
-      theirs.add(Adviser.ARBITER, new AdviceChats.Message(from, text, who));
+      if (!chats.keep(theirs) || !theirs.addHeard(Adviser.ARBITER, hearer.generation(),
+          new AdviceChats.Message(from, text, hearer.who(), hearer.pause()))) {
+        return; // the chat was deleted, or expired, since the question was asked
+      }
       final JsonObject msg = message("adviceShown");
       msg.addProperty("adviser", Adviser.ARBITER.wireName());
       msg.addProperty("from", from.wireName());
-      msg.addProperty("who", who);
+      msg.addProperty("who", hearer.who());
       msg.addProperty("text", text);
-      send(other, msg);
+      final WeakReference<WebSocket> subscriber = subscribers.get(theirs);
+      if (subscriber != null) {
+        send(subscriber.get(), msg);
+      }
+    }
+  }
+
+  /**
+   * Tells both players of a game when the arbiter starts to be heard by the opponent - the clocks were stopped for a
+   * call - and when it is private again; called after every message of a player and every tick of the clock.
+   */
+  void announceAudience(GameRoom room) {
+    if (!settings.enabled() || room == null) {
+      return;
+    }
+    final GameSession game;
+    final long pause;
+    synchronized (room) {
+      game = room.getSession();
+      pause = pauseOf(game);
+    }
+    final Long before = announcedPause.put(game, pause);
+    if ((before == null ? 0 : before) == pause) {
+      return;
+    }
+    final JsonObject msg = message("adviceAudience");
+    msg.addProperty("shared", pause != 0);
+    room.sendToBoth(GSON.toJson(msg));
+  }
+
+  /** @return the pause for a call the game is in, or 0 */
+  private static long pauseOf(GameSession game) {
+    return game.getCallPausedAgainst() != Side.NONE ? game.getCallPauseId() : 0;
+  }
+
+  /** @return whether the opponent hears what the player of this connection asks the arbiter now */
+  private boolean heardNow(WebSocket conn) {
+    final GameRoom room = games.roomOf(conn);
+    if (room == null) {
+      return false;
+    }
+    synchronized (room) {
+      return room.getSide(conn) != Side.NONE && pauseOf(room.getSession()) != 0;
     }
   }
 
@@ -213,7 +295,11 @@ final class AdviceHandler {
 
   // ===== Asking =====
 
-  private void ask(WebSocket conn, Chat chat, Adviser adviser, String rawText) {
+  /**
+   * @param expectsShared whether the page showed that the opponent hears the arbiter now: a question written while the
+   *                      chat was private is not shared because a pause began on its way
+   */
+  private void ask(WebSocket conn, Chat chat, Adviser adviser, String rawText, boolean expectsShared) {
     final String text = rawText == null ? "" : rawText.strip();
     if (text.isEmpty()) {
       refuse(conn, adviser, EMPTY_QUESTION, false);
@@ -235,6 +321,17 @@ final class AdviceHandler {
       refuse(conn, adviser, REQUEST_FIRST, true);
       return;
     }
+    if (situation.paused() && !expectsShared) {
+      // Sent as private, arrived in a pause: the opponent would see it. It goes back to the player, unsent - not
+      // passed to the adviser, not counted, and no offense.
+      final JsonObject msg = message("adviceRefused");
+      msg.addProperty("adviser", adviser.wireName());
+      msg.addProperty("message", NOW_SHARED);
+      msg.addProperty("closed", false);
+      msg.addProperty("shared", true);
+      send(conn, msg);
+      return;
+    }
     final String limit = limitReached(chat);
     if (limit != null) {
       chat.withdraw(adviser);
@@ -246,13 +343,23 @@ final class AdviceHandler {
       return;
     }
     chat.countQuestion();
-    final List<AdviceChats.Message> earlier = chat.messages(adviser);
+    // Of the opponent's exchange the adviser is given only what was said in this pause, if it is one.
+    final List<AdviceChats.Message> earlier = chat.context(adviser, situation.pause());
     final int generation = chat.generation(adviser);
-    chat.add(adviser, AdviceChats.From.PLAYER, text);
-    // Sent during a pause for a call: the opponent, at the board, hears the question - and later the reply.
-    final boolean heard = situation.paused();
-    if (heard) {
-      showToOpponent(chat, situation, AdviceChats.From.OPPONENT, text);
+    synchronized (chat) {
+      // The question stands in the chat in the order the server took it, and the page is told so: an exchange of the
+      // opponent shown meanwhile stands before or after it on the board as it does here.
+      chat.add(adviser, AdviceChats.From.PLAYER, text);
+      final JsonObject asked = message("adviceAsked");
+      asked.addProperty("adviser", adviser.wireName());
+      asked.addProperty("text", text);
+      send(conn, asked);
+    }
+    // Sent during a pause for a call: the opponent, at the board, hears the question - and later the reply. Outside the
+    // lock of the own chat: the opponent may be asking at the same moment.
+    final Hearer hearer = situation.paused() ? hearerOf(chat, situation) : null;
+    if (hearer != null) {
+      showTo(hearer, AdviceChats.From.OPPONENT, text);
     }
     final AdviceSource.Question question = new AdviceSource.Question(adviser, text, earlier,
         situation.gameRecord() == null ? Optional.empty()
@@ -270,11 +377,11 @@ final class AdviceHandler {
             }
             try {
               if (situation.room() == null) {
-                answer(conn, chat, generation, adviser, situation, reply, heard);
+                answer(conn, chat, generation, adviser, situation, reply, hearer);
               } else {
                 // Finish the ruling and notify its players in the same transaction as a rematch.
                 synchronized (situation.room()) {
-                  answer(conn, chat, generation, adviser, situation, reply, heard);
+                  answer(conn, chat, generation, adviser, situation, reply, hearer);
                 }
               }
             } catch (final RuntimeException e) {
@@ -319,9 +426,9 @@ final class AdviceHandler {
     try {
       synchronized (chat) {
         chat.stopWaiting(adviser);
-        final List<AdviceChats.Message> shown = chat.messages(adviser);
-        final boolean answered = !shown.isEmpty()
-            && shown.get(shown.size() - 1).from() != AdviceChats.From.PLAYER;
+        // Answered when the own last message is not the question; the opponent's exchange may stand after it.
+        final List<AdviceChats.Message> own = chat.messages(adviser).stream().filter(m -> !m.ofOpponent()).toList();
+        final boolean answered = !own.isEmpty() && own.get(own.size() - 1).from() != AdviceChats.From.PLAYER;
         if (answered || !chat.addReply(adviser, generation, null, NO_ANSWER)) {
           return; // the reply is in the chat already, or the conversation was deleted meanwhile
         }
@@ -337,9 +444,9 @@ final class AdviceHandler {
     }
   }
 
-  /** @param heard the question was sent during a pause for a call: the opponent sees the reply too */
+  /** @param hearer the opponent's chat that heard the question, sent during a pause for a call; {@code null} if none */
   private void answer(WebSocket conn, Chat chat, int generation, Adviser adviser,
-      Situation situation, AdviceSource.Reply reply, boolean heard) {
+      Situation situation, AdviceSource.Reply reply, Hearer hearer) {
     String text = reply == null || reply.text() == null || reply.text().isBlank() ? null : reply.text();
     // Only the arbiter penalises; app advice declines.
     final Penalty penalty = reply != null && adviser == Adviser.ARBITER && reply.conduct().isOffense()
@@ -376,13 +483,14 @@ final class AdviceHandler {
         send(subscriber == null ? conn : subscriber.get(), msg);
       }
     }
-    if (heard && reply != null) {
-      // What the arbiter said to the question, as the opponent heard it - also after the clocks have restarted.
+    if (hearer != null && reply != null) {
+      // What the arbiter said to the question, as the opponent heard it - also after the clocks have restarted, and
+      // in the chat that heard the question, whatever has happened to the seats since.
       if (penaltyText != null) {
-        showToOpponent(chat, situation, AdviceChats.From.OPPONENT_PENALTY, penaltyText);
+        showTo(hearer, AdviceChats.From.OPPONENT_PENALTY, penaltyText);
       }
       if (text != null) {
-        showToOpponent(chat, situation, AdviceChats.From.OPPONENT_REPLY, text);
+        showTo(hearer, AdviceChats.From.OPPONENT_REPLY, text);
       }
     }
     if (penalty != null && room != null && room.getSession() == situation.game()) {
@@ -472,6 +580,8 @@ final class AdviceHandler {
     }
     msg.add("waiting", waiting);
     msg.add("chats", conversations);
+    // Whether the opponent hears the arbiter now: the page shows it for as long as it holds.
+    msg.addProperty("shared", heardNow(conn));
     send(conn, msg);
   }
 
@@ -491,9 +601,10 @@ final class AdviceHandler {
    *                      otherwise. Then either player may ask about that call only
    * @param pausedForCall while the arbiter has stopped the clocks for a call, what the board told the player it was
    *                      against (empty when its wording is not known); {@code null} otherwise
+   * @param pause         while the arbiter has stopped the clocks for a call, the number of that pause; 0 otherwise
    */
   private record Situation(String refusal, Object grantedFor, GameRoom room, Side side, GameSession game,
-      boolean running, String gameRecord, Side clockRunsFor, Side callAgainst, String pausedForCall) {
+      boolean running, String gameRecord, Side clockRunsFor, Side callAgainst, String pausedForCall, long pause) {
 
     boolean mayAsk() {
       return refusal == null;
@@ -504,11 +615,11 @@ final class AdviceHandler {
     }
 
     static Situation anyTime() {
-      return new Situation(null, ANY_TIME, null, null, null, false, null, null, null, null);
+      return new Situation(null, ANY_TIME, null, null, null, false, null, null, null, null, 0);
     }
 
     static Situation refused(String refusal) {
-      return new Situation(refusal, null, null, null, null, false, null, null, null, null);
+      return new Situation(refusal, null, null, null, null, false, null, null, null, null, 0);
     }
   }
 
@@ -570,17 +681,17 @@ final class AdviceHandler {
         // The clocks are stopped for a call: both players are at the board, and only the call is talked about.
         final String call = game.getCallToExplain(against);
         return new Situation(null, new InGame(game), room, side, game, true, game.getRecord().toText(), null,
-            against, call == null ? "" : call);
+            against, call == null ? "" : call, game.getCallPauseId());
       }
       final Side running = game.getClock().getRunningFor();
       return new Situation(null, new InGame(game), room, side, game, true, game.getRecord().toText(),
-          running == Side.NONE ? null : running, null, null);
+          running == Side.NONE ? null : running, null, null, 0);
     }
   }
 
   private static Situation afterGame(GameRoom room, GameSession game, Side side) {
     return game.hasArbiterEndedConversation(side) ? Situation.refused(CONVERSATION_ENDED)
-        : new Situation(null, game, room, side, game, false, game.getRecord().toText(), null, null, null);
+        : new Situation(null, game, room, side, game, false, game.getRecord().toText(), null, null, null, 0);
   }
 
   // ===== Helpers =====
@@ -601,6 +712,11 @@ final class AdviceHandler {
 
   private static void send(WebSocket conn, JsonObject msg) {
     GameRoom.send(conn, GSON.toJson(msg));
+  }
+
+  private static boolean flag(JsonObject json, String key) {
+    return json.has(key) && json.get(key).isJsonPrimitive() && json.get(key).getAsJsonPrimitive().isBoolean()
+        && json.get(key).getAsBoolean();
   }
 
   private static String string(JsonObject json, String key) {

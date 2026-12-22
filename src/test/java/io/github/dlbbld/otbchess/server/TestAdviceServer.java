@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.java_websocket.WebSocket;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +29,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import io.github.dlbbld.ashlarchess.board.enums.Side;
+import io.github.dlbbld.otbchess.advice.AdviceChats;
 import io.github.dlbbld.otbchess.advice.AdviceSettings;
 import io.github.dlbbld.otbchess.advice.AdviceSource;
 import io.github.dlbbld.otbchess.advice.Adviser;
@@ -78,17 +80,40 @@ class TestAdviceServer {
     final List<JsonObject> messages = new CopyOnWriteArrayList<>();
     /** The key of the advice chat, as the page keeps it for the browser tab. */
     String session;
+    /** The browser tab's credential, sent with every advice message when set. */
+    String tab;
+    /** Whether the page shows that the opponent hears the arbiter now - as the page keeps it, from what it is sent. */
+    boolean shared;
+    /** Whether the connection is open. */
+    boolean open = true;
     final WebSocket socket = (WebSocket) Proxy.newProxyInstance(WebSocket.class.getClassLoader(),
         new Class<?>[] { WebSocket.class }, (proxy, method, args) -> switch (method.getName()) {
           case "send" -> {
             final JsonObject message = JsonParser.parseString((String) args[0]).getAsJsonObject();
             messages.add(message);
-            if (message.get("type").getAsString().equals("adviceSession")) {
-              session = message.get("session").getAsString();
+            switch (message.get("type").getAsString()) {
+              case "adviceSession" -> {
+                session = message.get("session").getAsString();
+                shared = message.has("shared") && message.get("shared").getAsBoolean();
+              }
+              case "adviceAudience" -> shared = message.get("shared").getAsBoolean();
+              case "adviceRequestResult" -> {
+                if (message.get("granted").getAsBoolean() && message.get("adviser").getAsString().equals("arbiter")) {
+                  shared = message.has("pausedForCall") && message.get("pausedForCall").getAsBoolean();
+                }
+              }
+              case "adviceRefused" -> {
+                if (message.has("shared") && message.get("shared").getAsBoolean()) {
+                  shared = true;
+                }
+              }
+              default -> {
+                // nothing the page keeps
+              }
             }
             yield null;
           }
-          case "isOpen" -> true;
+          case "isOpen" -> open;
           case "hashCode" -> System.identityHashCode(proxy);
           case "equals" -> proxy == args[0];
           default -> null;
@@ -125,10 +150,21 @@ class TestAdviceServer {
   // ===== What the page sends =====
 
   private void advice(Client client, String type, String adviser, String text) {
+    advice(client, type, adviser, text, client.shared);
+  }
+
+  private void advice(Client client, String type, String adviser, String text, boolean shared) {
     final JsonObject message = new JsonObject();
     message.addProperty("type", type);
     if (client.session != null) {
       message.addProperty("session", client.session);
+    }
+    if (client.tab != null) {
+      message.addProperty("tab", client.tab);
+    }
+    if ("adviceAsk".equals(type) && "arbiter".equals(adviser)) {
+      // What the page showed when the question left (OtbAdvice.ask).
+      message.addProperty("shared", shared);
     }
     if (adviser != null) {
       message.addProperty("adviser", adviser);
@@ -151,6 +187,11 @@ class TestAdviceServer {
 
   private void ask(Client client, String adviser, String text) {
     advice(client, "adviceAsk", adviser, text);
+  }
+
+  /** Asks as a page that showed the opponent as hearing, or not - whatever the page was told. */
+  private void askExpecting(Client client, String adviser, String text, boolean shared) {
+    advice(client, "adviceAsk", adviser, text, shared);
   }
 
   /** What the client was shown of the opponent's exchange with the arbiter, as "from who: text". */
@@ -327,7 +368,7 @@ class TestAdviceServer {
     assertEquals(List.of("adviceSession", "adviceRequestResult"), visitor.types());
     assertNotEquals("NOT-A-KEY-THE-SERVER-GAVE", visitor.session);
     ask(visitor, "app", "How do I flip the board?");
-    assertEquals(List.of("adviceSession", "adviceRequestResult", "adviceAnswer"), visitor.types());
+    assertEquals(List.of("adviceSession", "adviceRequestResult", "adviceAsked", "adviceAnswer"), visitor.types());
   }
 
   @Test
@@ -511,6 +552,10 @@ class TestAdviceServer {
     assertEquals("White", asWhite.callAgainst());
     assertEquals(call, asWhite.pausedForCall());
 
+    // Black's page was told, without a new request, that White now hears what Black asks (review of 2026-12-22).
+    assertTrue(black.last("adviceAudience").get("shared").getAsBoolean());
+    assertTrue(black.shared);
+
     // Black asks in the same pause, with the same grant as before: White hears it, and the arbiter knows what it
     // told White.
     ask(black, "arbiter", "What happens to me?");
@@ -540,6 +585,10 @@ class TestAdviceServer {
     assertEquals("Answer to: How do I castle?", white.last("adviceAnswer").get("text").getAsString());
     assertFalse(asked.get(3).game().orElseThrow().paused());
     assertEquals(blackShown, black.count("adviceShown"));
+    // Out of the pause the arbiter is given nothing of what Black asked in it - White's own exchange only.
+    assertTrue(asked.get(3).earlier().stream().noneMatch(AdviceChats.Message::ofOpponent),
+        asked.get(3).earlier().toString());
+    assertTrue(asked.get(3).earlier().stream().anyMatch(m -> m.text().equals("Why?")));
   }
 
   @Test
@@ -605,7 +654,7 @@ class TestAdviceServer {
     board = MessageConverter.fromStaticPosition(game.getPositionBeforeTurn());
     move(white, "WHITE_KNIGHT", "b1", "b3");
     assertEquals(Side.WHITE, game.getCallPausedAgainst());
-    assertEquals(first + 1, game.getCallPauseId());
+    assertTrue(game.getCallPauseId() > first);
   }
 
   // ===== G-08: the answer after the clock press =====
@@ -750,9 +799,9 @@ class TestAdviceServer {
       assertTrue(record.contains("Result: Black resigns. White wins the game. (1-0, White wins.)"), record);
     }
     // After the game the other player, who may have left, is not told of a request.
-    assertEquals(List.of("adviceRequestResult", "adviceAnswer"),
+    assertEquals(List.of("adviceRequestResult", "adviceAsked", "adviceAnswer"),
         white.types().subList(whiteBefore, white.messages.size()));
-    assertEquals(List.of("adviceRequestResult", "adviceAnswer"),
+    assertEquals(List.of("adviceRequestResult", "adviceAsked", "adviceAnswer"),
         black.types().subList(blackBefore, black.messages.size()));
   }
 
@@ -1039,5 +1088,453 @@ class TestAdviceServer {
     request(visitor, "arbiter");
     ask(visitor, "arbiter", "What is the touch-move rule?");
     assertEquals(NotConnectedAdvice.ARBITER_ANSWER, visitor.last("adviceAnswer").get("text").getAsString());
+  }
+
+  // ===== Review of 2026-12-22 =====
+
+  private AdviceHandler handler() throws Exception {
+    final var field = GameWebSocketServer.class.getDeclaredField("advice");
+    field.setAccessible(true);
+    return (AdviceHandler) field.get(server);
+  }
+
+  /** The chats of the server on a clock of the test's. */
+  private AtomicLong chatClock() throws Exception {
+    final AtomicLong now = new AtomicLong(1_000_000);
+    final var field = AdviceHandler.class.getDeclaredField("chats");
+    field.setAccessible(true);
+    field.set(handler(), new AdviceChats(now::get, AdviceChats.MAX_CHATS));
+    return now;
+  }
+
+  /** A tick of the room's clock, as the ticker gives it every second. */
+  private void tick(String id) throws Exception {
+    final var method = GameWebSocketServer.class.getDeclaredMethod("tickClock", GameRoom.class);
+    method.setAccessible(true);
+    method.invoke(server, room(id));
+  }
+
+  /** Finding 1: Black writes in private, White's illegal move stops the clocks before the question arrives. */
+  @Test
+  void aQuestionSentInPrivateThatArrivesInAPauseIsReturnedUnsent() throws Exception {
+    server = server(new AdviceSettings(true, 1000, AdviceSettings.DEFAULT_IDLE_MS, 1), source, Runnable::run);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+
+    // The page had not yet shown the pause when the question left.
+    askExpecting(black, "arbiter", "Sensitive question", false);
+    assertRefused(black, AdviceHandler.NOW_SHARED, false);
+    assertTrue(black.last().get("shared").getAsBoolean());
+    assertEquals(List.of(), shown(white));
+    assertEquals(List.of(), asked);
+    assertEquals(0, black.count("adviceAsked"));
+
+    // Sent again, at the board: no new request, and the refusal did not use up the limit of one question.
+    askExpecting(black, "arbiter", "Sensitive question", true);
+    assertEquals("Answer to: Sensitive question", black.last("adviceAnswer").get("text").getAsString());
+    assertEquals(List.of("opponent Black: Sensitive question", "opponent-reply Black: Answer to: Sensitive question"),
+        shown(white));
+  }
+
+  /** Finding 1: both pages are told when the arbiter is heard and when it is private again. */
+  @Test
+  void bothPlayersAreToldWhenTheClocksStopForACallAndWhenTheyStartAgain() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    assertEquals(0, white.count("adviceAudience"));
+    assertEquals(0, black.count("adviceAudience"));
+
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    for (final Client client : List.of(white, black)) {
+      assertEquals(1, client.count("adviceAudience"));
+      assertTrue(client.last("adviceAudience").get("shared").getAsBoolean());
+    }
+    // Nothing new while the same pause lasts.
+    server.onMessage(white.socket, "{\"type\":\"keepalive\"}");
+    tick(id);
+    assertEquals(1, black.count("adviceAudience"));
+    // A reload in the pause is told so.
+    open(black);
+    assertTrue(black.last("adviceSession").get("shared").getAsBoolean());
+
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    tick(id);
+    for (final Client client : List.of(white, black)) {
+      assertEquals(2, client.count("adviceAudience"));
+      assertFalse(client.last("adviceAudience").get("shared").getAsBoolean());
+    }
+    open(black);
+    assertFalse(black.last("adviceSession").get("shared").getAsBoolean());
+
+    // A new call: heard again.
+    board = MessageConverter.fromStaticPosition(game.getPositionBeforeTurn());
+    move(white, "WHITE_KNIGHT", "b1", "b3");
+    assertTrue(black.last("adviceAudience").get("shared").getAsBoolean());
+    assertEquals(3, black.count("adviceAudience"));
+  }
+
+  /** Finding 1: a question the page sent as heard, after the pause has ended, stays private; App advice is never heard. */
+  @Test
+  void aQuestionExpectedToBeHeardAfterThePauseEndedStaysPrivate() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    assertTrue(request(black, "app"));
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertTrue(black.shared);
+    askExpecting(black, "app", "How do I resign?", false);
+    assertEquals("Answer to: How do I resign?", black.last("adviceAnswer").get("text").getAsString());
+    assertEquals(List.of(), shown(white));
+
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    askExpecting(black, "arbiter", "x", true);
+    assertEquals("Answer to: x", black.last("adviceAnswer").get("text").getAsString());
+    assertEquals(List.of(), shown(white));
+  }
+
+  /** Finding 2: the review's journey - both chats expired with the sockets open, then a question in a pause. */
+  @Test
+  void aPauseExchangeAfterBothChatsExpiredIsKeptInAFreshChatOfTheOpponent() throws Exception {
+    final AtomicLong now = chatClock();
+    final var white = new Client();
+    final var black = new Client();
+    white.tab = "white-tab";
+    black.tab = "black-tab";
+    start(white, black);
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Before the expiry");
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS);
+    handler().purgeIdleChats();
+    assertEquals(0, handler().chatCount());
+    final String oldKey = black.session;
+    final int blackBefore = black.messages.size();
+
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    // Black's page is given its new, empty chat first, then the exchange.
+    final List<String> since = black.types().subList(blackBefore, black.messages.size());
+    assertEquals(List.of("adviceSession", "adviceShown", "adviceShown"), since);
+    assertNotEquals(oldKey, black.session);
+    assertEquals(List.of(), black.chat("arbiter"));
+    assertEquals(List.of("opponent White: Why?", "opponent-reply White: Answer to: Why?"), shown(black));
+
+    // A reload keeps the exchange, and nothing from before the expiry.
+    open(black);
+    assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black.chat("arbiter"));
+    open(white);
+    assertEquals(List.of("player: Why?", "adviser: Answer to: Why?"), white.chat("arbiter"));
+    assertEquals(2, handler().chatCount());
+  }
+
+  /** Finding 2: an expired chat holds nothing of its history while its connection is still open. */
+  @Test
+  void anExpiredChatKeepsNoHistoryWhileItsConnectionIsOpen() throws Exception {
+    final AtomicLong now = chatClock();
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Private");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS);
+    handler().purgeIdleChats();
+    final var field = AdviceHandler.class.getDeclaredField("chatOfConnection");
+    field.setAccessible(true);
+    @SuppressWarnings("unchecked")
+    final var map = (Map<WebSocket, AdviceChats.Chat>) field.get(handler());
+    assertEquals(List.of(), map.get(black.socket).messages(Adviser.ARBITER));
+  }
+
+  /** Finding 2: being shown the opponent's exchange counts as use of the chat. */
+  @Test
+  void beingShownTheOpponentsExchangeKeepsTheChatInUse() throws Exception {
+    final AtomicLong now = chatClock();
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Mine");
+    final String blackKey = black.session;
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS - 60_000);
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS - 60_000);
+    handler().purgeIdleChats();
+    open(black);
+    assertEquals(blackKey, black.session);
+    assertEquals(List.of("player: Mine", "adviser: Answer to: Mine", "opponent: Why?", "opponent-reply: Answer to: Why?"),
+        black.chat("arbiter"));
+  }
+
+  /** Finding 2: no chat is made for an opponent whose connection is closed. */
+  @Test
+  void noChatIsCreatedForAnOpponentWhoseConnectionIsClosed() throws Exception {
+    final AtomicLong now = chatClock();
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    now.addAndGet(AdviceSettings.DEFAULT_IDLE_MS);
+    handler().purgeIdleChats();
+    black.open = false;
+    final int blackBefore = black.messages.size();
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    assertEquals(blackBefore, black.messages.size());
+    assertEquals(1, handler().chatCount());
+  }
+
+  /** Finding 3: the review's journey - held reply, restore, resign, rematch with the colours swapped, then the reply. */
+  @Test
+  void aDelayedReplyOfThePauseReachesTheOriginalOpponentAfterARematch() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    assertEquals(List.of("opponent White: Why?"), shown(black));
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    server.onMessage(white.socket, "{\"type\":\"resign\"}");
+    server.onMessage(white.socket, "{\"type\":\"rematchOffer\"}");
+    server.onMessage(black.socket, "{\"type\":\"rematchOffer\"}");
+    room(id).stopClockTicker();
+    assertEquals(Side.BLACK, room(id).getSide(white.socket));
+
+    held.remove().run();
+    assertEquals(List.of("opponent White: Why?", "opponent-reply White: Answer to: Why?"), shown(black));
+    assertEquals(List.of(), shown(white));
+    assertEquals("Answer to: Why?", white.last("adviceAnswer").get("text").getAsString());
+    open(black);
+    assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black.chat("arbiter"));
+    open(white);
+    assertEquals(List.of("player: Why?", "adviser: Answer to: Why?"), white.chat("arbiter"));
+  }
+
+  /** Finding 3: the opponent reloads before the reply arrives; the reply is kept in their chat. */
+  @Test
+  void aDelayedReplyOfThePauseIsKeptWhenTheOpponentReconnectsBeforeItArrives() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    final var black2 = new Client();
+    black2.session = black.session;
+    server.onMessage(black2.socket,
+        GSON.toJson(Map.of("type", "resume", "gameId", id, "token", room(id).getToken(Side.BLACK))));
+    final long blackShown = black.count("adviceShown");
+    black.open = false; // the connection the page had before is gone
+
+    held.remove().run();
+    assertEquals(blackShown, black.count("adviceShown"));
+    assertEquals(0, black2.count("adviceShown"));
+    open(black2);
+    assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black2.chat("arbiter"));
+  }
+
+  /** Finding 3: a reply on its way does not come back into the opponent's deleted chat. */
+  @Test
+  void aDelayedReplyOfThePauseDoesNotComeBackIntoTheOpponentsDeletedChat() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    advice(black, "adviceDelete", "arbiter", null);
+    held.remove().run();
+    assertEquals(List.of("opponent White: Why?"), shown(black));
+    assertEquals("Answer to: Why?", white.last("adviceAnswer").get("text").getAsString());
+    open(black);
+    assertEquals(List.of(), black.chat("arbiter"));
+  }
+
+  /** Finding 4: two calls in one game - the arbiter is given the opponent's exchange of the current pause only. */
+  @Test
+  void twoCallsInOneGameGiveTheArbiterOnlyTheCurrentPause() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession game = room(id).getSession();
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    final long first = game.getCallPauseId();
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "What happens to me?");
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(game.resumeAfterRestorationDelay());
+    tick(id);
+
+    board = MessageConverter.fromStaticPosition(game.getPositionBeforeTurn());
+    move(white, "WHITE_KNIGHT", "b1", "b3");
+    assertNotEquals(first, game.getCallPauseId());
+    ask(white, "arbiter", "Why again?");
+    assertEquals(List.of("PLAYER: Why?", "ADVISER: Answer to: Why?"), context(asked.get(asked.size() - 1)));
+    ask(black, "arbiter", "And now?");
+    final List<String> blackContext = context(asked.get(asked.size() - 1));
+    assertEquals(List.of("OPPONENT White: Why again?", "OPPONENT_REPLY White: Answer to: Why again?"),
+        blackContext.stream().filter(line -> line.startsWith("OPPONENT")).toList());
+    // The board still shows every exchange heard.
+    open(black);
+    assertEquals(4, black.chat("arbiter").stream().filter(line -> line.startsWith("opponent")).count());
+  }
+
+  /** Finding 4: after a rematch with the colours swapped, nothing of the former game's pause is given. */
+  @Test
+  void afterARematchTheOpponentsExchangeOfTheFormerGameIsNotGiven() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    final GameSession first = room(id).getSession();
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    final long firstPause = first.getCallPauseId();
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    server.onMessage(white.socket, "{\"type\":\"restorePosition\"}");
+    assertTrue(first.resumeAfterRestorationDelay());
+    server.onMessage(black.socket, "{\"type\":\"resign\"}");
+    server.onMessage(white.socket, "{\"type\":\"rematchOffer\"}");
+    server.onMessage(black.socket, "{\"type\":\"rematchOffer\"}");
+    room(id).stopClockTicker();
+    final GameSession second = room(id).getSession();
+    board = MessageConverter.fromStaticPosition(second.getPositionBeforeTurn());
+
+    // The former Black is White now, and makes the illegal move.
+    move(black, "WHITE_KNIGHT", "g1", "g3");
+    assertNotEquals(firstPause, second.getCallPauseId());
+    assertTrue(request(black, "arbiter"));
+    ask(black, "arbiter", "Why?");
+    final AdviceSource.Question asNewWhite = asked.get(asked.size() - 1);
+    assertEquals("White", asNewWhite.game().orElseThrow().askedBy());
+    assertTrue(asNewWhite.earlier().stream().noneMatch(AdviceChats.Message::ofOpponent),
+        asNewWhite.earlier().toString());
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "And me?");
+    final List<String> asNewBlack = context(asked.get(asked.size() - 1));
+    assertEquals(List.of("OPPONENT White: Why?", "OPPONENT_REPLY White: Answer to: Why?"),
+        asNewBlack.stream().filter(line -> line.startsWith("OPPONENT")).toList());
+    assertTrue(asNewBlack.contains("PLAYER: Why?"));
+  }
+
+  private static List<String> context(AdviceSource.Question question) {
+    return question.earlier().stream()
+        .map(m -> m.from() + (m.who() == null ? "" : " " + m.who()) + ": " + m.text()).toList();
+  }
+
+  /** Finding 5: both players ask in one pause with both answers held; each chat keeps the server's order. */
+  @Test
+  void whenBothPlayersAskInAPauseEachChatKeepsTheOrderAndStaysWaiting() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    start(white, black);
+    open(white);
+    open(black);
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertTrue(request(white, "arbiter"));
+    assertTrue(request(black, "arbiter"));
+    ask(white, "arbiter", "A");
+    ask(black, "arbiter", "B");
+    assertEquals(2, held.size());
+    assertTrue(white.types().lastIndexOf("adviceAsked") < white.types().lastIndexOf("adviceShown"));
+    assertTrue(black.types().lastIndexOf("adviceShown") < black.types().lastIndexOf("adviceAsked"));
+    assertEquals("A", white.last("adviceAsked").get("text").getAsString());
+
+    open(white);
+    assertEquals(List.of("player: A", "opponent: B"), white.chat("arbiter"));
+    assertTrue(white.last("adviceSession").getAsJsonObject("waiting").get("arbiter").getAsBoolean());
+    open(black);
+    assertEquals(List.of("opponent: A", "player: B"), black.chat("arbiter"));
+    assertTrue(black.last("adviceSession").getAsJsonObject("waiting").get("arbiter").getAsBoolean());
+    final long whiteAsked = white.count("adviceAsked");
+    ask(white, "arbiter", "A again");
+    assertRefused(white, AdviceHandler.WAIT_FOR_ANSWER, false);
+    assertEquals(whiteAsked, white.count("adviceAsked"));
+
+    held.remove().run();
+    held.remove().run();
+    open(white);
+    assertEquals(List.of("player: A", "opponent: B", "adviser: Answer to: A", "opponent-reply: Answer to: B"),
+        white.chat("arbiter"));
+    assertFalse(white.last("adviceSession").getAsJsonObject("waiting").get("arbiter").getAsBoolean());
+    open(black);
+    assertEquals(List.of("opponent: A", "player: B", "opponent-reply: Answer to: A", "adviser: Answer to: B"),
+        black.chat("arbiter"));
+  }
+
+  /** Finding 6: the opponent asks in the pause while the player uses App advice; it grants the player nothing. */
+  @Test
+  void aPauseExchangeGoesToTheArbiterChatWhileAppAdviceIsInUseAndGrantsNothing() throws Exception {
+    server = server(AdviceSettings.on(), source, held::add);
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    open(white);
+    open(black);
+    assertTrue(request(black, "app"));
+    ask(black, "app", "How do I flip the board?");
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    assertEquals(Side.WHITE, room(id).getSession().getCallPausedAgainst());
+    assertTrue(request(white, "arbiter"));
+    ask(white, "arbiter", "Why?");
+    assertEquals(List.of("opponent White: Why?"), shown(black));
+    assertEquals("arbiter", black.last("adviceShown").get("adviser").getAsString());
+    held.removeLast().run();
+    assertEquals(List.of("opponent White: Why?", "opponent-reply White: Answer to: Why?"), shown(black));
+    held.remove().run();
+    assertEquals("app", black.last("adviceAnswer").get("adviser").getAsString());
+
+    open(black);
+    assertEquals(List.of("opponent: Why?", "opponent-reply: Answer to: Why?"), black.chat("arbiter"));
+    assertEquals(List.of("player: How do I flip the board?", "adviser: Answer to: How do I flip the board?"),
+        black.chat("app"));
+    // Being shown it grants nothing.
+    final int before = asked.size();
+    ask(black, "arbiter", "Is my clock running?");
+    assertRefused(black, AdviceHandler.REQUEST_FIRST, true);
+    assertEquals(before, asked.size());
   }
 }

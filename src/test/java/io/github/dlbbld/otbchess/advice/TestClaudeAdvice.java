@@ -193,9 +193,9 @@ class TestClaudeAdvice {
         Optional.of(new AdviceSource.Game("RECORD", "Black", true, null, "White", ""))));
 
     assertTrue(requests.get(0).user().contains("<earlier_conversation>\n"
-        + "White, the opponent, to the arbiter (heard during a pause): Why?\n"
-        + "Arbiter to White (penalty stated by the application, heard during a pause): This was an offense.\n"
-        + "Arbiter to White (heard during a pause): You touched the pawn on e2 first.\n</earlier_conversation>"),
+        + "White, the opponent, to the arbiter (heard during this pause): Why?\n"
+        + "Arbiter to White (penalty stated by the application, heard during this pause): This was an offense.\n"
+        + "Arbiter to White (heard during this pause): You touched the pawn on e2 first.\n</earlier_conversation>"),
         requests.get(0).user());
   }
 

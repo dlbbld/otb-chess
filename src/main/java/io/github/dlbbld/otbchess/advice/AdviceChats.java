@@ -63,13 +63,19 @@ public final class AdviceChats {
   }
 
   /**
-   * @param who for a message of the opponent's exchange with the arbiter, the opponent as the record names them
-   *            ("White" or "Black"); {@code null} otherwise
+   * @param who     for a message of the opponent's exchange with the arbiter, the opponent as the record names them
+   *                ("White" or "Black"); {@code null} otherwise
+   * @param heardIn for a message of the opponent's exchange, the pause for a call its question was asked in
+   *                ({@code GameSession#getCallPauseId}); 0 otherwise
    */
-  public record Message(From from, String text, String who) {
+  public record Message(From from, String text, String who, long heardIn) {
 
     public Message(From from, String text) {
-      this(from, text, null);
+      this(from, text, null, 0);
+    }
+
+    public Message(From from, String text, String who) {
+      this(from, text, who, 0);
     }
 
     /** @return whether the message belongs to the opponent's exchange with the arbiter, heard during a pause */
@@ -92,6 +98,8 @@ public final class AdviceChats {
     // opponent). Kept apart from the messages: deleting the chat does not erase them.
     private final ConductLadder conduct = new ConductLadder();
     private boolean arbiterEndedConversation;
+    // Deleted for being idle, or to make room: emptied at once, and it keeps nothing added later.
+    private boolean expired;
     // The questions put to the advisers in all. Kept apart from the messages: deleting the chat does not reset it.
     private int questions;
     private long lastUsedMs;
@@ -115,6 +123,9 @@ public final class AdviceChats {
     }
 
     public synchronized void add(Adviser adviser, Message message) {
+      if (expired) {
+        return;
+      }
       final List<Message> conversation = messages.computeIfAbsent(adviser, a -> new ArrayList<>());
       conversation.add(message);
       while (conversation.size() > MAX_MESSAGES) {
@@ -137,6 +148,40 @@ public final class AdviceChats {
         add(adviser, From.ADVISER, answer);
       }
       return true;
+    }
+
+    /**
+     * Adds a message of the opponent's exchange heard in a pause, unless this conversation was deleted since
+     * {@code generation} was read: the opponent's reply on its way does not come back into a deleted chat either.
+     */
+    public synchronized boolean addHeard(Adviser adviser, int generation, Message message) {
+      if (expired || generation(adviser) != generation) {
+        return false;
+      }
+      add(adviser, message);
+      return true;
+    }
+
+    /**
+     * @param pause the pause for a call the question is asked in, or 0 outside one
+     * @return what the adviser is given of the conversation: the visitor's own exchange, and of the opponent's only
+     *         what was said in that pause - nothing of earlier pauses or earlier games
+     */
+    public synchronized List<Message> context(Adviser adviser, long pause) {
+      return messages.getOrDefault(adviser, List.of()).stream()
+          .filter(m -> !m.ofOpponent() || pause != 0 && m.heardIn() == pause).toList();
+    }
+
+    /** The chat is deleted for being idle or to make room: nothing of it is kept, also where it is still referred to. */
+    synchronized void expire() {
+      expired = true;
+      messages.clear();
+      grants.clear();
+      waiting.clear();
+    }
+
+    public synchronized boolean isExpired() {
+      return expired;
     }
 
     /** @return the stages of this visitor's offenses towards the arbiter outside a game */
@@ -221,7 +266,7 @@ public final class AdviceChats {
     this(System::currentTimeMillis, MAX_CHATS);
   }
 
-  AdviceChats(LongSupplier clock, int maxChats) {
+  public AdviceChats(LongSupplier clock, int maxChats) {
     this.clock = clock;
     this.maxChats = maxChats;
   }
@@ -242,8 +287,11 @@ public final class AdviceChats {
       return known;
     }
     while (chats.size() >= maxChats) {
-      chats.values().stream().min(Comparator.comparingLong(Chat::lastUsedMs))
-          .ifPresent(oldest -> chats.remove(oldest.key(), oldest));
+      chats.values().stream().min(Comparator.comparingLong(Chat::lastUsedMs)).ifPresent(oldest -> {
+        if (chats.remove(oldest.key(), oldest)) {
+          oldest.expire();
+        }
+      });
     }
     Chat created;
     do {
@@ -252,16 +300,48 @@ public final class AdviceChats {
     return created;
   }
 
-  /** Deletes the chats that were not used for {@code idleMs}. @return how many */
+  /** Deletes the chats that were not used for {@code idleMs}, and empties them at once. @return how many */
   public int purgeIdle(long idleMs) {
     final long now = clock.getAsLong();
     int purged = 0;
     for (final Chat chat : chats.values()) {
-      if (now - chat.lastUsedMs() >= idleMs && chats.remove(chat.key(), chat)) {
+      final boolean[] gone = { false };
+      // Atomic with keep(): a chat that is just being used is not deleted on the time read before.
+      chats.computeIfPresent(chat.key(), (key, kept) -> {
+        if (kept == chat && now - kept.lastUsedMs() >= idleMs) {
+          gone[0] = true;
+          return null;
+        }
+        return kept;
+      });
+      if (gone[0]) {
+        chat.expire();
         purged++;
       }
     }
     return purged;
+  }
+
+  /** @return whether the chat is still kept - neither deleted for being idle nor to make room - and counts it as used */
+  public boolean keep(Chat chat) {
+    final long now = clock.getAsLong();
+    final boolean[] kept = { false };
+    chats.computeIfPresent(chat.key(), (key, known) -> {
+      if (known == chat) {
+        known.touch(now);
+        kept[0] = true;
+      }
+      return known;
+    });
+    return kept[0];
+  }
+
+  /**
+   * @return the chat, counted as used, while it is kept; else a new, empty chat for the same browser tab - the one an
+   *         open page of that tab now continues in
+   */
+  public Chat renew(Chat chat) {
+    return keep(chat) ? chat : open(null, chat.tab);
   }
 
   public int size() {

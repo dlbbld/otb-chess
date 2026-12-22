@@ -78,7 +78,13 @@ group chat: each player asks in their own chat window, as at any other time.
   arbiter's reply to it - the explanation, a decline, and a penalty stated for it. In the
   opponent's arbiter panel it stands in time order among the opponent's own messages, set apart
   and labelled, for example "White asked the arbiter" and "The arbiter to White". If that panel
-  is closed it opens to show the exchange; it gives no text box by itself.
+  is closed, or shows App advice, it turns to the exchange; it gives no text box by itself, and
+  a draft for App advice is kept. The arbiter's text box opens only on a request.
+- For as long as the clocks are stopped for a call, the arbiter's panel of both players says that
+  the opponent sees what is asked now - also on a grant from before the pause, and after the first
+  question. A draft written while the chat was private is sent only after a second Send, with a
+  notice; a question that the pause overtakes on its way is returned unsent with the same notice,
+  and is neither passed to the arbiter nor judged for conduct (review of 22 December 2026).
 - What counts is the moment of submission: a question submitted during the pause is shown with
   its reply even if the reply arrives after the clocks restart. A question submitted while a clock
   runs stays private, also its reply that arrives during a later pause.
@@ -86,10 +92,14 @@ group chat: each player asks in their own chat window, as at any other time.
   outside the pause. A request without a question, opening or closing the panel and a draft that
   is not sent show nothing.
 - The shown exchanges stay readable on both boards after the pause and survive a reload, as part of
-  each player's chat. **Delete chat** removes them from that player's chat only.
+  each player's chat. **Delete chat** removes them from that player's chat only, and a reply still
+  on its way when the player deletes the chat is not shown in it. A reply goes to the chat that
+  heard its question, also after a reload or a rematch with the colours changed. If that chat has
+  expired, the exchange starts a new one for the tab; being shown an exchange counts as using it.
 - The arbiter is given, besides the asker's own conversation, the other player's exchanges of the
-  same pause, so that it does not contradict what it explained to the opponent and does not repeat
-  it at length.
+  same pause - of the same game, a delayed reply counting for the pause its question was asked in,
+  nothing of earlier pauses or games - so that it does not contradict what it explained to the
+  opponent and does not repeat it at length.
 - Conduct: an offensive message sent in the pause is seen by the opponent as written, as it would
   be heard at the board. The verdict, the count and the official notices stay as in A-013.
 

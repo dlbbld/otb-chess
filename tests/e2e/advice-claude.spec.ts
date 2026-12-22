@@ -184,7 +184,7 @@ test('E-01, E-09: Explain in the pause of a call; both players hear the pause, a
   await expect.poll(() => fake.calls.length).toBe(2);
   // Black's arbiter knows what it told White in this pause.
   expect(fake.last().user).toContain('by Black, while the arbiter has stopped the clocks for a call against White.');
-  expect(fake.last().user).toContain('White, the opponent, to the arbiter (heard during a pause): Please explain this call');
+  expect(fake.last().user).toContain('White, the opponent, to the arbiter (heard during this pause): Please explain this call');
 
   // White restores and the clock restarts on schedule, with the answer still outstanding.
   await clickRestore(white);
@@ -201,6 +201,10 @@ test('E-01, E-09: Explain in the pause of a call; both players hear the pause, a
   await expect(messages(white).nth(5)).toHaveText('Answer to: How do I castle?');
   expect(fake.last().user).toContain('<situation>\nAsked in a running game by White, who has the move and whose clock is'
     + ' running.\n</situation>');
+  // Out of the pause the arbiter is given nothing of what Black asked in it (review of 2026-12-22, finding 4).
+  expect(fake.last().user).not.toContain('the opponent');
+  expect(fake.last().user).not.toContain('What must White do now?');
+  expect(fake.last().user).toContain('Player: Please explain this call');
   await black.waitForTimeout(500);
   await expect(messages(black)).toHaveCount(4);
 
@@ -536,6 +540,185 @@ test('a late verdict stays with the finished game after a rematch', async ({ bro
     await white.locator('#arbiterAdviceBtn').click();
     await expect(textBox(white)).toBeEditable();
   } finally { release(); }
+});
+
+// ===== Review of 2026-12-22 =====
+
+// Finding 3: the review's journey, literally.
+test('a delayed reply of the pause reaches the original opponent after a rematch and a reload', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  await dragPiece(white, 'g1', 'g3');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Illegal move');
+  const release = holdReply();
+  try {
+    await white.locator('#arbiterAdviceBtn').click();
+    await ask(white, 'Why was my move refused?');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await expect(messages(black)).toHaveCount(1);
+    await expect(messages(black).nth(0).locator('.advice-message-label')).toHaveText('White asked the arbiter');
+    await clickRestore(white);
+    await expectGameResumed(white);
+    await resign(white);
+    await expectGameResult(black, '0-1');
+    await white.locator('#rematchBtn').click();
+    await black.locator('#rematchBtn').click();
+    await expect(white.locator('#gameResultPanel')).toBeHidden();
+    await expect(black.locator('#gameResultPanel')).toBeHidden();
+
+    release();
+    await expect(messages(white).last()).toHaveText('Delayed answer.');
+    await expect(messages(black)).toHaveCount(2);
+    await expect(messages(black).nth(1).locator('.advice-message-label')).toHaveText('The arbiter to White');
+    await expect(messages(black).nth(1)).toContainText('Delayed answer.');
+    await expect(white.locator('.advice-message-label', { hasText: 'The arbiter to White' })).toHaveCount(0);
+
+    await black.reload();
+    await expect(black.locator('#arbiterMessage')).toContainText('Reconnected');
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(messages(black)).toHaveCount(2);
+    await expect(messages(black).nth(1).locator('.advice-message-label')).toHaveText('The arbiter to White');
+  } finally { release(); }
+});
+
+test('a delayed reply of the pause does not return to the opponent\'s deleted chat', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  await dragPiece(white, 'g1', 'g3');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Illegal move');
+  const release = holdReply();
+  try {
+    await white.locator('#arbiterAdviceBtn').click();
+    await ask(white, 'Why was my move refused?');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await expect(messages(black)).toHaveCount(1);
+    await black.locator('#adviceDeleteBtn').click();
+    await expect(messages(black)).toHaveCount(0);
+    release();
+    await expect(messages(white).last()).toHaveText('Delayed answer.');
+    await black.waitForTimeout(500);
+    await expect(messages(black)).toHaveCount(0);
+    await black.reload();
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(messages(black)).toHaveCount(0);
+  } finally { release(); }
+});
+
+// Finding 4: two calls in one game.
+test('E-09: the arbiter is given the opponent\'s exchange of the current pause only', async ({ browser }) => {
+  const { white, black } = await startGame(browser);
+  // Pause 1: touch-move against White, explained; Black asks in it.
+  await clickSquare(white, 'e2');
+  await dragPiece(white, 'd2', 'd4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+  await explain(white).click();
+  await expect(messages(white)).toHaveCount(2);
+  await black.locator('#arbiterAdviceBtn').click();
+  await ask(black, 'What must White do now?');
+  await expect(messages(black)).toHaveCount(4);
+  await clickRestore(white);
+  await expectGameResumed(white);
+  await white.evaluate(() => window.scrollTo(0, 0));
+  await dragPiece(white, 'e2', 'e4');
+  await pressClock(white);
+  await expect(white.locator('#arbiterMessage')).toContainText('Move accepted');
+
+  // Pause 2: touch-move against Black.
+  await black.evaluate(() => window.scrollTo(0, 0));
+  await clickSquare(black, 'e7');
+  await dragPiece(black, 'd7', 'd5');
+  await pressClock(black);
+  await expect(black.locator('#arbiterMessage')).toContainText('Touch-move violation');
+  await explain(black).click();
+  await expect.poll(() => fake.last().user).toContain('against Black, the player who asks');
+  expect(fake.last().user).not.toContain('White, the opponent');
+  // Black asked once in each pause.
+  await expect(white.locator('.advice-message-label', { hasText: 'Black asked the arbiter' })).toHaveCount(2);
+
+  await white.locator('#arbiterAdviceBtn').click();
+  await ask(white, 'What happens now?');
+  await expect(messages(white).last()).toHaveText('Answer to: What happens now?');
+  expect(fake.last().user).toContain('Black, the opponent, to the arbiter (heard during this pause): Please explain this call');
+  expect(fake.last().user).not.toContain('What must White do now?');
+  expect(fake.last().user).toContain('Player: Please explain this call');
+
+  // Both boards keep every exchange heard.
+  await black.reload();
+  await black.locator('#arbiterAdviceBtn').click();
+  await expect(black.locator('.advice-message-label', { hasText: 'White asked the arbiter' })).toHaveCount(2);
+});
+
+// Finding 5: the review's journey - both questions of one pause held, then reloads.
+test('both players ask in a pause with both answers delayed: each board keeps the server\'s order and stays waiting over a reload', async ({ browser }) => {
+  let releaseA = () => {};
+  let releaseB = () => {};
+  const gateA = new Promise<void>(resolve => { releaseA = resolve; });
+  const gateB = new Promise<void>(resolve => { releaseB = resolve; });
+  fake.respond(async call => {
+    const message = messageOf(call);
+    await (message === 'Question A of White' ? gateA : gateB);
+    return { conduct: 'NONE', scope: 'ANSWERED', text: `Answer to: ${message}` };
+  });
+  try {
+    const { white, black } = await startGame(browser);
+    await clickSquare(white, 'e2');
+    await dragPiece(white, 'd2', 'd4');
+    await pressClock(white);
+    await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
+    await white.locator('#arbiterAdviceBtn').click();
+    await ask(white, 'Question A of White');
+    await expect.poll(() => fake.calls.length).toBe(1);
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(textBox(black)).toBeEditable();
+    await ask(black, 'Question B of Black');
+    await expect.poll(() => fake.calls.length).toBe(2);
+
+    const expectWaiting = async () => {
+      await expect(messages(white)).toHaveCount(3);
+      await expect(messages(white).nth(0)).toHaveText('Question A of White');
+      await expect(messages(white).nth(1).locator('.advice-message-label')).toHaveText('Black asked the arbiter');
+      await expect(messages(white).nth(2)).toHaveText('Waiting for the answer…');
+      await expect(textBox(white)).toBeDisabled();
+      await expect(messages(black)).toHaveCount(3);
+      await expect(messages(black).nth(0).locator('.advice-message-label')).toHaveText('White asked the arbiter');
+      await expect(messages(black).nth(1)).toHaveText('Question B of Black');
+      await expect(messages(black).nth(2)).toHaveText('Waiting for the answer…');
+      await expect(textBox(black)).toBeDisabled();
+    };
+    await expectWaiting();
+    await white.reload();
+    await white.locator('#arbiterAdviceBtn').click();
+    await black.reload();
+    await expect(black.locator('#arbiterMessage')).toContainText('Reconnected');
+    await black.locator('#arbiterAdviceBtn').click();
+    await expectWaiting();
+    await expect(notice(white)).not.toHaveText('Please wait for the answer to your last question.');
+
+    releaseA();
+    await expect(messages(white)).toHaveCount(3);
+    await expect(messages(white).nth(2)).toHaveText('Answer to: Question A of White');
+    await expect(messages(black)).toHaveCount(4);
+    await expect(messages(black).nth(2).locator('.advice-message-label')).toHaveText('The arbiter to White');
+    await expect(messages(black).nth(3)).toHaveText('Waiting for the answer…');
+    releaseB();
+    await expect(messages(white)).toHaveCount(4);
+    await expect(messages(white).nth(3).locator('.advice-message-label')).toHaveText('The arbiter to Black');
+    await expect(messages(black)).toHaveCount(4);
+    await expect(messages(black).nth(3)).toHaveText('Answer to: Question B of Black');
+
+    // What each board shows live is what the server keeps.
+    const live = [await messages(white).allTextContents(), await messages(black).allTextContents()];
+    await white.reload();
+    await white.locator('#arbiterAdviceBtn').click();
+    await black.reload();
+    await black.locator('#arbiterAdviceBtn').click();
+    await expect(messages(white)).toHaveText(live[0]);
+    await expect(messages(black)).toHaveText(live[1]);
+  } finally {
+    releaseA();
+    releaseB();
+  }
 });
 
 test('a slow provider cannot extend the user-facing deadline with a retry', async ({ browser }) => {

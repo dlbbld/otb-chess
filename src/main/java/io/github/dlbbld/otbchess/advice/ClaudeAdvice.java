@@ -134,11 +134,12 @@ public final class ClaudeAdvice implements AdviceSource {
           case PLAYER -> "Player";
           case ADVISER -> adviser;
           case PENALTY -> "Arbiter (penalty stated by the application)";
-          // The opponent's exchange with the arbiter, heard by this player at the board during a pause.
-          case OPPONENT -> message.who() + ", the opponent, to the arbiter (heard during a pause)";
-          case OPPONENT_REPLY -> "Arbiter to " + message.who() + " (heard during a pause)";
+          // The opponent's exchange with the arbiter, heard by this player at the board in this pause: the handler
+          // gives nothing of earlier pauses or games.
+          case OPPONENT -> message.who() + ", the opponent, to the arbiter (heard during this pause)";
+          case OPPONENT_REPLY -> "Arbiter to " + message.who() + " (heard during this pause)";
           case OPPONENT_PENALTY -> "Arbiter to " + message.who()
-              + " (penalty stated by the application, heard during a pause)";
+              + " (penalty stated by the application, heard during this pause)";
         }).append(": ").append(clean(message.text())).append('\n');
       }
       out.append("</earlier_conversation>\n\n");

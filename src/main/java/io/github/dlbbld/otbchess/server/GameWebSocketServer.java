@@ -351,6 +351,10 @@ public class GameWebSocketServer extends WebSocketServer {
           recordViolation(conn);
         }
       }
+      // A move, a press or a restoration may have stopped the clocks for a call, or started them again: the arbiter is
+      // then heard by the opponent, or private again, and both pages say so.
+      final String gameId = playerGameMap.get(conn);
+      advice.announceAudience(gameId == null ? null : gameRooms.get(gameId));
     } catch (final Exception e) {
       sendInternalError(conn, e, "onMessage");
     }
@@ -410,7 +414,9 @@ public class GameWebSocketServer extends WebSocketServer {
     maintenance.scheduleAtFixedRate(this::reapAbandonedRooms, 5, 5, TimeUnit.MINUTES);
     maintenance.scheduleAtFixedRate(usageLog::purgeExpired, 0, 6, TimeUnit.HOURS);
     // Data protection: an advice chat nobody used for the idle time is deleted.
-    maintenance.scheduleAtFixedRate(advice::purgeIdleChats, 1, 1, TimeUnit.MINUTES);
+    // How often the idle advice chats are looked for; shorter in the tests.
+    final long purgeMs = Math.max(100, OtbChessServer.envLong("OTB_ADVICE_PURGE_MS", TimeUnit.MINUTES.toMillis(1)));
+    maintenance.scheduleAtFixedRate(advice::purgeIdleChats, purgeMs, purgeMs, TimeUnit.MILLISECONDS);
   }
 
   /**
@@ -2384,6 +2390,8 @@ public class GameWebSocketServer extends WebSocketServer {
 
   private void tickClock(GameRoom room) {
     try {
+      // A clock the arbiter restarts by itself ends a pause for a call: the arbiter is private again.
+      advice.announceAudience(room);
       if (room.getSession().getState() != GameState.IN_PROGRESS) {
         return;
       }

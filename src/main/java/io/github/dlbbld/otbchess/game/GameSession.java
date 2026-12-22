@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.github.dlbbld.ashlarchess.adjudication.AdjudicationResult;
 import io.github.dlbbld.ashlarchess.adjudication.Adjudicator;
@@ -1343,7 +1344,9 @@ public class GameSession {
   private Side wrongClockPressPausedFor;
   private long wrongClockPauseId;
   // The pause the arbiter made for a call: the player the call was against, while the clocks stay stopped for it.
-  // That player may have the call explained during the pause (E-006). Every such pause has a number of its own.
+  // That player may have the call explained during the pause (E-006). Every such pause has a number of its own, which
+  // no other pause of any game on this server has: what was said in it is told apart from earlier pauses and games.
+  private static final AtomicLong CALL_PAUSES = new AtomicLong();
   private Side callPausedAgainst;
   private long callPauseId;
   // The pause after a clock press without a move (FIDE 7.5.3) in a game that resumes by itself: the arbiter has
@@ -1696,7 +1699,7 @@ public class GameSession {
   private void stopClockForCall(Side against) {
     clock.stopClock();
     callPausedAgainst = against;
-    callPauseId++;
+    callPauseId = CALL_PAUSES.incrementAndGet();
   }
 
   /** Starts a clock: a pause the arbiter made for a call is over. */
@@ -1715,7 +1718,10 @@ public class GameSession {
         : Side.NONE;
   }
 
-  /** @return the number of the latest pause the arbiter made for a call; a new call makes a new pause */
+  /**
+   * @return the number of the latest pause the arbiter made for a call - a number no other pause of any game on this
+   *         server has; a new call makes a new pause
+   */
   public synchronized long getCallPauseId() {
     return callPauseId;
   }

@@ -346,6 +346,7 @@ Without it the arbiter answers from the model's own knowledge of the Laws, and t
 | `OTB_ADVICE_PRICE_INPUT`, `_OUTPUT`, `_CACHE_READ`, `_CACHE_WRITE` | by model | US dollars per million tokens, for a model whose prices the application does not know (it knows `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2` and `claude-haiku-5-5`, whose prices are higher for a prompt over 100,000 tokens). Each one set here holds for every length of prompt; one not set, or not a valid number, keeps the known price, including Haiku's higher prices for a long prompt. |
 | `OTB_ADVICE_MAX_QUESTION_CHARS` | `1000` | The longest question. |
 | `OTB_ADVICE_IDLE_MS` | `1800000` | After how long without use a chat is deleted. |
+| `OTB_ADVICE_PURGE_MS` | `60000` | How often chats without use are looked for; the tests shorten it. |
 
 At the start the log (`app.log`) names the model, the limit, what was spent today and the size of
 the documents - never the key:

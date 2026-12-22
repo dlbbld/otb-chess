@@ -167,7 +167,7 @@ class TestGameSession {
     // A call made in the middle of a move - an opponent's piece moved - is a new pause against that player.
     session.recordEvent(Side.WHITE, BoardEvent.dragMove(Square.E7, Square.E5, Piece.BLACK_PAWN, 2));
     assertEquals(Side.WHITE, session.getCallPausedAgainst());
-    assertEquals(pause + 1, session.getCallPauseId());
+    assertTrue(session.getCallPauseId() > pause);
 
     // After the game there is no pause.
     session.resign(Side.WHITE);

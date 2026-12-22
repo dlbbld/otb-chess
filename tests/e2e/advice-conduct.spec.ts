@@ -115,6 +115,8 @@ test('L-12: offenses in the opponent\'s time and in a pause count; only the paus
   await pressClock(white);
   await expect(white.locator('#arbiterMessage')).toContainText('Touch-move violation');
 
+  // Black's page shows that White now hears (otherwise the question would come back unsent).
+  await expect(black.locator('#adviceAudience')).toBeVisible();
   // Black's second offense, in the pause: the warning - and White, at the board, hears it as written.
   await say(black, '[conduct:moderate] You are useless.');
   await expect(penalties(black)).toHaveText([NOTICE, WARNING]);

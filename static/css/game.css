@@ -1089,6 +1089,23 @@ body:has(.game-layout) {
   line-height: 1.4;
 }
 
+/* For as long as the clocks are stopped for a call: the opponent hears what is asked of the arbiter. A
+   lasting state, not an answer to something just done. */
+.advice-audience {
+  padding: 6px 8px;
+  background: #e8f0fb;
+  border-left: 3px solid #4a76b8;
+  border-radius: 4px;
+  color: #1f3b63;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* A question on its way, until the server has put it into the chat. */
+.advice-message.sending {
+  opacity: 0.7;
+}
+
 .advice-form {
   display: flex;
   align-items: flex-end;

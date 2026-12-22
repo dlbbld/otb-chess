@@ -42,7 +42,8 @@ public interface AdviceSource {
   /**
    * @param adviser who is asked
    * @param text    the question
-   * @param earlier the conversation with this adviser before the question, oldest first
+   * @param earlier the conversation with this adviser before the question, oldest first; of the opponent's exchange
+   *                with the arbiter only what was said in the current pause for a call
    * @param game    for the arbiter in or after a game: the game; empty on the start screen and for the app adviser
    */
   record Question(Adviser adviser, String text, List<AdviceChats.Message> earlier, Optional<Game> game) {

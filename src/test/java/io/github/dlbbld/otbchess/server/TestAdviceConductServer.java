@@ -75,13 +75,27 @@ class TestAdviceConductServer {
     final List<JsonObject> messages = new CopyOnWriteArrayList<>();
     /** The key of the advice chat, as the page keeps it for the browser tab. */
     String session;
+    /** Whether the page shows that the opponent hears the arbiter now, from what it is sent (as OtbAdvice keeps it). */
+    boolean shared;
     final WebSocket socket = (WebSocket) Proxy.newProxyInstance(WebSocket.class.getClassLoader(),
         new Class<?>[] { WebSocket.class }, (proxy, method, args) -> switch (method.getName()) {
           case "send" -> {
             final JsonObject message = JsonParser.parseString((String) args[0]).getAsJsonObject();
             messages.add(message);
-            if (message.get("type").getAsString().equals("adviceSession")) {
-              session = message.get("session").getAsString();
+            switch (message.get("type").getAsString()) {
+              case "adviceSession" -> {
+                session = message.get("session").getAsString();
+                shared = message.has("shared") && message.get("shared").getAsBoolean();
+              }
+              case "adviceAudience" -> shared = message.get("shared").getAsBoolean();
+              case "adviceRequestResult" -> {
+                if (message.get("granted").getAsBoolean()) {
+                  shared = message.has("pausedForCall") && message.get("pausedForCall").getAsBoolean();
+                }
+              }
+              default -> {
+                // nothing the page keeps
+              }
             }
             yield null;
           }
@@ -132,10 +146,17 @@ class TestAdviceConductServer {
   // ===== What the page sends =====
 
   private void advice(Client client, String type, String adviser, String text) {
+    advice(client, type, adviser, text, client.shared);
+  }
+
+  private void advice(Client client, String type, String adviser, String text, boolean shared) {
     final JsonObject message = new JsonObject();
     message.addProperty("type", type);
     if (client.session != null) {
       message.addProperty("session", client.session);
+    }
+    if ("adviceAsk".equals(type) && "arbiter".equals(adviser)) {
+      message.addProperty("shared", shared);
     }
     if (adviser != null) {
       message.addProperty("adviser", adviser);
@@ -251,7 +272,7 @@ class TestAdviceConductServer {
     assertEquals(null, text(lost)); // nothing more is answered
     assertTrue(lost.get("closed").getAsBoolean());
     // The offender reads the penalty in the chat, then both get the final clocks and the result.
-    assertEquals(List.of("adviceAnswer", "clockUpdate", "gameEnded"), white.typesSince(whiteBefore));
+    assertEquals(List.of("adviceAsked", "adviceAnswer", "clockUpdate", "gameEnded"), white.typesSince(whiteBefore));
     assertEquals(List.of("clockUpdate", "gameEnded"), black.typesSince(blackBefore));
     for (final Client client : new Client[] { white, black }) {
       final JsonObject ended = client.last("gameEnded");
@@ -610,5 +631,20 @@ class TestAdviceConductServer {
     assertEquals(NOTICE, penalty(notice));
     assertEquals(null, text(notice));
     assertEquals(0, room(id).getSession().getConductOffenses(Side.WHITE));
+  }
+
+  /** Review of 2026-12-22: a message that the pause overtook on its way never reached the arbiter - no offense. */
+  @Test
+  void anInsultThePauseOvertakesOnItsWayIsReturnedUnsentAndIsNoOffense() throws Exception {
+    final var white = new Client();
+    final var black = new Client();
+    final String id = start(white, black);
+    assertTrue(request(black));
+    move(white, "WHITE_KNIGHT", "g1", "g3");
+    advice(black, "adviceAsk", "arbiter", "[conduct:moderate] You are useless.", false);
+    assertEquals("adviceRefused", black.last().get("type").getAsString());
+    assertEquals(AdviceHandler.NOW_SHARED, black.last().get("message").getAsString());
+    assertEquals(0, room(id).getSession().getConductOffenses(Side.BLACK));
+    assertEquals(List.of(), white.infos());
   }
 }

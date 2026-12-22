@@ -135,6 +135,26 @@ Q1-Q19: `docs/e-006-advice-test-cases.md`. Advice is off unless the server has `
 - [x] Checked Q26 with the real model in the trial of 2026-12-21 (Opus, twice): S-20 and E-10 as ruled.
 - [x] Windows validation of the advisers with Java tests and Chromium against the local test provider.
 - [x] Reviewed `advice` at `8d916b9` and all 57 recorded Opus cases. See the [review and suggested regression tests](docs/e-006-advice-review-8d916b9.md).
+- [x] Fixed the review's findings (2026-12-23), each with Java and Playwright tests replaying its journey:
+  1. the pause audience: both pages are told when the arbiter is heard (`adviceAudience`), the panel says so
+     for the whole pause, a private draft needs a second Send, and a question the pause overtakes on its way
+     is returned unsent (G-14, G-15);
+  2. an expired chat is emptied at once, a pause exchange for an expired chat starts a new one for the tab,
+     and being shown an exchange counts as use (G-17; `OTB_ADVICE_PURGE_MS` for the tests);
+  3. a delayed reply goes to the chat that heard its question - after a reload or a rematch too - and not
+     into one deleted since (G-18; the owner may still rule otherwise on the deletion);
+  4. the arbiter is given the opponent's exchange of the current pause only; pause numbers are unique on the
+     server (G-19);
+  5. the server confirms each question (`adviceAsked`), so both boards keep its order, and waiting is
+     restored from the server, whoever spoke last (G-20);
+  6. an exchange of the pause turns a panel showing App advice to the arbiter, without a text box, keeping
+     the App draft (G-16);
+  7. each owner's price replaces only its own kind, so Haiku's long-prompt prices stay;
+  8. the specification and the prompts: Q25 in the specification; no offer after any decline (S-08, S-09);
+     the answer review's points on en passant, threefold claims, reports from the chat, S-16 and S-20; the
+     case labels of the start screen and E-13 asked after White's explanation.
+- [ ] Ask the real model again on the cases the prompt changes touch (S-02, S-06, S-08, S-09, S-15, S-16,
+  S-17, S-20, C-09, C-15 in game, E-13): owner's approval needed.
 
 - [x] Advice branch review fixes: isolate test credentials and each tab's chat, keep draw-claim input out of
   the arbiter's record, record manual restoration movements, and restore the last explainable call. Deliver
