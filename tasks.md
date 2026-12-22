@@ -134,8 +134,17 @@ merged `fixes-and-improvements`.
   launcher spec); `TouchMoveOracle` 33,793 trials, no mismatch; `RuleFuzzer` with centred pieces 20,000 games,
   in the comparison 10,000 games (4,113,213 messages) and with free placement 30,000 games, no finding. Not
   run on Windows.
+- [x] Review the revised placement rules on Windows at `2bb7839` (2026-12-22).
+  The [follow-up review](docs/e-005-placement-review.md) gives two-player reproductions and regression checks.
+- [ ] Address the two game-result findings in the follow-up review (1–2). Keep a requested R1 correction
+  exempt until the piece is inside, and enforce handling and knock-off calls while the board remains usable.
+- [ ] Address findings 3–5. Respect compulsory captures in the R2 choices, wait for missing pieces during
+  manual restoration and explain repeated calls for the same knocked-off piece.
+- [ ] Address findings 6–7. Preserve the claim input after a cancelled spare and clear the opponent's
+  floating piece at game end and on rematch.
 - [ ] Owner checks the details the plan decided (listed in E-005, *Left to the plan*).
-- [ ] Windows: the full suites and a manual test through `start.bat` before the release.
+- [x] Windows full suites at `2bb7839` (2026-12-22). All 712 Java tests and 359 Playwright tests passed.
+- [ ] Windows manual test through `start.bat` before the release.
 
 ## 0.5.1 — Quick Restart
 
