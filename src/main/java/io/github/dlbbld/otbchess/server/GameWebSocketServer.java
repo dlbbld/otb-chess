@@ -771,8 +771,11 @@ public class GameWebSocketServer extends WebSocketServer {
     }
 
     // With J'adoube said, the piece of the board that is picked up next is adjusted, not handled. A piece from the
-    // side is handled as in every game, and J'adoube stays said.
-    if (fromSidePiece == null && (!pickedUp || pickedUpForAdjustment) && session.useJadoube(side)) {
+    // side is handled as in every game, and J'adoube stays said. A piece taken in hand for an adjustment is adjusted
+    // also when the opponent has stopped the clock meanwhile by pressing it, which ends a J'adoube not used yet.
+    final boolean adjusts = fromSidePiece == null && (!pickedUp || pickedUpForAdjustment)
+        && (session.useJadoube(side) || pickedUp && !session.isWaitingForRestoration());
+    if (adjusts) {
       adjustPiece(conn, room, side, id, x, y);
       return;
     }

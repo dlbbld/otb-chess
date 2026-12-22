@@ -649,7 +649,16 @@ test('a spare that never stood on a square is no touch: the arbiter asks for the
   await white.mouse.down();
   await white.mouse.move(2, 2, { steps: 5 });
   await white.mouse.up();
-  await white.locator('#claimFiftyMoveWithMoveBtn').click();
+  // Two clicks before the first answer: both are answered, and the input stays open.
+  await white.evaluate(() => {
+    const button = document.getElementById('claimFiftyMoveWithMoveBtn')!;
+    button.click();
+    button.click();
+    (window as any).answers = 0;
+    (window as any).game.ws.on('pgn', () => { (window as any).answers++; });
+  });
+  await white.evaluate(() => (window as any).game.ws.sendRequestPgn());
+  await expect.poll(() => white.evaluate(() => (window as any).answers)).toBe(1); // after both answers
   await expect(white.locator('#sanInputPanel')).toBeVisible();
   await white.locator('#sanInput').fill('Rd1');
   await white.locator('#submitClaimMoveBtn').click();

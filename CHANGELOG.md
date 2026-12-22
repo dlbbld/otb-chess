@@ -25,14 +25,16 @@ a piece without touching it. The changes have Java tests and browser tests of th
 - **The arbiter's call for a piece between squares.** At the clock press the move is not made.
   The arbiter stops the clock, names the squares the piece may be placed on, and restarts the
   clock; the player places the piece on their own time. He names every free square and does not
-  say which gives a legal move: a wrong choice is an illegal move. Each such clock press counts:
+  say which gives a legal move: a wrong choice is an illegal move. Only when a capture is owed he
+  names its square alone. Each such clock press counts:
   a call, a call with a warning, the loss of the game.
 - **The arbiter's call for a piece over the line.** The move is made, but the turn does not pass
   until every piece stands inside its square: "Your pawn is on e4. Place it inside the square."
   The player corrects it on their own time, without J'adoube. A ladder of five.
 - **A piece knocked off.** Two pieces never stand on each other's foot. A piece set down over
   the foot of another one knocks it off: it goes to the side, is not captured, and the arbiter
-  asks at once for it to be put back. A ladder of five.
+  asks at once for it to be put back, and again at every clock press until it is back. A ladder
+  of five.
 - **Blue circles** on both boards for the squares such a piece has to be placed on.
 - **J'adoube.** A button in the row of game actions. In the own time both players read
   "White: J'adoube.", and the next piece picked up, an own one or one of the opponent, is
@@ -58,6 +60,14 @@ a piece without touching it. The changes have Java tests and browser tests of th
   taken all the way off the board. Set down between squares it is still on the board, and the
   arbiter says so at once to both players.
 - **The version below the board** shows `beta` between releases.
+
+### Fixed
+
+- **A spare piece taken in the hand and put down beside the board again** no longer takes away the
+  right to claim a draw with a move: the page asks for the move, as it should.
+- **The end of a game with a piece in a hand.** When the third moved piece of the opponent lost the
+  game, the opponent's board showed that piece hanging in the air, also in the rematch. The last
+  release is now shown on both boards, and no piece is left in a hand.
 
 ### Known limits
 

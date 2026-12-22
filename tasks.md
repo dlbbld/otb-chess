@@ -136,12 +136,23 @@ merged `fixes-and-improvements`.
   run on Windows.
 - [x] Review the revised placement rules on Windows at `2bb7839` (2026-12-22).
   The [follow-up review](docs/e-005-placement-review.md) gives two-player reproductions and regression checks.
-- [ ] Address the two game-result findings in the follow-up review (1–2). Keep a requested R1 correction
+- [x] Address the two game-result findings in the follow-up review (1–2). Keep a requested R1 correction
   exempt until the piece is inside, and enforce handling and knock-off calls while the board remains usable.
-- [ ] Address findings 3–5. Respect compulsory captures in the R2 choices, wait for missing pieces during
+- [x] Address findings 3–5. Respect compulsory captures in the R2 choices, wait for missing pieces during
   manual restoration and explain repeated calls for the same knocked-off piece.
-- [ ] Address findings 6–7. Preserve the claim input after a cancelled spare and clear the opponent's
+- [x] Address findings 6–7. Preserve the claim input after a cancelled spare and clear the opponent's
   floating piece at game end and on rematch.
+  All seven were reproduced and fixed (2026-12-22), each with a Java test where the server decides and a
+  browser journey (`placement-calls.spec.ts`, `claims.spec.ts`, `opponent-piece.spec.ts`,
+  `jadoube.spec.ts`). A review of the fixes found three more points, also fixed with tests: a piece in the
+  hand for an adjustment with J'adoube when the opponent presses the player's clock, a piece shown twice on
+  returning to a finished game with centred pieces, and a double click on the claim with a move.
+  Verification on macOS at this state: `mvn -o test` runs 731 Java tests, 0 failures, 4 skipped (the
+  Windows-only launcher tests); `CI=1 npx playwright test --retries=0`: 379 passed, 1 skipped (the Windows
+  launcher spec); `TouchMoveOracle` 33,793 trials, no mismatch; `RuleFuzzer` with centred pieces 10,000 games,
+  in the comparison 5,000 and with free placement 20,000, no finding. Not run on Windows.
+- [x] Document that a move which ends the game ends it also when it knocks a piece off (listed in E-005,
+  *Left to the plan*, for the owner to check).
 - [ ] Owner checks the details the plan decided (listed in E-005, *Left to the plan*).
 - [x] Windows full suites at `2bb7839` (2026-12-22). All 712 Java tests and 359 Playwright tests passed.
 - [ ] Windows manual test through `start.bat` before the release.

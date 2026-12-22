@@ -26,6 +26,8 @@ class Game {
     this.jadoubePending = false;
     this.adjustmentUnconfirmed = false;
     this.pendingClaimWithMoveType = null;
+    // Claims with a move sent without asking for the move, not answered yet (see beginClaimWithMove).
+    this.claimsSentWithoutMove = [];
     this.gameActive = false;
     this.sideAreaPieces = [];
     this.draggedSidePieceIndex = -1;
@@ -396,6 +398,7 @@ class Game {
       this.board.setMarks([]);
       // What the opponent held when the connection dropped was let go meanwhile, or is told again.
       this.board.clearOpponentDragVisuals();
+      this.claimsSentWithoutMove = []; // an answer that was lost with the connection does not come any more
       const changedSeat = this.side !== data.side;
       this.gameId = data.gameId;
       this.side = data.side;
@@ -777,10 +780,11 @@ class Game {
     });
 
     this.ws.on('drawClaimResult', (data) => {
-      const claimWithoutMove = this.claimSentWithoutMove;
-      this.claimSentWithoutMove = null;
+      const claimWithoutMove = this.claimsSentWithoutMove.shift();
       this.showArbiterMessage(data.message, data.invalidMove || data.wrongTime || data.repeatClaim ? 'error' : null);
-      if (data.invalidMove) {
+      if (data.invalidMove && claimWithoutMove && this.pendingClaimWithMoveType === claimWithoutMove.type) {
+        // The second click of a double click: the move is asked for already.
+      } else if (data.invalidMove) {
         // No legal intended move was presented, so the draw claim is not considered. Return
         // the player to normal move play instead of keeping them in a SAN correction loop.
         this.claimMadeThisTurn = false;
@@ -841,6 +845,7 @@ class Game {
     // adjudicated as abandoned): the server gives no seat back, but says how the game ended. Show
     // the board as it stood, the final times and the result; nothing on the page acts any more.
     this.ws.on('resumeEnded', (data) => {
+      this.board.clearHands(); // before the final position is shown, which has every piece where it lies
       this.gameId = data.gameId;
       this.side = data.side;
       this.board.setMarks([]);
@@ -1499,7 +1504,7 @@ class Game {
       // Procedural fault (wrong time / after touching a piece / repeat on the same move): no
       // SAN prompt — the claim is rejected regardless of any move — send it straight to the
       // arbiter so the escalation can play out.
-      this.claimSentWithoutMove = { type: claimType, label: label };
+      this.claimsSentWithoutMove.push({ type: claimType, label: label });
       this.ws.sendClaimDraw(claimType);
       return;
     }
@@ -1520,7 +1525,6 @@ class Game {
   resetClaimUiForNewTurn() {
     this.claimMadeThisTurn = false;
     this.touchedThisTurn = false;
-    this.claimSentWithoutMove = null;
     this.adjustmentUnconfirmed = false;
     this.pendingClaimWithMoveType = null;
     this.hideSanInput();

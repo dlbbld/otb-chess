@@ -139,3 +139,36 @@ for (const free of [true, false]) {
     }
   });
 }
+
+for (const free of [true, false]) {
+  test(`a player who comes back to a finished game sees every piece once (${
+    free ? 'free placement' : 'centred pieces'})`, async ({ browser }) => {
+    // Black's connection breaks while White holds the pawn; White lets it go on e4 and resigns.
+    game = await startTwoPlayerGame(browser, { free });
+    const { white, black } = game;
+    const e2 = (await white.locator('#board .square[data-square="e2"]').boundingBox())!;
+    await white.mouse.move(e2.x + e2.width / 2, e2.y + e2.height / 2);
+    await white.mouse.down();
+    await white.mouse.move(e2.x + e2.width / 2, e2.y - e2.height * 1.5, { steps: 5 });
+    await expect(inTheAir(black)).toBeVisible();
+    await black.evaluate(() => {
+      const ws = (window as any).game.ws;
+      ws.shouldReconnect = false;
+      ws.ws.close();
+    });
+    await white.mouse.up();
+    await expectPiece(white, 'e4', 'WHITE_PAWN');
+    await resign(white);
+    await expectGameResult(white, '0-1');
+    await black.evaluate(() => {
+      const ws = (window as any).game.ws;
+      ws.shouldReconnect = true;
+      ws._open(null, null, true);
+    });
+    await expectGameResult(black, '0-1');
+    await expectPiece(black, 'e4', 'WHITE_PAWN');
+    await expectEmpty(black, 'e2');
+    await expect(drawnPieces(black)).toHaveCount(32);
+    await expect(inTheAir(black)).toHaveCount(0);
+  });
+}

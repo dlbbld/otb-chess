@@ -319,3 +319,22 @@ test('a page that lost its connection while J\'adoube was said has its button ba
     await expect(jadoube(black)).toBeEnabled();
     await expectSamePlacements(white, black);
   });
+
+test('a piece in the hand for an adjustment is adjusted although the opponent presses the player\'s clock',
+  async ({ browser }) => {
+    game = await startTwoPlayerGame(browser);
+    const { white, black } = game;
+    await dragFree(white, 'e2', 'e4', { dx: 0.2 });
+    await jadoube(white).click();
+    await expect(info(black)).toHaveText("White: J'adoube.");
+    await carry(white, freePiece(white, 'e4'), await pointOn(white, 'e4'));
+    await black.locator('#topClockBtn').click();
+    await expect(white.locator('#chessClock')).toHaveClass(/paused/);
+    await white.mouse.up();
+    await expect(white.locator('#chessClock')).not.toHaveClass(/paused/, { timeout: 15_000 });
+    await expect(arbiter(white)).not.toContainText('You cannot adjust');
+    expect(Math.abs((await placementOn(white, 'e4')).x - (4 * 1024 + 512))).toBeLessThan(40);
+    await expectSamePlacements(white, black);
+    await pressClock(white);
+    await expect(arbiter(white)).toHaveText("Move accepted. Opponent's turn.");
+  });

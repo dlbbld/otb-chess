@@ -51,6 +51,8 @@ tests/e2e/
   board-rim.spec.ts      # E-005: the border of the board, the coordinates on it, a piece let go on it
   placement-calls.spec.ts # E-005, change of 2026-12-21: a piece over the line, the named squares, a piece
                          # handled after the move, a piece knocked off, J'adoube in a pause
+  opponent-piece.spec.ts # A-007: moving an opponent's piece; what both boards show when a game ends with a
+                         # release or with a piece in a hand, and in the rematch
 ```
 
 The suite runs as two projects. `chromium` is what the players get: free placement of the pieces

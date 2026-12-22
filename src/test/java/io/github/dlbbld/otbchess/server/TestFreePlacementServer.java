@@ -1584,5 +1584,34 @@ class TestFreePlacementServer {
     assertEquals(GameResultType.CHECKMATE, room.getSession().getResult().type());
     assertEquals(0, white.count(CALL), white.types().toString());
     assertEquals(0, room.getSession().getPlacementLadderCount(PlacementLadder.KNOCKED_OFF, Side.WHITE));
+    for (final Client client : List.of(white, black)) {
+      assertEquals(5, client.last("placementsSync").getAsJsonArray("placements").size(),
+          "the final position is complete on both boards");
+    }
+  }
+
+  @Test
+  void aPieceInTheHandForAnAdjustmentIsAdjustedAlsoWhenTheOpponentStopsTheClock() throws Exception {
+    // J'adoube was said and the pawn is in White's hand; Black's own fault must not cost White anything.
+    start(createMessage());
+    setLong("wrongClockPauseMs", 30);
+    releaseOn(white, "e2", "e4", 200, 0);
+    final int pawn = idOn("e4");
+    for (final int dx : new int[] { 280, 0 }) {
+      send(white, "jadoube");
+      pickUp(white, pawn);
+      send(black, "opponentClockPressed");
+      assertFalse(room.getSession().isJadoubeArmed(), "a J'adoube that is not used ends with the pause");
+      release(white, pawn, x("e4") + dx, y("e4"));
+      assertEquals(0, white.count(CALL), white.types().toString());
+      assertEquals(x("e4") + (dx == 0 ? 0 : 200), piece(pawn).x(), "worse placed it is put back, nearer it stays");
+      await("the clock restarts", () -> clockRunsFor() == Side.WHITE);
+    }
+    assertEquals(1, white.count("adjustmentUndone"));
+    assertEquals(0, room.getSession().getAdjustedWithoutJadoubeCount(Side.WHITE));
+    // One J'adoube, one piece: the next pickup is no adjustment.
+    pickUp(white, pawn);
+    release(white, pawn, x("e4"), y("e4"));
+    assertTrue(white.lastMessage(CALL).startsWith("You cannot touch pieces without saying J'adoube."));
   }
 }
