@@ -77,15 +77,14 @@ final class AdviceSetup {
 
     final AdviceBudget.Prices listed = AdviceBudget.Prices.of(model.model());
     final AdviceBudget.Prices known = model.keepAnHour() ? listed.keptAnHour() : listed;
-    // The owner's prices, where given, hold for every length of prompt; the known ones may differ for a long prompt.
-    final boolean ownPrices = List.of("OTB_ADVICE_PRICE_INPUT", "OTB_ADVICE_PRICE_OUTPUT",
-        "OTB_ADVICE_PRICE_CACHE_READ", "OTB_ADVICE_PRICE_CACHE_WRITE").stream()
-        .anyMatch(name -> text(env, name, null) != null);
-    final AdviceBudget.Prices prices = !ownPrices ? known
-        : new AdviceBudget.Prices(number(env, "OTB_ADVICE_PRICE_INPUT", known.input()),
-            number(env, "OTB_ADVICE_PRICE_OUTPUT", known.output()),
-            number(env, "OTB_ADVICE_PRICE_CACHE_READ", known.cacheRead()),
-            number(env, "OTB_ADVICE_PRICE_CACHE_WRITE", known.cacheWrite()));
+    // Each price the owner gives holds for every length of prompt; the others keep the known ones, which may differ
+    // for a long prompt. A value that is not a valid number is no price of the owner's.
+    final Double ownInput = price(env, "OTB_ADVICE_PRICE_INPUT");
+    final Double ownOutput = price(env, "OTB_ADVICE_PRICE_OUTPUT");
+    final Double ownCacheRead = price(env, "OTB_ADVICE_PRICE_CACHE_READ");
+    final Double ownCacheWrite = price(env, "OTB_ADVICE_PRICE_CACHE_WRITE");
+    final AdviceBudget.Prices prices = known.withOwn(ownInput, ownOutput, ownCacheRead, ownCacheWrite);
+    final boolean ownPrices = ownInput != null && ownOutput != null && ownCacheRead != null && ownCacheWrite != null;
     if (!AdviceBudget.Prices.isKnown(model.model()) && !ownPrices) {
       System.err.println("[advice] no prices are known for the model " + model.model()
           + ": the day's sum counts with the highest known prices. Set OTB_ADVICE_PRICE_INPUT, _OUTPUT,"
@@ -162,6 +161,24 @@ final class AdviceSetup {
   private static String text(UnaryOperator<String> env, String name, String defaultValue) {
     final String raw = env.apply(name);
     return raw == null || raw.isBlank() ? defaultValue : raw.trim();
+  }
+
+  /** @return the owner's price per million tokens, or {@code null} when none is set or it is not a valid number */
+  private static Double price(UnaryOperator<String> env, String name) {
+    final String raw = text(env, name, null);
+    if (raw == null) {
+      return null;
+    }
+    try {
+      final double value = Double.parseDouble(raw);
+      if (Double.isFinite(value) && value >= 0) {
+        return value;
+      }
+    } catch (final NumberFormatException e) {
+      // reported below
+    }
+    System.err.println("Invalid number for " + name + "='" + raw + "', using the known price");
+    return null;
   }
 
   private static double number(UnaryOperator<String> env, String name, double defaultValue) {

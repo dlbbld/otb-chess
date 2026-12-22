@@ -67,6 +67,17 @@ public final class AdviceBudget {
           overLongPrompt == null ? null : overLongPrompt.keptAnHour());
     }
 
+    /**
+     * @return these prices with each one the owner gives (not {@code null}) in place of the known one, for every
+     *         length of prompt; the others keep the known ones, including those of a long prompt
+     */
+    public Prices withOwn(Double ownInput, Double ownOutput, Double ownCacheRead, Double ownCacheWrite) {
+      return new Prices(ownInput != null ? ownInput : input, ownOutput != null ? ownOutput : output,
+          ownCacheRead != null ? ownCacheRead : cacheRead, ownCacheWrite != null ? ownCacheWrite : cacheWrite,
+          overLongPrompt == null ? null
+              : overLongPrompt.withOwn(ownInput, ownOutput, ownCacheRead, ownCacheWrite));
+    }
+
     public static boolean isKnown(String model) {
       return KNOWN.containsKey(model);
     }

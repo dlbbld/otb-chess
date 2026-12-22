@@ -343,7 +343,7 @@ Without it the arbiter answers from the model's own knowledge of the Laws, and t
 | `OTB_ADVICE_EFFORT` | `low` | `low`, `medium` or `high`: how much the model reasons. More is slower and dearer, and a player's clock runs while they wait. |
 | `OTB_ADVICE_KEEP_READY` | `5m` | `5m` or `1h`: how long the API keeps the advisers' documents ready between questions (see the cost below). |
 | `OTB_ADVICE_TIMEOUT_MS` | `60000` | Total time a visitor waits for an answer, including time in the queue and provider retries. |
-| `OTB_ADVICE_PRICE_INPUT`, `_OUTPUT`, `_CACHE_READ`, `_CACHE_WRITE` | by model | US dollars per million tokens, for a model whose prices the application does not know (it knows `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2` and `claude-haiku-5-5`, whose prices are higher for a prompt over 100,000 tokens). Set here, they hold for every length of prompt. |
+| `OTB_ADVICE_PRICE_INPUT`, `_OUTPUT`, `_CACHE_READ`, `_CACHE_WRITE` | by model | US dollars per million tokens, for a model whose prices the application does not know (it knows `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-fable-5-2` and `claude-haiku-5-5`, whose prices are higher for a prompt over 100,000 tokens). Each one set here holds for every length of prompt; one not set, or not a valid number, keeps the known price, including Haiku's higher prices for a long prompt. |
 | `OTB_ADVICE_MAX_QUESTION_CHARS` | `1000` | The longest question. |
 | `OTB_ADVICE_IDLE_MS` | `1800000` | After how long without use a chat is deleted. |
 

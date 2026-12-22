@@ -79,6 +79,28 @@ class TestAdviceBudget {
   }
 
   @Test
+  void theOwnersPriceReplacesOnlyItsOwnKindForEveryLengthOfPrompt() {
+    final AdviceBudget.Prices haiku = AdviceBudget.Prices.of("claude-haiku-5-5");
+    // Review of 2026-12-22: only the output price set - the input of a long prompt keeps Haiku's long rate.
+    final AdviceBudget.Prices ownOutput = haiku.withOwn(null, 0.50, null, null);
+    assertEquals(0.075, ownOutput.cost(new AdviceModel.Usage(150_000, 0, 0, 0)), 1e-9);
+    assertEquals(0.575, ownOutput.cost(new AdviceModel.Usage(150_000, 0, 0, 1_000_000)), 1e-9);
+    assertEquals(0.004, ownOutput.cost(new AdviceModel.Usage(40_000, 0, 0, 0)), 1e-9);
+    // Only the input price set: it holds for a long prompt, and the output keeps the long rate.
+    final AdviceBudget.Prices ownInput = haiku.withOwn(0.20, null, null, null);
+    assertEquals(0.03, ownInput.cost(new AdviceModel.Usage(150_000, 0, 0, 0)), 1e-9);
+    assertEquals(2.53, ownInput.cost(new AdviceModel.Usage(150_000, 0, 0, 1_000_000)), 1e-9);
+    // Nothing set: the known prices.
+    assertEquals(haiku, haiku.withOwn(null, null, null, null));
+    assertEquals(OPUS, OPUS.withOwn(null, null, null, null));
+    // The owner's price for keeping is the final one, also for an hour; the input of a long prompt keeps its rate.
+    final AdviceBudget.Prices kept = haiku.keptAnHour().withOwn(null, null, null, 2.0);
+    assertEquals(2.0, kept.cost(new AdviceModel.Usage(0, 1_000_000, 0, 0)), 1e-9);
+    assertEquals(0.08, kept.cost(new AdviceModel.Usage(0, 40_000, 0, 0)), 1e-9);
+    assertEquals(0.075, kept.cost(new AdviceModel.Usage(150_000, 0, 0, 0)), 1e-9);
+  }
+
+  @Test
   void anUnknownModelCountsWithTheHighestKnownPrices() {
     assertTrue(AdviceBudget.Prices.isKnown("claude-opus-5-5"));
     assertFalse(AdviceBudget.Prices.isKnown("some-later-model"));

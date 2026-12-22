@@ -25,6 +25,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.gson.JsonObject;
 
@@ -299,5 +302,61 @@ class TestAdviceSetup {
       assertEquals(Optional.of(ClaudeAdvice.LIMIT_REACHED), source.unavailable());
       assertTrue(log().contains("Invalid number for OTB_ADVICE_PRICE_OUTPUT"), log());
     }
+  }
+
+  /** Review of 2026-12-22: a partial or invalid override undercounted Haiku's long prompts. */
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = { "0.50", "not a number" })
+  void aPartialPriceOverrideKeepsHaikusPricesForALongPrompt(String outputPrice) throws Exception {
+    try (FakeAnthropicApi api = new FakeAnthropicApi()) {
+      // 150,000 tokens read anew: 7.5 cents at Haiku's prices for a long prompt, 1.5 at its short ones.
+      api.respond(call -> FakeAnthropicApi.reply("end_turn",
+          "{\"conduct\":\"NONE\",\"scope\":\"ANSWERED\",\"text\":\"An answer.\"}", 150_000, 0, 0, 0));
+      env.put("ANTHROPIC_API_KEY", KEY);
+      env.put("ANTHROPIC_BASE_URL", api.baseUrl());
+      env.put("OTB_ADVICE_MODEL", "claude-haiku-5-5");
+      env.put("OTB_ADVICE_DAILY_LIMIT_USD", "0.05");
+      if (outputPrice != null) {
+        env.put("OTB_ADVICE_PRICE_OUTPUT", outputPrice);
+      }
+
+      final AdviceSource source = source(AdviceSettings.on());
+      source.answer(question(Adviser.ARBITER, "One?"));
+      assertEquals(Optional.of(ClaudeAdvice.LIMIT_REACHED), source.unavailable());
+      if ("not a number".equals(outputPrice)) {
+        assertTrue(log().contains("Invalid number for OTB_ADVICE_PRICE_OUTPUT='not a number', using the known price"),
+            log());
+      }
+    }
+  }
+
+  @Test
+  void theOwnersInputPriceHoldsForALongPromptToo() throws Exception {
+    try (FakeAnthropicApi api = new FakeAnthropicApi()) {
+      api.respond(call -> FakeAnthropicApi.reply("end_turn",
+          "{\"conduct\":\"NONE\",\"scope\":\"ANSWERED\",\"text\":\"An answer.\"}", 150_000, 0, 0, 0));
+      env.put("ANTHROPIC_API_KEY", KEY);
+      env.put("ANTHROPIC_BASE_URL", api.baseUrl());
+      env.put("OTB_ADVICE_MODEL", "claude-haiku-5-5");
+      env.put("OTB_ADVICE_DAILY_LIMIT_USD", "0.05");
+      env.put("OTB_ADVICE_PRICE_INPUT", "0.10");
+
+      final AdviceSource source = source(AdviceSettings.on());
+      source.answer(question(Adviser.ARBITER, "One?"));
+      // 150,000 tokens at the owner's 10 cents a million: 1.5 cents, under the limit.
+      assertEquals(Optional.empty(), source.unavailable());
+    }
+  }
+
+  @Test
+  void anUnknownModelWithSomePricesIsStillReported() {
+    env.put("ANTHROPIC_API_KEY", KEY);
+    env.put("ANTHROPIC_BASE_URL", "http://127.0.0.1:9");
+    env.put("OTB_ADVICE_MODEL", "some-later-model");
+    env.put("OTB_ADVICE_PRICE_INPUT", "1");
+
+    source(AdviceSettings.on());
+    assertTrue(log().contains("no prices are known for the model some-later-model"), log());
   }
 }

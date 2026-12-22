@@ -299,6 +299,37 @@ test('a failure of the API is said without its details, and the question can be 
   await expect(messages(page).last()).toHaveText('Answer to: How do I flip the board?');
 });
 
+test('a partial price override keeps the higher prices of Haiku for a long prompt', async ({ browser }) => {
+  // Review of 2026-12-22. Every answer reports 150,000 tokens read: 7.5 cents at Haiku's prices for a long prompt,
+  // 1.5 at its short ones - which a partial or invalid override of the owner used to count.
+  const costly = await startFakeAnthropic(150_000);
+  try {
+    for (const output of ['0.50', 'not a number']) {
+      const server = await startIsolatedServer(api, { OTB_ADVICE: 'on', ANTHROPIC_API_KEY: KEY,
+        ANTHROPIC_BASE_URL: costly.baseURL, OTB_ADVICE_MODEL: 'claude-haiku-5-5', OTB_ADVICE_PRICE_OUTPUT: output,
+        OTB_ADVICE_DAILY_LIMIT_USD: '0.05', OTB_ADVICE_SPEND_FILE: `target/e2e-advice-haiku-${Date.now()}.txt` });
+      try {
+        costly.calls.length = 0;
+        const page = await newPage(browser, server);
+        await page.goto('/');
+        await page.locator('#appAdviceBtn').click();
+        await ask(page, 'One?');
+        await expect(messages(page).last()).toHaveText('Answer to: One?');
+        expect(costly.calls[0].model).toBe('claude-haiku-5-5');
+        // 7.5 cents are over the limit of 5: the next question is not passed on.
+        await ask(page, 'Two?');
+        await expect(notice(page)).toHaveText(LIMIT);
+        await expect(textBox(page)).toBeHidden();
+        expect(costly.calls).toHaveLength(1);
+      } finally {
+        await server.stop();
+      }
+    }
+  } finally {
+    await costly.stop();
+  }
+});
+
 test('at the daily limit of the owner advice closes, and a restart does not open it', async ({ browser }) => {
   // Every answer of this stand-in reports 100,000 tokens read: 40 cents at the prices of the model.
   const costly = await startFakeAnthropic(100_000);
