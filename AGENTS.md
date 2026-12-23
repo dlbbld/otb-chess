@@ -32,9 +32,7 @@ Long e2e runtimes are explicitly acceptable when the change has behavioral risk,
 - **`main` is permanent.** Never delete `main`, locally or on GitHub, never force-push to it, and
   never change the GitHub default branch away from it. This holds even when every commit on `main`
   is contained in another branch. A request to clean up, or to keep only the active development
-  branches, does not include `main`. Reason: on 17 December 2026 an assistant deleted this branch
-  during a clean-up and switched the default branch; it was restored on 18 December 2026 at the
-  exact commit.
+  branches, does not include `main`.
 - Never disable, weaken, remove or otherwise change branch protection or repository
   rulesets without Daniel's explicit, separate authorization naming the repository and
   intended change. A rejected push never authorizes changing these protections. Use
