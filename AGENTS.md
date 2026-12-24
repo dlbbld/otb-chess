@@ -16,10 +16,10 @@ repository alone, including any exception to a general rule, stated explicitly.
   the import fails.
 - Add or change this repository's rules in its own section of this file. A rule that exists only
   in one assistant's memory or in another instruction file is not a project rule.
-- Memory is an assistant's own store outside the repository, on one machine (for Claude Code the
-  folder `~/.claude/projects/<folder>/memory/` with its index `MEMORY.md`). The other machines
-  and the other assistant never see it. It holds only facts about that machine, such as where
-  something is installed. Findings, results and decisions belong in the repository's documents.
+- An assistant's own memory is not used for these projects; for Claude Code it was turned off on
+  24 December 2026. Do not save anything there. Facts about one machine, such as where something
+  is installed, belong in that machine's personal instruction files (see the next point).
+  Findings, results and decisions belong in the repository's documents.
 - Rules about one machine, such as how much of it background jobs may use, are not written into
   this repository. They are in the personal instruction files `~/.claude/CLAUDE.md` and
   `~/.codex/AGENTS.md` of each account that runs an assistant on that machine.
