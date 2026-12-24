@@ -79,4 +79,4 @@ with its two pins (step 5).
 7. Start the next development branch from the newly released `main`, and set the Maven project
    version to the next version with `-beta` in its first commit. When it replaces the default
    testing branch of `start.bat`, change that default in `start.bat`, `TestWindowsLauncher`, the
-   README, this file, `CLAUDE.md` and `AGENTS.md` in the same commit.
+   README and this file in the same commit.
