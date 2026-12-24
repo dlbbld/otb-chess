@@ -85,4 +85,4 @@ The Maven project version and Git tag also contain only `VERSION`.
    release, done by hand when the branch is no longer needed.
 7. Start the next development branch from the newly released `main`. When it replaces the default
    testing branch of `start.bat`, change that default in `start.bat`, `TestWindowsLauncher`, the
-   README, this file, `CLAUDE.md` and `AGENTS.md` in the same commit.
+   README and this file in the same commit.
