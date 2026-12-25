@@ -159,12 +159,12 @@ before saying so.
   "commit now" for unfinished work. When the task ends, nothing of your own is left uncommitted:
   if something is unfinished or unapproved then, ask Daniel whether to commit or discard it.
 - Push every commit straight away, without asking (Daniel, 2026-12-23), to the working branch
-  it belongs to: fetch first, rebase only your own unpushed commits, push, and say in one line
-  what was pushed.
+  it belongs to: fetch first, rebase only your own unpushed commits, and push.
 - Commit under Daniel's name, as in the repository's history, with a co-author line for the
   assistant.
-- When reporting work as done, say where it landed: the branch, whether it is pushed and whether
-  it is on `main`. "Committed and pushed" to a working branch is not "in `main`".
+- Do not report that work was pushed to the working branch, or that it is not on `main`
+  (Daniel, 2026-12-25). Both are standing rules. Mention it only when something is different:
+  work that is not committed or not pushed, or that landed somewhere else.
 - "Publish" in chat means: commit the completed, in-scope changes and push them to the working
   branch, without asking for another confirmation. A release, archival deposit, manuscript
   submission or readiness announcement requires an explicit request for that action.
